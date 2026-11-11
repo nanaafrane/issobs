@@ -74,14 +74,22 @@ class PaymentRunController extends Controller
                 . '. Every approval from now on is recorded in it.');
     }
 
-    public function close(int $run)
+    public function close(Request $request, int $run)
     {
         $this->authorizeManage();
         $row = DB::table('payment_runs')->find($run) ?? abort(404);
-        PaymentRuns::close($row->id);
+        if ($row->status !== 'open') {
+            return back()->with('error', PaymentRuns::label($row) . ' is already closed.');
+        }
+        // What is left goes back to the accounts, or on to the next payment of the channel.
+        $result = \App\Support\SalaryFunding::close($row, $request->input('close_choice'), $request->input('close_reason'));
+        $done = match ($result['choice']) {
+            'return' => ' GH₵ ' . number_format($result['left'], 2) . ' returned to the account(s) it came from.',
+            'carry' => ' GH₵ ' . number_format($result['left'], 2) . ' carried to the next ' . (\App\Support\SalaryFunding::CHANNELS[$row->channel] ?? '') . ' payment.',
+            default => '',
+        };
 
-        return back()->with('success', 'Closed ' . PaymentRuns::label($row) . '. The next approval opens Payment ' . ($row->number + 1)
-            . ' automatically, or start it yourself to set its date and funds released.');
+        return back()->with('success', 'Closed ' . PaymentRuns::label($row) . '.' . $done . ' Fund salaries again to start the next payment.');
     }
 
     public function update(Request $request, int $run)

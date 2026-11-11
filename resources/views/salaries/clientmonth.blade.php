@@ -83,7 +83,7 @@
                     <div class="col-lg-12 mb-4">
                         <input type="hidden" name="action_type" id="salary_action_type" value="" />
                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
-                        @include('partials.payment_run_banner', ['month' => $month])
+                        @include('salaries._funds_bar', ['month' => $month, 'channel' => null])
                        @if(Auth::user()->hasRole(['Finance Manager']))
                         <div class="form-check form-check-inline">
                             <button class="btn btn-danger m-4" data-action="hold" onclick="document.getElementById('salary_action_type').value='hold'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Hold') }}</button>                   
@@ -164,7 +164,7 @@
                                     <tbody class="table-border-bottom-0">
                                         @foreach($salariesClients as $key => $salary)
                                         <tr>
-                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" /> </td>
+                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ round((float) $salary->net_salary, 2) }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" /> </td>
                                             <td> {{ $key + 1 }} </td>
                                             <td data-order="{{ (int) $salary->pay_priority }}" data-search="pay-{{ ['normal', 'priority', 'urgent'][(int) $salary->pay_priority] ?? 'normal' }}"><x-pay-priority :level="$salary->pay_priority" :reason="$salary->pay_priority_reason" /></td>
                                             <td> FWSS{{ $salary->employee?->id }} </td>

@@ -39,10 +39,19 @@ class PaymentRuns
         return Carbon::parse($month instanceof CarbonInterface ? $month->toDateString() : (string) $month)->startOfMonth();
     }
 
-    public static function openRun($month): ?object
+    /**
+     * The open run of the month. With a channel (bank | momo): that channel's open run, else
+     * an open run from before funding (no channel), which serves both.
+     */
+    public static function openRun($month, ?string $channel = null): ?object
     {
-        return DB::table('payment_runs')->where('salary_month', self::month($month)->toDateString())->where('status', 'open')
-            ->orderByDesc('number')->first();
+        $q = DB::table('payment_runs')->where('salary_month', self::month($month)->toDateString())->where('status', 'open');
+        if ($channel !== null && \Illuminate\Support\Facades\Schema::hasColumn('payment_runs', 'channel')) {
+            return (clone $q)->where('channel', $channel)->orderByDesc('number')->first()
+                ?? (clone $q)->whereNull('channel')->orderByDesc('number')->first();
+        }
+
+        return $q->orderByDesc('number')->first();
     }
 
     public static function runs($month)
@@ -52,20 +61,23 @@ class PaymentRuns
 
     public static function label(object $run): string
     {
-        return self::month($run->salary_month)->format('F') . ' · Payment ' . $run->number . ' · ' . Carbon::parse($run->run_date)->format('d M Y');
+        $channel = ! empty($run->channel) ? ' · ' . (SalaryFunding::CHANNELS[$run->channel] ?? $run->channel) : '';
+
+        return self::month($run->salary_month)->format('F') . ' · Payment ' . $run->number . $channel . ' · ' . Carbon::parse($run->run_date)->format('d M Y');
     }
 
     /** The open run of the month, opening the next one if none is open. */
-    public static function ensureOpenRun($month, bool $auto = true): object
+    public static function ensureOpenRun($month, bool $auto = true, ?string $channel = null): object
     {
-        return self::openRun($month) ?? self::start($month, null, null, null, null, $auto);
+        return self::openRun($month, $channel) ?? self::start($month, null, null, null, null, $auto, $channel);
     }
 
     /** Start the next payment of the month; an open one is closed first. */
-    public static function start($month, ?string $date = null, ?float $funds = null, ?string $reference = null, ?string $notes = null, bool $auto = false): object
+    public static function start($month, ?string $date = null, ?float $funds = null, ?string $reference = null, ?string $notes = null, bool $auto = false, ?string $channel = null): object
     {
         $m = self::month($month);
-        if ($current = self::openRun($m)) {
+        // One open run per channel: the channel's own open run (or an old run without one) is closed.
+        if ($current = self::openRun($m, $channel)) {
             self::close($current->id);
         }
         $number = (int) DB::table('payment_runs')->where('salary_month', $m->toDateString())->max('number') + 1;
@@ -80,6 +92,7 @@ class PaymentRuns
             'notes' => $notes,
             'auto_opened' => $auto,
             'opened_by' => Auth::id(),
+        ] + (\Illuminate\Support\Facades\Schema::hasColumn('payment_runs', 'channel') ? ['channel' => $channel] : []) + [
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -112,7 +125,7 @@ class PaymentRuns
         if (DB::table('salary_payments')->where('salary_id', $salary->id)->where('kind', 'salary')->exists()) {
             return null;
         }
-        $run = self::ensureOpenRun($salary->salary_month);
+        $run = self::ensureOpenRun($salary->salary_month, true, SalaryFunding::channelOf($salary));
         DB::table('salary_payments')->insert([
             'payment_run_id' => $run->id,
             'salary_month' => self::month($salary->salary_month)->toDateString(),
@@ -133,7 +146,7 @@ class PaymentRuns
         if (DB::table('salary_payments')->where('salary_top_up_id', $topUp->id)->exists()) {
             return null;
         }
-        $run = self::ensureOpenRun($topUp->salary_month);
+        $run = self::ensureOpenRun($topUp->salary_month, true, SalaryFunding::channelOf($topUp->salary?->payment_type));
         DB::table('salary_payments')->insert([
             'payment_run_id' => $run->id,
             'salary_month' => self::month($topUp->salary_month)->toDateString(),
@@ -199,7 +212,7 @@ class PaymentRuns
             ->when($fieldIds !== null, fn ($q) => $q->whereIn('salaries.field_id', $fieldIds ?: [0]))
             ->whereRaw('ABS(COALESCE(salaries.net_salary,0) - p.paid) >= 0.01')
             ->orderByRaw('(COALESCE(salaries.net_salary,0) - p.paid) DESC')
-            ->get(['salaries.id', 'salaries.employee_id', 'salaries.payment_status', 'salaries.net_salary', 'employees.name as employee_name',
+            ->get(['salaries.id', 'salaries.employee_id', 'salaries.payment_status', 'salaries.net_salary', 'salaries.payment_type', 'employees.name as employee_name',
                 'fields.name as field_name', 'p.paid', 'p.first_net', 'p.run_ids'])
             ->map(function ($r) {
                 $r->difference = round((float) $r->net_salary - (float) $r->paid, 2);
@@ -222,19 +235,23 @@ class PaymentRuns
             return ['count' => 0, 'amount' => 0.0, 'run' => null];
         }
 
-        $run = self::ensureOpenRun($month);
         $now = now();
-        DB::table('salary_payments')->insert($rows->map(fn ($r) => [
-            'payment_run_id' => $run->id,
-            'salary_month' => self::month($month)->toDateString(),
-            'salary_id' => $r->id,
-            'kind' => 'difference',
-            'source' => 'difference',
-            'amount' => $r->difference,
-            'net_at_payment' => round((float) $r->net_salary, 2),
-            'user_id' => Auth::id(),
-            'created_at' => $now,
-        ])->values()->all());
+        $run = null;
+        // Each difference goes into the open payment of its salary's channel (Bank / MoMo).
+        foreach ($rows->groupBy(fn ($r) => SalaryFunding::channelOf($r->payment_type ?? null)) as $channel => $group) {
+            $run = self::ensureOpenRun($month, true, $channel);
+            DB::table('salary_payments')->insert($group->map(fn ($r) => [
+                'payment_run_id' => $run->id,
+                'salary_month' => self::month($month)->toDateString(),
+                'salary_id' => $r->id,
+                'kind' => 'difference',
+                'source' => 'difference',
+                'amount' => $r->difference,
+                'net_at_payment' => round((float) $r->net_salary, 2),
+                'user_id' => Auth::id(),
+                'created_at' => $now,
+            ])->values()->all());
+        }
 
         return ['count' => $rows->count(), 'amount' => round($rows->sum('difference'), 2), 'run' => $run];
     }

@@ -78,16 +78,19 @@
           </form>
       </div>
 
-      {{-- Where approvals go right now --}}
-      <div class="alert {{ $open ? 'alert-success' : 'alert-secondary' }} py-2 small mb-3" id="spOpenBanner">
-          @if($open)
-              <i class="bx bx-radio-circle-marked"></i> Approvals for {{ $month->format('F') }} are going into
-              <strong>Payment {{ $open->number }}</strong> ({{ \Carbon\Carbon::parse($open->run_date)->format('d M Y') }}).
-              Close it when this payment is done; the next approval then starts Payment {{ $nextNumber }}.
-          @else
-              <i class="bx bx-radio-circle"></i> No payment is open for {{ $month->format('F') }}. The next approval starts
-              <strong>Payment {{ $nextNumber }}</strong> dated that day{{ $canManage ? ', or start it now to set its date and funds released' : '' }}.
-          @endif
+      {{-- Where approvals go right now: one open payment per channel --}}
+      <div class="d-flex flex-wrap gap-2 mb-3" id="spOpenBanner">
+          @foreach(\App\Support\SalaryFunding::CHANNELS as $ck => $cl)
+              @php $oRun = \App\Support\SalaryFunding::openRun($month, $ck); $oFunded = \App\Support\SalaryFunding::isFunded($oRun); @endphp
+              <div class="alert {{ $oFunded ? 'alert-success' : 'alert-secondary' }} py-2 small mb-0 flex-fill">
+                  <i class="bx {{ $oFunded ? 'bx-radio-circle-marked' : 'bx-radio-circle' }}"></i> <strong>{{ $cl }}:</strong>
+                  @if($oFunded)
+                      approvals go into <strong>{{ \App\Support\PaymentRuns::label($oRun) }}</strong> · GH₵ {{ number_format(\App\Support\SalaryFunding::left($oRun), 2) }} left to approve.
+                  @else
+                      no funded payment open for {{ $month->format('F') }}: approving is blocked until {{ $cl }} salaries are funded (or a Finance Manager gives a reason).
+                  @endif
+              </div>
+          @endforeach
       </div>
 
       <div class="row g-3 mb-3">
@@ -101,45 +104,46 @@
       <div class="card sp-card mb-3">
           <div class="card-header d-flex justify-content-between align-items-center">
               <span>Payments</span>
-              @if($canManage)
-                  <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#spStart" aria-expanded="false">
-                      <i class="bx bx-plus"></i> Start Payment {{ $nextNumber }}
-                  </button>
+              @if(Auth::user()?->hasRole(\App\Http\Controllers\BankController::VIEW_ROLES))
+                  <div class="d-flex gap-1">
+                      @foreach(\App\Support\SalaryFunding::CHANNELS as $ck => $cl)
+                          <a href="{{ route('salary-funding.create', ['month' => $month->format('Y-m'), 'channel' => $ck]) }}" class="btn btn-sm btn-primary"><i class="bx bx-wallet"></i> Fund {{ $cl }} salaries</a>
+                      @endforeach
+                  </div>
               @endif
           </div>
           <div class="card-body">
-              @if($canManage)
-                  <form method="POST" action="{{ route('salary-payments.start') }}" class="collapse border rounded p-3 mb-3 bg-light" id="spStart"
-                        data-confirm="{{ $open ? 'This closes Payment ' . $open->number . ' and starts Payment ' . $nextNumber . '. Continue?' : '' }}">
-                      @csrf
-                      <input type="hidden" name="month" value="{{ $month->toDateString() }}">
-                      <div class="row g-2 align-items-end">
-                          <div class="col-md-2"><label class="form-label small mb-0">Date</label><input type="date" name="run_date" class="form-control form-control-sm" value="{{ now()->toDateString() }}" required></div>
-                          <div class="col-md-2"><label class="form-label small mb-0">Funds released (optional)</label><input type="number" step="0.01" min="0" name="funds_released" class="form-control form-control-sm"></div>
-                          <div class="col-md-3"><label class="form-label small mb-0">Reference (optional)</label><input type="text" name="reference" maxlength="120" class="form-control form-control-sm" placeholder="Bank / transfer reference"></div>
-                          <div class="col-md-3"><label class="form-label small mb-0">Notes (optional)</label><input type="text" name="notes" maxlength="255" class="form-control form-control-sm"></div>
-                          <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit">Start Payment {{ $nextNumber }}</button></div>
-                      </div>
-                      @if($open)
-                          <div class="small text-muted mt-2">Payment {{ $open->number }} is open; starting this one closes it.</div>
-                      @endif
-                  </form>
-              @endif
-
+              <div class="small text-muted mb-2">A payment starts when salary money is funded in Accounts (one per channel: Bank, MoMo). Approvals on the Bank and MoMo pages draw on it.</div>
               @if($r['runs']->isEmpty())
                   <div class="text-muted small">No payments yet for {{ $month->format('F Y') }}.{{ collect($cols)->firstWhere('key', 'before') ? ' Salaries approved before payments were tracked are shown as "Before payment runs".' : '' }}</div>
               @else
                   <div class="d-flex flex-wrap gap-2">
                       @foreach($r['runs'] as $run)
-                          @php $paid = $t['paid'][(string) $run->id] ?? 0; $f = $r['funds'][(string) $run->id] ?? null; @endphp
+                          @php
+                              $paid = $t['paid'][(string) $run->id] ?? 0; $f = $r['funds'][(string) $run->id] ?? null;
+                              $funded = \App\Support\SalaryFunding::isFunded($run);
+                              $fIn = $funded ? \App\Support\SalaryFunding::funded($run) : 0; $fLeft = $funded ? \App\Support\SalaryFunding::left($run) : 0;
+                              $fLines = $funded ? \App\Support\SalaryFunding::lines($run) : collect();
+                          @endphp
                           <div class="sp-run {{ $run->status === 'open' ? 'open' : '' }}" data-run="{{ $run->id }}">
                               <div class="d-flex justify-content-between gap-2">
-                                  <strong>Payment {{ $run->number }}</strong>
+                                  <strong>Payment {{ $run->number }}{{ ! empty($run->channel) ? ' · ' . \App\Support\SalaryFunding::CHANNELS[$run->channel] : '' }}</strong>
                                   <span class="badge {{ $run->status === 'open' ? 'bg-success' : 'bg-secondary' }}">{{ $run->status === 'open' ? 'Open' : 'Closed' }}</span>
                               </div>
                               <div class="small text-muted">{{ \Carbon\Carbon::parse($run->run_date)->format('d M Y') }}{{ $run->auto_opened ? ' · started by an approval' : '' }}</div>
-                              <div class="small">Paid <strong>{{ $money($paid) }}</strong></div>
-                              @if($f)
+                              @if($funded)
+                                  <div class="small mt-1">Funded <strong>{{ $money($fIn) }}</strong> · Paid <strong>{{ $money($paid) }}</strong> · Left <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($fLeft) }}</strong></div>
+                                  <div class="progress my-1" style="height:6px"><div class="progress-bar {{ $fLeft < 0 ? 'bg-danger' : 'bg-success' }}" style="width:{{ $fIn > 0 ? min(100, $paid / $fIn * 100) : 0 }}%"></div></div>
+                                  @foreach($fLines as $fl)
+                                      <div class="small text-muted">{{ $fl->kind === 'carry' ? $fl->reference : $fl->bank_name . ' · ' . ($fl->method === 'cheque' ? 'cheque' : $fl->method) . ($fl->reference ? ' #' . $fl->reference : '') }}: {{ $money($fl->amount) }}{{ (float) $fl->returned > 0 ? ' (' . $money($fl->returned) . ' returned)' : '' }}
+                                          @if($fl->account_payment_id)<a href="{{ route('money.payments.show', $fl->account_payment_id) }}" class="ms-1">view</a>@endif</div>
+                                  @endforeach
+                                  @if($run->status === 'closed' && (float) ($run->returned ?? 0) > 0)<div class="small">Returned to accounts: <strong>{{ $money($run->returned) }}</strong></div>@endif
+                                  @if($run->status === 'closed' && (float) ($run->carried_out ?? 0) > 0)<div class="small">Carried to the next payment: <strong>{{ $money($run->carried_out) }}</strong></div>@endif
+                              @else
+                                  <div class="small">Paid <strong>{{ $money($paid) }}</strong>@if(! empty($run->channel)) <span class="text-danger">· not funded</span>@endif</div>
+                              @endif
+                              @if($f && ! $funded)
                                   <div class="small">Released {{ $money($f['released']) }} · <span class="{{ $f['difference'] < 0 ? 'neg' : '' }}">variance {{ $money($f['difference']) }}</span></div>
                               @endif
                               @if($run->reference)
@@ -152,12 +156,26 @@
                                   <div class="d-flex gap-1 mt-2">
                                       <button type="button" class="btn btn-xs btn-sm btn-outline-secondary py-0" data-bs-toggle="collapse" data-bs-target="#spEdit{{ $run->id }}">Edit</button>
                                       @if($run->status === 'open')
-                                          <form method="POST" action="{{ route('salary-payments.close', $run->id) }}" onsubmit="return confirm('Close Payment {{ $run->number }}? What it paid can no longer be unapproved.')">
-                                              @csrf
-                                              <button class="btn btn-sm btn-outline-danger py-0" type="submit">Close</button>
-                                          </form>
+                                          <button type="button" class="btn btn-sm btn-outline-danger py-0" data-bs-toggle="collapse" data-bs-target="#spClose{{ $run->id }}">Close</button>
                                       @endif
                                   </div>
+                                  @if($run->status === 'open')
+                                      <form method="POST" action="{{ route('salary-payments.close', $run->id) }}" class="collapse mt-2 border rounded p-2" id="spClose{{ $run->id }}"
+                                            onsubmit="return confirm('Close Payment {{ $run->number }}? What it paid can no longer be unapproved.')">
+                                          @csrf
+                                          @if($funded && $fLeft > 0.004)
+                                              <div class="small mb-1"><strong>{{ $money($fLeft) }}</strong> is left. What happens to it?</div>
+                                              <div class="form-check small"><input class="form-check-input" type="radio" name="close_choice" value="return" id="cr{{ $run->id }}" required>
+                                                  <label class="form-check-label" for="cr{{ $run->id }}">Return it to the account(s) it came from</label></div>
+                                              <div class="form-check small mb-1"><input class="form-check-input" type="radio" name="close_choice" value="carry" id="cc{{ $run->id }}">
+                                                  <label class="form-check-label" for="cc{{ $run->id }}">Carry it to the next {{ \App\Support\SalaryFunding::CHANNELS[$run->channel] ?? '' }} payment</label></div>
+                                              <input type="text" name="close_reason" maxlength="200" class="form-control form-control-sm mb-1" placeholder="Note (optional)">
+                                          @else
+                                              <div class="small mb-1">Nothing is left over.</div>
+                                          @endif
+                                          <button class="btn btn-sm btn-danger w-100" type="submit">Close Payment {{ $run->number }}</button>
+                                      </form>
+                                  @endif
                                   <form method="POST" action="{{ route('salary-payments.update', $run->id) }}" class="collapse mt-2" id="spEdit{{ $run->id }}">
                                       @csrf @method('PUT')
                                       <input type="date" name="run_date" class="form-control form-control-sm mb-1" value="{{ \Carbon\Carbon::parse($run->run_date)->toDateString() }}" required>

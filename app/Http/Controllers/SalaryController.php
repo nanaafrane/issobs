@@ -1798,6 +1798,30 @@ class SalaryController extends Controller
             if (! $isFinanceManager) {
                 return back()->with('error', 'Only a Finance Manager can approve salaries.');
             }
+
+            // Salaries are approved against the money funded for them (Accounts > Fund salaries):
+            // per month and channel (Bank / MoMo). Beyond it, only with a reason.
+            $toPay = Salary::whereIn('id', $salaryIds)->where('payment_status', 'pending')->get();
+            $short = [];
+            foreach ($toPay->groupBy(fn ($s) => \App\Support\PaymentRuns::month($s->salary_month)->format('Y-m') . '|' . \App\Support\SalaryFunding::channelOf($s)) as $key => $group) {
+                [$ym, $channel] = explode('|', $key);
+                $amount = round((float) $group->sum('net_salary'), 2);
+                $check = \App\Support\SalaryFunding::check($ym . '-01', $channel, $amount);
+                if ($check['problem']) {
+                    $short[] = ['ym' => $ym, 'channel' => $channel, 'amount' => $amount, 'over' => $check['over'], 'ids' => $group->pluck('id')->all(), 'problem' => $check['problem']];
+                }
+            }
+            if ($short) {
+                $reason = trim((string) $request->input('override_reason'));
+                if (mb_strlen($reason) < 5) {
+                    return back()->withInput()->with('error', implode(' ', array_column($short, 'problem'))
+                        . ' To approve anyway, give the reason in the funds bar (Finance Manager).');
+                }
+                foreach ($short as $o) {
+                    \App\Support\SalaryFunding::override($o['ym'] . '-01', $o['channel'], $o['amount'], $o['over'], $reason, $o['ids']);
+                }
+            }
+
             $alreadyProcessed = [];
             $runs = [];
             foreach (Salary::with('employee')->findOrFail($salaryIds) as $salary)
