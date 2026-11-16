@@ -34,6 +34,7 @@
                 <label class="btn btn-outline-primary" for="modeExp">Pay approved expenses <span class="badge bg-primary ms-1">{{ $awaiting->count() }}</span></label>
                 <input type="radio" class="btn-check" name="mode" id="modeOther" value="other" @checked($modeSel !== 'expenses')>
                 <label class="btn btn-outline-primary" for="modeOther">Other payment (supplier, charges, …)</label>
+                <a href="{{ route('salary-funding.create') }}" class="btn btn-outline-primary">Fund salaries</a>
             </div>
 
             <div class="row g-3">

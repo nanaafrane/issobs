@@ -241,6 +241,9 @@ class AccountMovementController extends Controller
     public function createPayment(Request $request)
     {
         $this->allow(BankController::VIEW_ROLES);
+        if ($request->input('for') === 'salaries') {   // the "Fund salaries" tab
+            return redirect()->route('salary-funding.create', $request->only('month', 'channel'));
+        }
         $accounts = Bank::operating()->orderByRaw("CASE WHEN kind = 'cash' THEN 0 ELSE 1 END")->orderBy('name')->get();
         $awaiting = $this->reports->awaitingPayment();
         $ticked = array_map('intval', (array) $request->input('expenses', []));

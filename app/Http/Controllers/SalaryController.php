@@ -1782,6 +1782,7 @@ class SalaryController extends Controller
             // A paid (approved) salary is history: it is never deleted, by anyone.
             $paid = Salary::with('employee')->whereIn('id', $salaryIds)->where('payment_status', 'approved')->get();
             $deletable = array_values(array_diff(array_map('intval', $salaryIds), $paid->pluck('id')->all()));
+            \App\Support\PayList::drop($deletable);
             foreach (Salary::whereIn('id', $deletable)->get() as $salary) {
                 $salary->delete();
             }
@@ -1795,55 +1796,25 @@ class SalaryController extends Controller
 
        elseif ($action === 'approve')
         {
-            if (! $isFinanceManager) {
-                return back()->with('error', 'Only a Finance Manager can approve salaries.');
+            // Approving is done on the pay list of the payment (Save -> Confirm -> Approve).
+            return back()->with('error', 'Salaries are approved on the pay list: save the guards here, then confirm and approve them under Salary payments > Pay list.');
+        }
+        elseif ($action === 'save')
+        {
+            if (! \App\Support\PayList::canSave(Auth::user())) {
+                return back()->with('error', 'Only Accounts can save salaries to the pay list.');
+            }
+            $r = \App\Support\PayList::save($salaryIds, $request->input('override_reason'));
+            if ($r['problems']) {
+                return back()->withInput()->with('error', implode(' ', $r['problems'])
+                    . (\App\Support\PayList::canDecide(Auth::user()) ? ' To save anyway, give the reason in the funds bar.' : ''));
+            }
+            $msg = $r['saved'] . ' salaries (GH₵ ' . number_format($r['amount'], 2) . ') saved to the pay list of ' . implode('; ', $r['runs']) . '.';
+            if ($r['skipped']) {
+                $msg .= ' Skipped: ' . implode(', ', $r['skipped']) . '.';
             }
 
-            // Salaries are approved against the money funded for them (Accounts > Fund salaries):
-            // per month and channel (Bank / MoMo). Beyond it, only with a reason.
-            $toPay = Salary::whereIn('id', $salaryIds)->where('payment_status', 'pending')->get();
-            $short = [];
-            foreach ($toPay->groupBy(fn ($s) => \App\Support\PaymentRuns::month($s->salary_month)->format('Y-m') . '|' . \App\Support\SalaryFunding::channelOf($s)) as $key => $group) {
-                [$ym, $channel] = explode('|', $key);
-                $amount = round((float) $group->sum('net_salary'), 2);
-                $check = \App\Support\SalaryFunding::check($ym . '-01', $channel, $amount);
-                if ($check['problem']) {
-                    $short[] = ['ym' => $ym, 'channel' => $channel, 'amount' => $amount, 'over' => $check['over'], 'ids' => $group->pluck('id')->all(), 'problem' => $check['problem']];
-                }
-            }
-            if ($short) {
-                $reason = trim((string) $request->input('override_reason'));
-                if (mb_strlen($reason) < 5) {
-                    return back()->withInput()->with('error', implode(' ', array_column($short, 'problem'))
-                        . ' To approve anyway, give the reason in the funds bar (Finance Manager).');
-                }
-                foreach ($short as $o) {
-                    \App\Support\SalaryFunding::override($o['ym'] . '-01', $o['channel'], $o['amount'], $o['over'], $reason, $o['ids']);
-                }
-            }
-
-            $alreadyProcessed = [];
-            $runs = [];
-            foreach (Salary::with('employee')->findOrFail($salaryIds) as $salary)
-            {
-                if ($salary->payment_status !== 'pending') {
-                    $alreadyProcessed[] = $salary->employee?->name . " with Salary ID: " . $salary->id;
-                    continue;
-                }
-                $salary->payment_status = 'approved';
-                $salary->approval_date = now();
-                $salary->user_id2 = Auth::id();
-                $salary->save();
-                if ($run = \App\Support\PaymentRuns::recordSalary($salary, 'approve')) {
-                    $runs[$run->id] = \App\Support\PaymentRuns::label($run);
-                }
-            }
-            $into = $runs ? ' Recorded in: ' . implode('; ', $runs) . '.' : '';
-            if (!empty($alreadyProcessed))
-            {
-                return back()->with('error', 'These salaries were not pending, so they were skipped: ' . implode(', ', $alreadyProcessed) . '. The remaining have been approved.' . $into);
-            }
-            return back()->with('success', 'Approved salaries with IDs: ' . implode(', ', $salaryIds) . '.' . $into);
+            return back()->with($r['saved'] ? 'success' : 'error', $r['saved'] ? $msg . ' A Finance Manager or Director confirms and approves them there.' : 'Nothing saved. Skipped: ' . implode(', ', $r['skipped']) . '.');
         }
         elseif ($action === 'unapprove')
         {
@@ -1894,6 +1865,7 @@ class SalaryController extends Controller
                         }
 
                         $salary->payment_status = 'hold';
+                        \App\Support\PayList::drop([$salary->id]);   // held: off the pay list
                         $salary->user_id1 = Auth::id();
                         $salary->hold_reason = $request->hold_reason[$salary->id] ?? 'No reason provided';
                         $salary->save();

@@ -64,9 +64,12 @@
                         <input type="hidden" name="action_type" id="salary_action_type" value="" />
                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                         @include('salaries._funds_bar', ['month' => $month, 'channel' => 'momo'])
+@php $payListMap = \App\Support\PayList::statusMap($CashSalaries); @endphp
+                        @if(\App\Support\PayList::canSave(Auth::user()))
+                            <button class="btn btn-success" data-action="save" onclick="document.getElementById('salary_action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
+                        @endif
                         @if(Auth::user()->hasRole(['Finance Manager']))
                         <div class="form-check form-check-inline">
-                            <button class="btn btn-success" data-action="approve" onclick="document.getElementById('salary_action_type').value='approve'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('Approve') }}</button>                   
                         </div>
 
                         <div class="form-check form-check-inline">
@@ -108,7 +111,7 @@
                                     <tbody class="table-border-bottom-0">
                                         @foreach($CashSalaries as $key => $salary)
                                         <tr>
-                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ round((float) $salary->net_salary, 2) }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" /> </td>
+                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ round((float) $salary->net_salary, 2) }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" data-list="{{ $payListMap[$salary->id] ?? '' }}" />@if(isset($payListMap[$salary->id]))<span class="badge rounded-pill ms-1" style="background:{{ $payListMap[$salary->id] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3' }}">{{ ucfirst($payListMap[$salary->id]) }}</span>@endif </td>
                                             <td> {{ $key + 1 }} </td>
                                             <td data-order="{{ (int) $salary->pay_priority }}" data-search="pay-{{ ['normal', 'priority', 'urgent'][(int) $salary->pay_priority] ?? 'normal' }}"><x-pay-priority :level="$salary->pay_priority" :reason="$salary->pay_priority_reason" /></td>
                                             <td> FWSS{{ $salary->employee?->id }} </td>

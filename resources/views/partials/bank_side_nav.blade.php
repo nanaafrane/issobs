@@ -191,11 +191,8 @@
                 <li @class(['menu-item', 'active' => request()->is('money/transfers*')])>
                     <a href="{{ route('money.transfers') }}" class="menu-link"><div class="text-truncate">Transfers / fund cash</div></a>
                 </li>
-                <li @class(['menu-item', 'active' => request()->is('money/payments*')])>
+                <li @class(['menu-item', 'active' => request()->is('money/payments*') || request()->is('money/salary-funding*')])>
                     <a href="{{ route('money.payments') }}" class="menu-link"><div class="text-truncate">Payments</div></a>
-                </li>
-                <li @class(['menu-item', 'active' => request()->is('money/salary-funding*')])>
-                    <a href="{{ route('salary-funding.create') }}" class="menu-link"><div class="text-truncate">Fund salaries</div></a>
                 </li>
                 <li @class(['menu-item', 'active' => request()->is('money/cash-book*')])>
                     <a href="{{ route('money.cashbook') }}" class="menu-link"><div class="text-truncate">Cash book (by item)</div></a>

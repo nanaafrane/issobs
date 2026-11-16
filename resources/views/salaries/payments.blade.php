@@ -152,6 +152,8 @@
                               @if($run->notes)
                                   <div class="small text-muted">{{ $run->notes }}</div>
                               @endif
+                              @php $plN = \App\Support\PayList::listed($run); @endphp
+                              <a href="{{ route('pay-list.show', $run->id) }}" class="btn btn-sm btn-outline-primary py-0 mt-2 w-100">Pay list · {{ $plN['saved']['n'] }} saved · {{ $plN['confirmed']['n'] }} confirmed</a>
                               @if($canManage)
                                   <div class="d-flex gap-1 mt-2">
                                       <button type="button" class="btn btn-xs btn-sm btn-outline-secondary py-0" data-bs-toggle="collapse" data-bs-target="#spEdit{{ $run->id }}">Edit</button>

@@ -1,0 +1,259 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Salary;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The pay list of a salary payment: salaries are paid in three steps.
+ *
+ *   Save      Accounts ticks guards on the Bank / MoMo / Client pages and saves them to the
+ *             open payment of their channel (Bank or MoMo) - within the funds left.
+ *   Confirm   a Finance Manager or Director reviews the list and confirms.
+ *   Approve   a Finance Manager or Director approves confirmed guards: they are paid and
+ *             recorded in the payment, as approving always did. Only from the pay list.
+ *
+ *  Remove sends a guard back to pending (he shows on the Bank / MoMo page again); Add back
+ *  puts him on the list again. A salary that changed after it was saved or confirmed is
+ *  flagged and has to be confirmed again. Holding a salary takes it off the list.
+ *  Beyond the funds: blocked; a Finance Manager or Director can go on with a reason.
+ */
+class PayList
+{
+    public const LIVE = ['saved', 'confirmed'];
+
+    public static function canSave(?User $user): bool
+    {
+        return (bool) $user && (self::canDecide($user) || $user->hasPermission('Accounts'));
+    }
+
+    public static function canDecide(?User $user): bool
+    {
+        return (bool) $user?->hasRole(['Finance Manager', 'Director']);
+    }
+
+    /** [salary_id => saved | confirmed] for salaries on a list now. */
+    public static function statusMap(iterable $salaries): array
+    {
+        $ids = collect($salaries)->pluck('id')->filter()->all();
+
+        return $ids ? DB::table('salary_pay_list')->whereIn('salary_id', $ids)->whereIn('status', self::LIVE)->pluck('status', 'salary_id')->map(fn ($s) => (string) $s)->all() : [];
+    }
+
+    /** Net of the salaries on a payment's list now (saved + confirmed), by status. */
+    public static function listed(object|int $run): array
+    {
+        $id = is_object($run) ? $run->id : $run;
+        $rows = DB::table('salary_pay_list')->join('salaries', 'salaries.id', '=', 'salary_pay_list.salary_id')
+            ->where('payment_run_id', $id)->whereIn('salary_pay_list.status', self::LIVE)
+            ->selectRaw('salary_pay_list.status, count(*) as n, sum(salaries.net_salary) as amount')->groupBy('salary_pay_list.status')->get()->keyBy('status');
+
+        return [
+            'saved' => ['n' => (int) ($rows['saved']->n ?? 0), 'amount' => round((float) ($rows['saved']->amount ?? 0), 2)],
+            'confirmed' => ['n' => (int) ($rows['confirmed']->n ?? 0), 'amount' => round((float) ($rows['confirmed']->amount ?? 0), 2)],
+        ];
+    }
+
+    /** Money still free to save: funds left less what is already on the list. */
+    public static function free(object $run): float
+    {
+        $l = self::listed($run);
+
+        return round(SalaryFunding::left($run) - $l['saved']['amount'] - $l['confirmed']['amount'], 2);
+    }
+
+    // ------------------------------------------------------------------ save
+
+    /**
+     * Save ticked salaries to the pay list of their channel's open payment.
+     *
+     * @return array{saved: int, amount: float, skipped: array, problems: array, runs: array}
+     */
+    public static function save(array $salaryIds, ?string $reason = null): array
+    {
+        $out = ['saved' => 0, 'amount' => 0.0, 'skipped' => [], 'problems' => [], 'runs' => []];
+        $onList = DB::table('salary_pay_list')->whereIn('salary_id', $salaryIds ?: [0])->whereIn('status', self::LIVE)->pluck('salary_id')->all();
+        $salaries = Salary::with('employee')->whereIn('id', $salaryIds ?: [0])->get();
+        $todo = $salaries->filter(function ($s) use ($onList, &$out) {
+            if ($s->payment_status !== 'pending' || in_array($s->id, $onList)) {
+                $out['skipped'][] = ($s->employee?->name ?? 'Salary ' . $s->id) . ($s->payment_status !== 'pending' ? ' (' . $s->payment_status . ')' : ' (already on the list)');
+
+                return false;
+            }
+
+            return true;
+        });
+
+        $groups = $todo->groupBy(fn ($s) => PaymentRuns::month($s->salary_month)->format('Y-m') . '|' . SalaryFunding::channelOf($s));
+        $plan = [];
+        foreach ($groups as $key => $group) {
+            [$ym, $channel] = explode('|', $key);
+            $amount = round((float) $group->sum('net_salary'), 2);
+            $run = SalaryFunding::openRun($ym . '-01', $channel);
+            $funded = SalaryFunding::isFunded($run);
+            $free = $funded ? self::free($run) : 0.0;
+            $label = SalaryFunding::CHANNELS[$channel];
+            $problem = ! $funded
+                ? 'No funds for ' . $label . ' salaries of ' . PaymentRuns::month($ym . '-01')->format('F Y') . ': fund them first (Accounts > Payments > Fund salaries).'
+                : ($amount - $free > 0.004 ? 'These ' . $label . ' salaries (GH₵ ' . number_format($amount, 2) . ') are GH₵ ' . number_format($amount - $free, 2)
+                    . ' more than the GH₵ ' . number_format($free, 2) . ' still free in ' . PaymentRuns::label($run) . ' (after the pay list). Untick some guards, or add funds.' : null);
+            $plan[] = compact('ym', 'channel', 'amount', 'group', 'problem') + ['over' => $funded ? max(0, $amount - $free) : $amount];
+            if ($problem) {
+                $out['problems'][] = $problem;
+            }
+        }
+        if ($out['problems']) {
+            if (! self::canDecide(Auth::user()) || mb_strlen(trim((string) $reason)) < 5) {
+                return $out;   // nothing saved
+            }
+            foreach ($plan as $p) {
+                if ($p['problem']) {
+                    SalaryFunding::override($p['ym'] . '-01', $p['channel'], $p['amount'], $p['over'], trim($reason), $p['group']->pluck('id')->all());
+                }
+            }
+            $out['problems'] = [];
+        }
+
+        DB::transaction(function () use ($plan, &$out) {
+            foreach ($plan as $p) {
+                $run = SalaryFunding::openRun($p['ym'] . '-01', $p['channel']) ?? PaymentRuns::ensureOpenRun($p['ym'] . '-01', true, $p['channel']);
+                foreach ($p['group'] as $s) {
+                    DB::table('salary_pay_list')->updateOrInsert(['salary_id' => $s->id], [
+                        'payment_run_id' => $run->id, 'status' => 'saved', 'net_at_save' => round((float) $s->net_salary, 2),
+                        'net_at_confirm' => null, 'saved_by' => Auth::id(), 'saved_at' => now(),
+                        'confirmed_by' => null, 'confirmed_at' => null, 'removed_by' => null, 'removed_at' => null,
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                    $out['saved']++;
+                    $out['amount'] += (float) $s->net_salary;
+                }
+                $out['runs'][$run->id] = PaymentRuns::label($run);
+            }
+        });
+
+        return $out;
+    }
+
+    // ------------------------------------------------------------------ the list
+
+    /** The list of a payment: rows with salary, guard, office, client, flags. */
+    public static function rows(object $run): Collection
+    {
+        $list = DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('status', self::LIVE)->get()->keyBy('salary_id');
+        $salaries = Salary::with(['employee', 'field', 'client'])->whereIn('id', $list->keys()->all() ?: [0])->get()->keyBy('id');
+        $users = DB::table('users')->whereIn('id', $list->pluck('saved_by')->merge($list->pluck('confirmed_by'))->filter()->unique()->all() ?: [0])->pluck('name', 'id');
+
+        return $list->map(function ($row) use ($salaries, $users) {
+            $s = $salaries->get($row->salary_id);
+            $net = round((float) ($s?->net_salary ?? 0), 2);
+            $was = $row->status === 'confirmed' ? (float) $row->net_at_confirm : (float) $row->net_at_save;
+
+            return (object) [
+                'id' => $row->salary_id, 'status' => $row->status, 'salary' => $s, 'net' => $net,
+                'changed' => abs($net - round($was, 2)) > 0.004 ? $was : null,
+                'not_pending' => $s && $s->payment_status !== 'pending' ? $s->payment_status : null,
+                'by' => $row->status === 'confirmed' ? ($users[$row->confirmed_by] ?? '') : ($users[$row->saved_by] ?? ''),
+                'at' => $row->status === 'confirmed' ? $row->confirmed_at : $row->saved_at,
+            ];
+        })->sortBy(fn ($r) => [$r->status === 'saved' ? 0 : 1, $r->salary?->field?->name, $r->salary?->employee?->name])->values();
+    }
+
+    /** Removed today from this payment's list (for "Add back"). */
+    public static function removedToday(object $run): Collection
+    {
+        return DB::table('salary_pay_list')->join('salaries', 'salaries.id', '=', 'salary_pay_list.salary_id')
+            ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+            ->where('payment_run_id', $run->id)->where('salary_pay_list.status', 'removed')->where('removed_at', '>=', now()->startOfDay())
+            ->where('salaries.payment_status', 'pending')
+            ->get(['salary_pay_list.salary_id', 'employees.name', 'salaries.net_salary']);
+    }
+
+    /** Confirm saved salaries (their current net is what gets approved). */
+    public static function confirm(object $run, array $ids): int
+    {
+        $n = 0;
+        foreach (DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('salary_id', $ids ?: [0])->where('status', 'saved')->get() as $row) {
+            $s = Salary::find($row->salary_id);
+            if (! $s || $s->payment_status !== 'pending') {
+                continue;
+            }
+            DB::table('salary_pay_list')->where('id', $row->id)->update([
+                'status' => 'confirmed', 'net_at_confirm' => round((float) $s->net_salary, 2),
+                'confirmed_by' => Auth::id(), 'confirmed_at' => now(), 'updated_at' => now(),
+            ]);
+            $n++;
+        }
+
+        return $n;
+    }
+
+    /**
+     * Approve confirmed salaries: paid and recorded in the payment. A salary that changed
+     * since it was confirmed goes back to Saved instead.
+     *
+     * @return array{approved: int, amount: float, changed: array, problem: ?string}
+     */
+    public static function approve(object $run, array $ids, ?string $reason = null): array
+    {
+        $rows = DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('salary_id', $ids ?: [0])->where('status', 'confirmed')->get();
+        $salaries = Salary::with('employee')->whereIn('id', $rows->pluck('salary_id')->all() ?: [0])->get()->keyBy('id');
+        $changed = [];
+        $ok = collect();
+        foreach ($rows as $row) {
+            $s = $salaries->get($row->salary_id);
+            if (! $s || $s->payment_status !== 'pending') {
+                continue;
+            }
+            if (abs(round((float) $s->net_salary, 2) - round((float) $row->net_at_confirm, 2)) > 0.004) {
+                DB::table('salary_pay_list')->where('id', $row->id)->update(['status' => 'saved', 'net_at_save' => round((float) $s->net_salary, 2), 'updated_at' => now()]);
+                $changed[] = ($s->employee?->name ?? 'Salary ' . $s->id) . ' (' . number_format((float) $row->net_at_confirm, 2) . ' → ' . number_format((float) $s->net_salary, 2) . ')';
+                continue;
+            }
+            $ok->push($s);
+        }
+        $amount = round((float) $ok->sum('net_salary'), 2);
+        if ($ok->isEmpty()) {
+            return ['approved' => 0, 'amount' => 0.0, 'changed' => $changed, 'problem' => null];
+        }
+
+        $channel = $run->channel ?: SalaryFunding::channelOf($ok->first());
+        $check = SalaryFunding::check($run->salary_month, $channel, $amount);
+        if ($check['problem']) {
+            if (mb_strlen(trim((string) $reason)) < 5) {
+                return ['approved' => 0, 'amount' => 0.0, 'changed' => $changed, 'problem' => $check['problem'] . ' To approve anyway, give a reason.'];
+            }
+            SalaryFunding::override($run->salary_month, $channel, $amount, $check['over'], trim($reason), $ok->pluck('id')->all());
+        }
+
+        DB::transaction(function () use ($ok) {
+            foreach ($ok as $s) {
+                $s->payment_status = 'approved';
+                $s->approval_date = now();
+                $s->user_id2 = Auth::id();
+                $s->save();
+                PaymentRuns::recordSalary($s, 'approve');
+                DB::table('salary_pay_list')->where('salary_id', $s->id)->update(['status' => 'approved', 'approved_by' => Auth::id(), 'approved_at' => now(), 'updated_at' => now()]);
+            }
+        });
+
+        return ['approved' => $ok->count(), 'amount' => $amount, 'changed' => $changed, 'problem' => null];
+    }
+
+    /** Take salaries off the list: back to pending on the Bank / MoMo pages. */
+    public static function remove(object $run, array $ids): int
+    {
+        return DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('salary_id', $ids ?: [0])->whereIn('status', self::LIVE)
+            ->update(['status' => 'removed', 'removed_by' => Auth::id(), 'removed_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** Held, unapproved or deleted elsewhere: off any list. */
+    public static function drop(array $salaryIds): void
+    {
+        DB::table('salary_pay_list')->whereIn('salary_id', $salaryIds ?: [0])->whereIn('status', self::LIVE)
+            ->update(['status' => 'removed', 'removed_by' => Auth::id(), 'removed_at' => now(), 'updated_at' => now()]);
+    }
+}

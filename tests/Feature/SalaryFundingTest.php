@@ -82,11 +82,18 @@ class SalaryFundingTest extends TestCase
         ]);
     }
 
+    /** Pay the way the pages do now: save to the pay list, confirm, approve. */
     private function approve(array $names, array $extra = [])
     {
-        return $this->actingAs($this->fm)->post('/salariesDeleteMultiple', $extra + [
-            'action_type' => 'approve', 'salary' => array_map(fn ($n) => $this->s[$n]->id, $names),
-        ]);
+        $ids = array_map(fn ($n) => $this->s[$n]->id, $names);
+        $res = $this->actingAs($this->fm)->post('/salariesDeleteMultiple', $extra + ['action_type' => 'save', 'salary' => $ids]);
+        if (session('error')) {
+            return $res;
+        }
+        $run = (int) DB::table('salary_pay_list')->whereIn('salary_id', $ids)->value('payment_run_id');
+        $this->actingAs($this->fm)->post(route('pay-list.act', $run), ['act' => 'confirm', 'ids' => $ids]);
+
+        return $this->actingAs($this->fm)->post(route('pay-list.act', $run), ['act' => 'approve', 'ids' => $ids, 'reason' => $extra['override_reason'] ?? null]);
     }
 
     public function test_funding_pays_out_of_several_accounts_and_opens_the_payment(): void
@@ -131,7 +138,7 @@ class SalaryFundingTest extends TestCase
         $this->fund('bank', [['bank_id' => $this->gcb->id, 'method' => 'cheque', 'reference' => '1', 'amount' => 2000]]);
 
         // Ama + Kofi = 2,700 > 2,000: blocked, nothing approved.
-        $this->approve(['ama', 'kofi'])->assertSessionHas('error', fn ($m) => str_contains($m, 'GH₵ 700.00 more than the GH₵ 2,000.00 left'));
+        $this->approve(['ama', 'kofi'])->assertSessionHas('error', fn ($m) => str_contains($m, 'GH₵ 700.00 more than the GH₵ 2,000.00 still free'));
         $this->assertSame('pending', $this->s['ama']->fresh()->payment_status);
 
         // Ama alone fits.
@@ -143,7 +150,8 @@ class SalaryFundingTest extends TestCase
         $this->approve(['yaw'])->assertSessionHas('error', fn ($m) => str_contains($m, 'No funds for MoMo salaries of November 2026'));
         $this->approve(['yaw'], ['override_reason' => 'Guard travelling, paid from petty cash'])->assertSessionHas('success');
         $this->assertSame('approved', $this->s['yaw']->fresh()->payment_status);
-        $o = DB::table('payment_run_overrides')->sole();
+        $this->assertSame(2, DB::table('payment_run_overrides')->count());   // once to save, once to approve
+        $o = DB::table('payment_run_overrides')->orderBy('id')->first();
         $this->assertSame(['momo', 900.0, 900.0, 'Guard travelling, paid from petty cash'], [$o->channel, (float) $o->amount, (float) $o->over_by, $o->reason]);
     }
 
@@ -152,7 +160,7 @@ class SalaryFundingTest extends TestCase
         $this->fund('bank', [['bank_id' => $this->gcb->id, 'method' => 'cheque', 'reference' => '1', 'amount' => 2000]]);
         $this->actingAs($this->fm)->get('/salariesBankMonth/' . $this->gcb->id . '/2026-11-01')->assertOk()
             ->assertSee('id="fundsBar"', false)->assertSee('Bank salaries · November 2026')->assertSee('Funded <strong>2,000.00</strong>', false)
-            ->assertSee('data-net="1500"', false)->assertSee('data-channel="bank"', false)->assertSee('Fill to funds');
+            ->assertSee('data-net="1500"', false)->assertSee('data-channel="bank"', false)->assertSee('Fill to funds')->assertSee('Save to pay list');
         $this->actingAs($this->fm)->get('/salariesCashMonth/' . $this->field->id . '/2026-11-01')->assertOk()
             ->assertSee('No funds for MoMo salaries this month.')->assertSee('Fund MoMo salaries');
         $this->actingAs($this->fm)->get('/salariesClientMonth/' . $this->client->id . '/2026-11-01')->assertOk()
