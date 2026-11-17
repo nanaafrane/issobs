@@ -84,10 +84,9 @@ class ReceiptController extends Controller
             'topCollectors' => $report->topCollectors(),
             'trend' => $report->trend(),
             'projection' => $report->projection(),
-            // Invoices for the months this period touches that are not yet fully paid (same offices as the Accounts dashboard).
-            'outstanding' => (new \App\Support\OutstandingInvoices(
-                \App\Support\Dashboards\DashboardContext::allowedFieldIds(Auth::user(), \App\Support\Dashboards\DashboardContext::ACCOUNTS),
-                $report->from, $report->to))->summary(),
+            // Invoices of the report's invoice months not yet fully paid: same months, offices and
+            // money rule as By field office and the Collection card, so the three agree.
+            'outstanding' => $report->outstandingInvoices()->summary(),
         ]);
     }
 

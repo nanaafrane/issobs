@@ -128,7 +128,7 @@
         </div>
 
         {{-- Outstanding invoices for the months this period touches (click a figure for the list + Excel) --}}
-        @php $osUrl = fn (array $over = []) => route('invoices.outstanding', $report->query(false) + $over); @endphp
+        @php $osUrl = fn (array $over = []) => route('invoices.outstanding', $report->outstandingQuery() + $over); @endphp
         <div class="card rep-card mb-4">
             <div class="card-header d-flex flex-wrap justify-content-between gap-2">
                 <span>Outstanding invoices · {{ $outstanding['months'] }} <span class="text-muted fw-normal small">not yet fully paid, balances as of today</span></span>
@@ -217,7 +217,7 @@
         @if($collection)
         {{-- With an invoice-month filter: how much of those invoices is collected? --}}
         <div class="card rep-card mb-4">
-            <div class="card-header">Collection of {{ $report->invoiceFilterLabel() }} <span class="text-muted fw-normal small">all receipts to date, not only this period</span></div>
+            <div class="card-header">Collection of {{ $report->invoiceMonthsLabel() }} invoices <span class="text-muted fw-normal small">all receipts to date, not only this period</span></div>
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">INVOICED</small><div class="value">{{ $ghs($collection['invoiced']) }}</div><div class="sub">{{ $collection['invoices'] }} invoices &middot; {{ $collection['clients'] }} clients</div></div></div>
@@ -225,7 +225,12 @@
                     <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">RECEIVED IN THIS PERIOD</small><div class="value">{{ $ghs($collection['received_in_window']) }}</div><div class="sub">{{ $report->label() }}</div></div></div>
                     <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">STILL OWED</small><div class="value {{ $collection['owed'] > 0 ? 'text-danger' : '' }}">{{ $ghs($collection['owed']) }}</div><div class="sub">{{ $collection['paid'] }} paid &middot; {{ $collection['part'] }} part paid &middot; {{ $collection['unpaid'] }} unpaid</div></div></div>
                 </div>
-                <div class="small text-muted mt-2">Received counts head-office approved receipts. Still owed uses each invoice's status: part-paid invoices count their remaining balance, unpaid invoices their full amount.</div>
+                <div class="small text-muted mt-2">
+                    Received counts cash on head-office approved receipts. Still owed = invoice total &minus; everything settled on it, the same rule as Outstanding invoices and By field office, so all three show the same amount.
+                    Invoiced {{ $ghs($collection['invoiced']) }} = received {{ $ghs($collection['received_to_date']) }}
+                    + tax withheld, deductions &amp; receipts awaiting approval {{ $ghs($collection['other_settled']) }}
+                    + still owed {{ $ghs($collection['owed']) }}.
+                </div>
             </div>
         </div>
         @endif
