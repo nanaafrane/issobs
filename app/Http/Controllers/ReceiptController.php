@@ -79,7 +79,7 @@ class ReceiptController extends Controller
             'prevTotals' => $previous->totals(),
             'previous' => $previous,
             'pending' => $report->awaitingApproval(),
-            'byField' => $report->byField(),
+            'byField' => $report->byFieldWithInvoices(),
             'topClients' => $report->topClients(),
             'topCollectors' => $report->topCollectors(),
             'trend' => $report->trend(),
@@ -117,8 +117,10 @@ class ReceiptController extends Controller
 
 
     /**
-     * Clients with receipts in one field office, for the report's window
-     * (used by the "By Field Office" drilldown).
+     * Clients of one field office for the report's window (the "By Field Office"
+     * drill-down): receipts and money received in the window, plus their invoices for
+     * the months the window touches (count, men, billed, paid, outstanding).
+     * ?export=xlsx downloads the same table as an Excel file.
      */
     public function fieldDetails(Request $request, $fieldId)
     {
@@ -127,10 +129,23 @@ class ReceiptController extends Controller
             abort(403);
         }
 
-        $clients = ReceiptReport::fromRequest($request, $fieldIds)->fieldClients((int) $fieldId)
-            ->map(fn ($c) => ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'entries' => (int) $c->cnt, 'total' => (float) $c->total]);
+        $report = ReceiptReport::fromRequest($request, $fieldIds);
+        $clients = $report->fieldClientsWithInvoices((int) $fieldId);
+        $office = Field::whereKey($fieldId)->value('name') ?? 'Field office #' . (int) $fieldId;
 
-        return response()->json(['clients' => $clients]);
+        if ($request->input('export') === 'xlsx') {
+            $name = 'Receipts_' . Str::slug($office, '_') . '_' . $report->from->format('Y-m-d') . '_to_' . $report->to->format('Y-m-d') . '.xlsx';
+
+            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\FieldOfficeReceiptsExport($clients, $report, $office), $name);
+        }
+
+        return response()->json([
+            'office' => $office,
+            'receipt_dates' => $report->label(),
+            'invoice_months' => $report->invoiceMonthsLabel(),
+            'invoice_month_count' => $report->invoiceMonthCount(),
+            'clients' => $clients,
+        ]);
     }
 
 

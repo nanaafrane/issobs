@@ -556,6 +556,137 @@ class ReceiptReport
     }
 
     /* ------------------------------------------------------------------
+     | Invoices for the window (By field office and its drill-down)
+     |
+     | Invoices are monthly, so "invoices for the selected dates" are the invoices
+     | of the months the receipt window touches (as the Outstanding card and the
+     | Accounts dashboard count them), or the invoice-month filter when one is set.
+     | Paid / outstanding come from receipt_allocations.settled, the same source as
+     | OutstandingInvoices and aged receivables, so billed = paid + outstanding and
+     | every figure agrees with the Outstanding card. Balances are as of today.
+     * ------------------------------------------------------------------ */
+
+    /** [first day of first month, last day of last month] of the invoices reported. */
+    public function invoiceSpan(): array
+    {
+        $from = ($this->invFrom ?? $this->from)->copy()->startOfMonth()->startOfDay();
+        $to = ($this->invTo ?? $this->to)->copy()->endOfMonth()->startOfDay();
+        if ($from->gt($to)) {
+            $from = $to->copy()->startOfMonth(); // "Sep and earlier" with a later window: just that month
+        }
+
+        return [$from, $to];
+    }
+
+    /** Number of invoice months reported. */
+    public function invoiceMonthCount(): int
+    {
+        [$a, $b] = $this->invoiceSpan();
+
+        return (int) $a->copy()->startOfMonth()->diffInMonths($b->copy()->startOfMonth()) + 1;
+    }
+
+    /** "Nov 2026" or "Jul – Sep 2026". */
+    public function invoiceMonthsLabel(): string
+    {
+        [$a, $b] = $this->invoiceSpan();
+        $b = $b->copy()->startOfMonth();
+        if ($a->equalTo($b)) {
+            return $a->format('M Y');
+        }
+
+        return $a->year === $b->year ? $a->format('M') . ' – ' . $b->format('M Y') : $a->format('M Y') . ' – ' . $b->format('M Y');
+    }
+
+    /** Invoices in the span and scope, with s.settled (to date) and g.men (headcount billed). */
+    private function invoiceBase()
+    {
+        [$a, $b] = $this->invoiceSpan();
+        $settled = DB::table('receipt_allocations')->selectRaw('invoice_id, SUM(settled) as settled')->groupBy('invoice_id');
+        $men = DB::table('invoice_data')->where('counts_as_guards', true)->selectRaw('invoice_id, SUM(quantity) as men')->groupBy('invoice_id');
+
+        return DB::table('invoices')
+            ->join('clients', 'clients.id', '=', 'invoices.client_id')
+            ->leftJoinSub($settled, 's', 's.invoice_id', '=', 'invoices.id')
+            ->leftJoinSub($men, 'g', 'g.invoice_id', '=', 'invoices.id')
+            ->whereBetween('invoices.invoice_month', [$a->toDateString(), $b->toDateString()])
+            ->when($this->fieldIds !== null, fn ($q) => $q->whereIn('clients.field_id', $this->fieldIds ?: [0]));
+    }
+
+    private const INVOICE_SUMS_SQL = '
+        COUNT(*) as inv_cnt,
+        COALESCE(SUM(invoices.total), 0) as billed,
+        COALESCE(SUM(g.men), 0) as men,
+        SUM(CASE WHEN COALESCE(invoices.total, 0) - COALESCE(s.settled, 0) <= 0.004 THEN 1 ELSE 0 END) as paid_cnt,
+        COALESCE(SUM(LEAST(COALESCE(s.settled, 0), COALESCE(invoices.total, 0))), 0) as paid_amt,
+        SUM(CASE WHEN COALESCE(invoices.total, 0) - COALESCE(s.settled, 0) > 0.004 THEN 1 ELSE 0 END) as os_cnt,
+        SUM(CASE WHEN COALESCE(invoices.total, 0) - COALESCE(s.settled, 0) > 0.004 AND COALESCE(s.settled, 0) > 0.004 THEN 1 ELSE 0 END) as part_cnt,
+        COALESCE(SUM(GREATEST(COALESCE(invoices.total, 0) - COALESCE(s.settled, 0), 0)), 0) as os_amt';
+
+    /** Invoice figures as plain numbers. */
+    private static function invoiceFigures(?object $r): array
+    {
+        return [
+            'invoices' => (int) ($r->inv_cnt ?? 0),
+            'billed' => round((float) ($r->billed ?? 0), 2),
+            'men' => round((float) ($r->men ?? 0), 2),
+            'paid_cnt' => (int) ($r->paid_cnt ?? 0),
+            'paid_amt' => round((float) ($r->paid_amt ?? 0), 2),
+            'os_cnt' => (int) ($r->os_cnt ?? 0),
+            'part_cnt' => (int) ($r->part_cnt ?? 0),
+            'os_amt' => round((float) ($r->os_amt ?? 0), 2),
+        ];
+    }
+
+    /**
+     * By field office: receipts (count, received) and invoices (count, billed, paid,
+     * outstanding) per office, including offices with invoices but no receipts.
+     * Largest received first, then largest billed.
+     */
+    public function byFieldWithInvoices(): \Illuminate\Support\Collection
+    {
+        $inv = $this->invoiceBase()->leftJoin('fields', 'fields.id', '=', 'clients.field_id')
+            ->selectRaw("fields.id as field_id, COALESCE(fields.name, 'No field office') as field_name, " . self::INVOICE_SUMS_SQL)
+            ->groupBy('fields.id', 'fields.name')->get()->keyBy(fn ($r) => $r->field_id ?? 'none');
+
+        $rows = [];
+        foreach ($this->byField() as $r) {
+            $k = $r->field_id ?? 'none';
+            $rows[$k] = (object) (['field_id' => $r->field_id, 'field_name' => $r->field_name, 'cnt' => (int) $r->cnt, 'total' => (float) $r->total]
+                + self::invoiceFigures($inv[$k] ?? null));
+        }
+        foreach ($inv as $k => $r) {
+            $rows[$k] ??= (object) (['field_id' => $r->field_id, 'field_name' => $r->field_name, 'cnt' => 0, 'total' => 0.0] + self::invoiceFigures($r));
+        }
+
+        return collect(array_values($rows))->sortBy([['total', 'desc'], ['billed', 'desc']])->values();
+    }
+
+    /**
+     * Field-office drill-down: one row per client with receipts in the window or
+     * invoices in the span: receipts, received, invoices, men, billed, paid, outstanding.
+     */
+    public function fieldClientsWithInvoices(int $fieldId): \Illuminate\Support\Collection
+    {
+        $inv = $this->invoiceBase()->where('clients.field_id', $fieldId)
+            ->selectRaw('clients.id, clients.business_name, clients.name, ' . self::INVOICE_SUMS_SQL)
+            ->groupBy('clients.id', 'clients.business_name', 'clients.name')->get()->keyBy('id');
+
+        $rows = [];
+        foreach ($this->fieldClients($fieldId) as $c) {
+            $rows[$c->id] = ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'entries' => (int) $c->cnt, 'total' => round((float) $c->total, 2)]
+                + self::invoiceFigures($inv[$c->id] ?? null);
+        }
+        foreach ($inv as $id => $c) {
+            $rows[$id] ??= ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'entries' => 0, 'total' => 0.0] + self::invoiceFigures($c);
+        }
+
+        return collect(array_values($rows))
+            ->map(fn ($r) => $r + ['client' => $r['business_name'] ?: ($r['name'] ?: 'Client #' . $r['id'])])
+            ->sortBy([['total', 'desc'], ['os_amt', 'desc'], ['client', 'asc']])->values();
+    }
+
+    /* ------------------------------------------------------------------
      | Drill-downs (same window, same scope, same money definition)
      * ------------------------------------------------------------------ */
 

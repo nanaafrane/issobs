@@ -289,33 +289,83 @@
             </div>
         </div>
 
+        @php
+            $menLabel = $report->invoiceMonthCount() > 1 ? 'Men (summed over ' . $report->invoiceMonthCount() . ' months)' : 'Men';
+            $fs = [
+                'cnt' => $byField->sum('cnt'), 'total' => $byField->sum('total'),
+                'invoices' => $byField->sum('invoices'), 'billed' => $byField->sum('billed'), 'men' => $byField->sum('men'),
+                'paid_cnt' => $byField->sum('paid_cnt'), 'paid_amt' => $byField->sum('paid_amt'),
+                'os_cnt' => $byField->sum('os_cnt'), 'part_cnt' => $byField->sum('part_cnt'), 'os_amt' => $byField->sum('os_amt'),
+            ];
+            $dateTag = fn () => '<span class="badge bg-label-secondary fw-normal ms-1">' . e($report->label()) . '</span>';
+        @endphp
+        <div class="card rep-card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>By field office {!! $dateTag() !!}</span>
+                <span class="text-muted fw-normal small">Receipts dated {{ $report->label() }} · Invoices for {{ $report->invoiceMonthsLabel() }} (paid / outstanding as of today)</span>
+            </div>
+            <div class="card-body pb-0">
+                <div class="row g-2 mb-3">
+                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">RECEIPTS</small><div class="value">{{ $ghs($fs['total']) }}</div><div class="sub">{{ number_format($fs['cnt']) }} {{ \Illuminate\Support\Str::plural('receipt', $fs['cnt']) }} · {{ $report->label() }}</div></div></div>
+                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">INVOICES · {{ strtoupper($report->invoiceMonthsLabel()) }}</small><div class="value">{{ $ghs($fs['billed']) }}</div><div class="sub">{{ number_format($fs['invoices']) }} {{ \Illuminate\Support\Str::plural('invoice', $fs['invoices']) }} · {{ number_format($fs['men']) }} men</div></div></div>
+                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">PAID</small><div class="value text-success">{{ $ghs($fs['paid_amt']) }}</div><div class="sub">{{ number_format($fs['paid_cnt']) }} fully paid · {{ $fs['billed'] > 0 ? number_format($fs['paid_amt'] / $fs['billed'] * 100, 1) : '0.0' }}% of billed</div></div></div>
+                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">OUTSTANDING</small><div class="value text-danger">{{ $ghs($fs['os_amt']) }}</div><div class="sub">{{ number_format($fs['os_cnt']) }} {{ \Illuminate\Support\Str::plural('invoice', $fs['os_cnt']) }} ({{ number_format($fs['part_cnt']) }} part paid)</div></div></div>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 rcpt-matrix">
+                    <thead>
+                        <tr class="small text-muted">
+                            <th></th>
+                            <th colspan="3" class="text-center border-start">Receipts · {{ $report->label() }}</th>
+                            <th colspan="7" class="text-center border-start">Invoices · {{ $report->invoiceMonthsLabel() }}</th>
+                        </tr>
+                        <tr>
+                            <th>Office</th>
+                            <th class="text-end border-start">Count</th><th class="text-end">Received</th><th class="text-end">Share</th>
+                            <th class="text-end border-start">Count</th><th class="text-end" title="{{ $menLabel }}">Men</th><th class="text-end">Billed</th>
+                            <th class="text-end">Paid #</th><th class="text-end">Paid</th><th class="text-end">Outst. #</th><th class="text-end">Outstanding</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($byField as $row)
+                        <tr @if($row->field_id) class="rcpt-drill-row" data-type="field" data-field-id="{{ $row->field_id }}" @endif>
+                            <td>{{ $row->field_name }}</td>
+                            <td class="text-end border-start">{{ number_format($row->cnt) }}</td><td class="text-end">{{ $ghs($row->total) }}</td>
+                            <td class="text-end text-muted">{{ $t->received > 0 ? number_format($row->total / $t->received * 100, 1) : '0.0' }}%</td>
+                            <td class="text-end border-start">{{ number_format($row->invoices) }}</td>
+                            <td class="text-end">{{ number_format($row->men) }}</td>
+                            <td class="text-end">{{ $ghs($row->billed) }}</td>
+                            <td class="text-end">{{ number_format($row->paid_cnt) }}</td>
+                            <td class="text-end text-success">{{ $ghs($row->paid_amt) }}</td>
+                            <td class="text-end" title="{{ $row->part_cnt }} part paid, {{ $row->os_cnt - $row->part_cnt }} unpaid">{{ number_format($row->os_cnt) }}</td>
+                            <td class="text-end {{ $row->os_amt > 0 ? 'text-danger' : '' }}">{{ $ghs($row->os_amt) }}</td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="11" class="text-muted text-center py-3">No receipts or invoices in this period.</td></tr>
+                        @endforelse
+                    </tbody>
+                    @if($byField->isNotEmpty())
+                    <tfoot><tr class="fw-semibold">
+                        <td>Total</td>
+                        <td class="text-end border-start">{{ number_format($fs['cnt']) }}</td><td class="text-end">{{ $ghs($fs['total']) }}</td><td></td>
+                        <td class="text-end border-start">{{ number_format($fs['invoices']) }}</td><td class="text-end">{{ number_format($fs['men']) }}</td><td class="text-end">{{ $ghs($fs['billed']) }}</td>
+                        <td class="text-end">{{ number_format($fs['paid_cnt']) }}</td><td class="text-end">{{ $ghs($fs['paid_amt']) }}</td>
+                        <td class="text-end">{{ number_format($fs['os_cnt']) }}</td><td class="text-end">{{ $ghs($fs['os_amt']) }}</td>
+                    </tr></tfoot>
+                    @endif
+                </table>
+            </div>
+            <div class="card-body py-2 small text-muted">
+                Paid # = invoices fully settled; Paid = everything settled on these invoices (cash + tax withheld + deductions), so Billed = Paid + Outstanding.
+                Balances are the same ones the Outstanding invoices card uses. Click an office for its clients.
+            </div>
+        </div>
+
         <div class="row g-3 mb-4">
             <div class="col-lg-6">
                 <div class="card rep-card h-100">
-                    <div class="card-header">By field office</div>
-                    <div class="table-responsive">
-                        <table class="table table-sm mb-0">
-                            <thead><tr><th>Office</th><th class="text-end">Receipts</th><th class="text-end">Received</th><th class="text-end">Share</th></tr></thead>
-                            <tbody>
-                                @forelse($byField as $row)
-                                <tr @if($row->field_id) class="rcpt-drill-row" data-type="field" data-field-id="{{ $row->field_id }}" @endif>
-                                    <td>{{ $row->field_name }}</td><td class="text-end">{{ $row->cnt }}</td><td class="text-end">{{ $ghs($row->total) }}</td>
-                                    <td class="text-end text-muted">{{ $t->received > 0 ? number_format($row->total / $t->received * 100, 1) : '0.0' }}%</td>
-                                </tr>
-                                @empty
-                                <tr><td colspan="4" class="text-muted text-center py-3">No receipts in this period.</td></tr>
-                                @endforelse
-                            </tbody>
-                            @if($byField->isNotEmpty())
-                            <tfoot><tr class="fw-semibold"><td>Total</td><td class="text-end">{{ $byField->sum('cnt') }}</td><td class="text-end">{{ $ghs($byField->sum('total')) }}</td><td></td></tr></tfoot>
-                            @endif
-                        </table>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="card rep-card h-100">
-                    <div class="card-header">Top 10 clients <span class="text-muted fw-normal small">by money received</span></div>
+                    <div class="card-header">Top 10 clients <span class="text-muted fw-normal small">by money received</span> {!! $dateTag() !!}</div>
                     <div class="table-responsive">
                         <table class="table table-sm mb-0">
                             <thead><tr><th>Client</th><th class="text-end">Receipts</th><th class="text-end">Received</th></tr></thead>
@@ -330,12 +380,9 @@
                     </div>
                 </div>
             </div>
-        </div>
-
-        <div class="row g-3 mb-4">
             <div class="col-lg-6">
                 <div class="card rep-card h-100">
-                    <div class="card-header">Top 10 collectors <span class="text-muted fw-normal small">by money received</span></div>
+                    <div class="card-header">Top 10 collectors <span class="text-muted fw-normal small">by money received</span> {!! $dateTag() !!}</div>
                     <div class="table-responsive">
                         <table class="table table-sm mb-0">
                             <thead><tr><th>Collector</th><th class="text-end">Receipts</th><th class="text-end">Received</th></tr></thead>
@@ -350,7 +397,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-lg-6">
+            <div class="col-12">
                 <div class="alert alert-info small mb-0">
                     <i class="bx bx-info-circle"></i>
                     Only receipts approved by head office are counted. <strong>Money received</strong> is cash + MoMo + cheque + transfer + other,
@@ -451,19 +498,30 @@
         // Drilldown modal: click a row in "By Field Office", "Top 10 Clients"
         // or "Top 10 Collectors" to fetch a grouped breakdown for that
         // entity, scoped to the same period/anchor as the report above.
+        const reportDates = @json($report->label());
+        const reportInvoiceMonths = @json($report->invoiceMonthsLabel());
+        const reportInvoiceFilter = @json($report->hasInvoiceFilter() ? $report->invoiceFilterLabel() : null);
+        const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const fmtInt = v => Number(v || 0).toLocaleString();
+        const plural = (n, word) => `${fmtInt(n)} ${word}${Number(n) === 1 ? '' : 's'}`;
+
         document.querySelectorAll('.rcpt-drill-row').forEach(r => r.style.cursor = 'pointer');
         const rcptModalEl = document.createElement('div');
         rcptModalEl.innerHTML = `
         <div class="modal fade" id="rcpt-details-modal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-lg">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable">
                 <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="rcpt-details-title">Details</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="modal-header flex-column align-items-start gap-1">
+                        <div class="d-flex w-100 justify-content-between align-items-start">
+                            <h5 class="modal-title" id="rcpt-details-title">Details</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="small text-muted" id="rcpt-details-dates"></div>
                     </div>
                     <div class="modal-body">
                         <div id="rcpt-details-loading" class="text-center py-3">Loading…</div>
                         <div id="rcpt-details-body" class="d-none">
+                            <div class="row g-2 mb-3" id="rcpt-details-kpis"></div>
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                                 <div class="small text-muted" id="rcpt-details-summary"></div>
                                 <button type="button" class="btn btn-success btn-sm" id="rcpt-details-export" disabled>
@@ -471,11 +529,13 @@
                                 </button>
                             </div>
                             <div class="table-responsive border rounded">
-                                <table class="table table-sm table-hover mb-0" id="rcpt-details-table">
+                                <table class="table table-sm table-hover mb-0 rcpt-matrix" id="rcpt-details-table">
                                     <thead class="table-light"><tr id="rcpt-details-table-head"></tr></thead>
                                     <tbody id="rcpt-details-rows"></tbody>
+                                    <tfoot id="rcpt-details-foot" class="fw-semibold"></tfoot>
                                 </table>
                             </div>
+                            <div class="small text-muted mt-2 d-none" id="rcpt-details-note"></div>
                         </div>
                     </div>
                 </div>
@@ -483,13 +543,19 @@
         </div>`;
         document.body.appendChild(rcptModalEl);
         let rcptExportName = 'Details';
+        let rcptExportUrl = null; // set for the field-office drill-down: a real .xlsx from the server
 
         document.getElementById('rcpt-details-export').addEventListener('click', function () {
+            if (rcptExportUrl) {
+                window.location.href = rcptExportUrl;
+                return;
+            }
             const table = document.getElementById('rcpt-details-table');
+            const dates = document.getElementById('rcpt-details-dates').textContent;
             const workbook = '<html><head><meta charset="utf-8"></head><body><h3>'
-                + rcptExportName.replace(/[&<>"']/g, '') + '</h3>'
+                + esc(rcptExportName) + '</h3><p>' + esc(dates) + '</p>'
                 + table.outerHTML + '</body></html>';
-            const file = new Blob(['\ufeff', workbook], { type: 'application/vnd.ms-excel' });
+            const file = new Blob(['﻿', workbook], { type: 'application/vnd.ms-excel' });
             const link = document.createElement('a');
             link.href = URL.createObjectURL(file);
             link.download = rcptExportName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + '-receipts.xls';
@@ -497,9 +563,10 @@
             URL.revokeObjectURL(link.href);
         });
 
-        function renderRcptModalTable(headers, rows) {
+        function renderRcptModalTable(headers, rows, footer) {
             const head = document.getElementById('rcpt-details-table-head');
             const body = document.getElementById('rcpt-details-rows');
+            const foot = document.getElementById('rcpt-details-foot');
             head.innerHTML = '';
             headers.forEach((header, index) => {
                 const cell = document.createElement('th');
@@ -508,11 +575,12 @@
                 head.appendChild(cell);
             });
             body.innerHTML = '';
+            foot.innerHTML = '';
             if (!rows.length) {
-                body.innerHTML = `<tr><td colspan="${headers.length}" class="text-center text-muted py-3">No receipts in this period.</td></tr>`;
+                body.innerHTML = `<tr><td colspan="${headers.length}" class="text-center text-muted py-3">Nothing in this period.</td></tr>`;
                 return false;
             }
-            rows.forEach(values => {
+            const addRow = (parent, values) => {
                 const row = document.createElement('tr');
                 values.forEach((value, index) => {
                     const cell = document.createElement('td');
@@ -520,9 +588,52 @@
                     if (index > 0) cell.className = 'text-end';
                     row.appendChild(cell);
                 });
-                body.appendChild(row);
-            });
+                parent.appendChild(row);
+            };
+            rows.forEach(values => addRow(body, values));
+            if (footer) addRow(foot, footer);
             return true;
+        }
+
+        function renderRcptKpis(cards) {
+            document.getElementById('rcpt-details-kpis').innerHTML = cards.map(c => `
+                <div class="col-lg col-6"><div class="rep-kpi h-100 py-2">
+                    <small class="text-muted">${esc(c.label)}</small>
+                    <div class="fw-bold ${c.cls || ''}">${esc(c.value)}</div>
+                    <div class="sub">${esc(c.sub)}</div>
+                </div></div>`).join('');
+        }
+
+        function renderFieldDetails(data) {
+            const clients = Array.isArray(data.clients) ? data.clients : [];
+            const sum = k => clients.reduce((a, c) => a + (Number(c[k]) || 0), 0);
+            const t = {
+                entries: sum('entries'), total: sum('total'), invoices: sum('invoices'), men: sum('men'), billed: sum('billed'),
+                paid_cnt: sum('paid_cnt'), paid_amt: sum('paid_amt'), os_cnt: sum('os_cnt'), part_cnt: sum('part_cnt'), os_amt: sum('os_amt'),
+            };
+            const months = Number(data.invoice_month_count) || 1;
+            const menLabel = months > 1 ? `Men (Σ ${months} mo)` : 'Men';
+
+            renderRcptKpis([
+                { label: 'RECEIPTS', value: 'GH₵ ' + fmtMoney(t.total), sub: plural(t.entries, 'receipt') },
+                { label: 'INVOICES', value: 'GH₵ ' + fmtMoney(t.billed), sub: plural(t.invoices, 'invoice') },
+                { label: 'MEN', value: fmtInt(t.men), sub: months > 1 ? `≈ ${fmtInt(Math.round(t.men / months))} a month over ${months} months` : 'on these invoices' },
+                { label: 'PAID', value: 'GH₵ ' + fmtMoney(t.paid_amt), sub: `${fmtInt(t.paid_cnt)} fully paid`, cls: 'text-success' },
+                { label: 'OUTSTANDING', value: 'GH₵ ' + fmtMoney(t.os_amt), sub: `${plural(t.os_cnt, 'invoice')} (${fmtInt(t.part_cnt)} part paid)`, cls: t.os_amt > 0 ? 'text-danger' : '' },
+            ]);
+            document.getElementById('rcpt-details-summary').textContent = plural(clients.length, 'client');
+            const note = document.getElementById('rcpt-details-note');
+            note.textContent = 'Paid # = invoices fully settled; Paid = settled to date on these invoices (cash + tax withheld + deductions), so Billed = Paid + Outstanding.'
+                + (months > 1 ? ` Men are summed over the ${months} invoice months.` : '');
+            note.classList.remove('d-none');
+
+            return renderRcptModalTable(
+                ['Client', 'Receipts', 'Received (GH₵)', 'Invoices', menLabel, 'Billed (GH₵)', 'Paid #', 'Paid (GH₵)', 'Outst. #', 'Outstanding (GH₵)'],
+                clients.map(c => [c.client || c.business_name || c.name || '–', fmtInt(c.entries), fmtMoney(c.total), fmtInt(c.invoices), fmtInt(c.men),
+                    fmtMoney(c.billed), fmtInt(c.paid_cnt), fmtMoney(c.paid_amt), fmtInt(c.os_cnt), fmtMoney(c.os_amt)]),
+                [`Total (${plural(clients.length, 'client')})`, fmtInt(t.entries), fmtMoney(t.total), fmtInt(t.invoices), fmtInt(t.men),
+                    fmtMoney(t.billed), fmtInt(t.paid_cnt), fmtMoney(t.paid_amt), fmtInt(t.os_cnt), fmtMoney(t.os_amt)]
+            );
         }
 
         function showRcptDetails(type, key, displayName) {
@@ -531,17 +642,24 @@
                 : type === 'collector' ? 'Collector Details'
                 : 'Details';
             const titleNode = document.getElementById('rcpt-details-title');
+            const datesNode = document.getElementById('rcpt-details-dates');
             const loadingNode = document.getElementById('rcpt-details-loading');
             const bodyNode = document.getElementById('rcpt-details-body');
             const summaryNode = document.getElementById('rcpt-details-summary');
             const exportNode = document.getElementById('rcpt-details-export');
 
             titleNode.textContent = title + (displayName ? ' — ' + displayName : '');
+            datesNode.textContent = 'Receipts dated ' + reportDates
+                + (reportInvoiceFilter ? ' that paid ' + reportInvoiceFilter : '')
+                + (type === 'field' ? ' · Invoices for ' + reportInvoiceMonths + ' (balances as of today)' : '');
             loadingNode.style.display = '';
             bodyNode.classList.add('d-none');
             summaryNode.textContent = '';
+            document.getElementById('rcpt-details-kpis').innerHTML = '';
+            document.getElementById('rcpt-details-note').classList.add('d-none');
             exportNode.disabled = true;
-            rcptExportName = displayName || title;
+            rcptExportName = (displayName || title) + ' ' + reportDates;
+            rcptExportUrl = null;
 
             let url;
             if (type === 'field') url = `/receipt/field/${encodeURIComponent(key)}/details`;
@@ -558,20 +676,24 @@
                     bodyNode.classList.remove('d-none');
 
                     if (type === 'field') {
-                        const clients = Array.isArray(data.clients) ? data.clients : [];
-                        const total = clients.reduce((sum, c) => sum + (Number(c.total) || 0), 0);
-                        summaryNode.textContent = `${clients.length} client${clients.length === 1 ? '' : 's'} · GH₵ ${total.toFixed(2)} total`;
-                        exportNode.disabled = !renderRcptModalTable(['Client', 'Receipts', 'Total (GH₵)'], clients.map(c => [c.business_name || c.name || '–', Number(c.entries) || 0, (Number(c.total) || 0).toFixed(2)]));
+                        exportNode.disabled = !renderFieldDetails(data);
+                        rcptExportUrl = url + '&export=xlsx';
                     } else if (type === 'client') {
                         const collectors = Array.isArray(data.collectors) ? data.collectors : [];
                         const total = collectors.reduce((sum, c) => sum + (Number(c.total) || 0), 0);
-                        summaryNode.textContent = `${collectors.length} collector${collectors.length === 1 ? '' : 's'} · GH₵ ${total.toFixed(2)} total`;
-                        exportNode.disabled = !renderRcptModalTable(['Collector', 'Receipts', 'Total (GH₵)'], collectors.map(c => [c.name || '–', Number(c.entries) || 0, (Number(c.total) || 0).toFixed(2)]));
+                        const entries = collectors.reduce((sum, c) => sum + (Number(c.entries) || 0), 0);
+                        summaryNode.textContent = `${plural(collectors.length, 'collector')} · ${plural(entries, 'receipt')} · GH₵ ${fmtMoney(total)} total`;
+                        exportNode.disabled = !renderRcptModalTable(['Collector', 'Receipts', 'Total (GH₵)'],
+                            collectors.map(c => [c.name || '–', Number(c.entries) || 0, fmtMoney(c.total)]),
+                            ['Total', entries, fmtMoney(total)]);
                     } else if (type === 'collector') {
                         const clients = Array.isArray(data.clients) ? data.clients : [];
                         const total = clients.reduce((sum, c) => sum + (Number(c.total) || 0), 0);
-                        summaryNode.textContent = `${clients.length} client${clients.length === 1 ? '' : 's'} · GH₵ ${total.toFixed(2)} total`;
-                        exportNode.disabled = !renderRcptModalTable(['Client', 'Receipts', 'Total (GH₵)'], clients.map(c => [c.business_name || c.name || '–', Number(c.entries) || 0, (Number(c.total) || 0).toFixed(2)]));
+                        const entries = clients.reduce((sum, c) => sum + (Number(c.entries) || 0), 0);
+                        summaryNode.textContent = `${plural(clients.length, 'client')} · ${plural(entries, 'receipt')} · GH₵ ${fmtMoney(total)} total`;
+                        exportNode.disabled = !renderRcptModalTable(['Client', 'Receipts', 'Total (GH₵)'],
+                            clients.map(c => [c.business_name || c.name || '–', Number(c.entries) || 0, fmtMoney(c.total)]),
+                            ['Total', entries, fmtMoney(total)]);
                     }
                 })
                 .catch(() => {
@@ -582,7 +704,8 @@
                 });
 
             if (window.bootstrap && typeof bootstrap.Modal === 'function') {
-                const m = new bootstrap.Modal(document.getElementById('rcpt-details-modal'));
+                const el = document.getElementById('rcpt-details-modal');
+                const m = bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(el) : new bootstrap.Modal(el);
                 m.show();
             } else {
                 const el = document.getElementById('rcpt-details-modal');
