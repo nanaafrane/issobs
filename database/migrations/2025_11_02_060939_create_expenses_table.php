@@ -15,9 +15,11 @@ return new class extends Migration
             $table->id();
             $table->string('description')->nullable();
             $table->decimal('amount')->nullable();
-            $table->foreignId('field_id')->nullable()->after('id')->constrained('fields')->nullOnDelete();
-            $table->foreignId('expense_type_id')->nullable()->after('field_id')->constrained('expense_types')->nullOnDelete();
-            $table->foreignId('overtime_id')->nullable()->after('expense_type_id')->constrained('overtimes')->nullOnDelete();
+            // Plain columns: expense_types and overtimes are created by later migrations, so
+            // the foreign keys are added by 2026_11_17_120000_add_foreign_keys_to_expenses.
+            $table->unsignedBigInteger('field_id')->nullable();
+            $table->unsignedBigInteger('expense_type_id')->nullable();
+            $table->unsignedBigInteger('overtime_id')->nullable();
             $table->integer('user_1')->nullable();
             $table->string('status_1')->nullable();
             $table->dateTime('date_1')->nullable();
