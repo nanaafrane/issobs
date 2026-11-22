@@ -16,8 +16,8 @@
         <h6 class="mb-2">Clients worked <span class="text-muted fw-normal small">· shifts present</span></h6>
         <table class="table table-sm mb-4"><thead><tr><th>Client</th><th class="text-end">Day</th><th class="text-end">Night</th><th class="text-end">Total</th></tr></thead><tbody data-f="clients"></tbody></table>
 
-        <h6 class="mb-2">Double duties <span class="text-muted fw-normal small">· present on day and night of one date</span></h6>
-        <table class="table table-sm mb-4"><thead><tr><th>Date</th><th>Day shift at</th><th>Night shift at</th></tr></thead><tbody data-f="doubles"></tbody></table>
+        <h6 class="mb-2">Double duties <span class="text-muted fw-normal small">· extra shifts worked back to back with his own</span></h6>
+        <table class="table table-sm mb-4"><thead><tr><th>Date</th><th>Extra shift</th><th>At</th><th>Overtime</th></tr></thead><tbody data-f="doubles"></tbody></table>
 
         <h6 class="mb-2">Overtime <span class="text-muted fw-normal small">· entries he worked this month</span></h6>
         <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Date</th><th>Shift</th><th>Client</th><th>Type</th><th>Covering</th><th>Pay by</th><th class="text-end">GH₵</th><th>Status</th></tr></thead><tbody data-f="ot"></tbody></table></div>
@@ -44,8 +44,9 @@
                 { v: function (r) { return r.night; }, end: 1 }, { v: function (r) { return r.day + r.night; }, end: 1 }
             ], 'No shifts present this month.', 4);
             dlg.querySelector('[data-f=doubles]').innerHTML = rows(d.doubles || [], [
-                { v: function (r) { return r.date; } }, { v: function (r) { return r.day; } }, { v: function (r) { return r.night; } }
-            ], 'No double duty this month.', 3);
+                { v: function (r) { return r.date; } }, { v: function (r) { return r.shift; } }, { v: function (r) { return r.at; } },
+                { v: function (r) { return r.overtime; } }
+            ], 'No double duty this month.', 4);
             var ot = dlg.querySelector('[data-f=ot]');
             ot.innerHTML = rows(d.ot || [], [
                 { v: function (r) { return r.date; } }, { v: function (r) { return r.shift; } }, { v: function (r) { return r.client; } },

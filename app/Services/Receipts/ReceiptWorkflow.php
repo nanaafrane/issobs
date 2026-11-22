@@ -26,9 +26,12 @@ class ReceiptWorkflow
         $user = Auth::user();
         $userId = $user?->id;
 
-        if ($user?->role?->id == '2' || $user?->role?->name === 'Director') {
+        if (self::isHeadOfficeApprover($user)) {
             $receipt->ho_status = 'approved';
             $receipt->user_id2 = $userId;
+            $receipt->ho_date = now();
+
+            return;
         }
         if ($user?->department?->id == '7' && $user?->role?->id == '3') {
             $receipt->ho_status = 'pending';
@@ -41,6 +44,48 @@ class ReceiptWorkflow
             $receipt->user_id1 = $staff;
             $receipt->coll_status = 'pending';
         }
+
+        // Anyone else (e.g. head-office accounts staff): still needs the Finance Manager.
+        // Without this the receipt had no status and never reached the approvals inbox.
+        if (! $receipt->ho_status) {
+            $receipt->ho_status = 'pending';
+        }
+    }
+
+    /**
+     * An edited receipt. The Finance Manager / a Director: the edit takes effect at once
+     * (approved). Anyone else: the changed amounts must be approved again at head office,
+     * so an approval can never carry over to figures the approver did not see.
+     */
+    public function applyEditApproval(Receipt $receipt): void
+    {
+        $user = Auth::user();
+        if (self::isHeadOfficeApprover($user)) {
+            if ($receipt->ho_status !== 'approved') {
+                $receipt->ho_status = 'approved';
+                $receipt->user_id2 = $user->id;
+                $receipt->ho_date = now();
+            }
+
+            return;
+        }
+
+        if ($receipt->ho_status === 'approved' || ! $receipt->ho_status) {
+            $receipt->ho_status = 'pending';
+            $receipt->ho_date = null;
+        }
+    }
+
+    /** Finance Manager (role 2) or a Director: their receipts and edits need no approval. */
+    public static function isHeadOfficeApprover($user): bool
+    {
+        return $user && ($user->role?->id == '2' || $user->hasRole(['Finance Manager', 'Director']));
+    }
+
+    /** Only receipts approved at head office reach the bank accounts and Bank Deposit. */
+    public static function isApproved(Receipt $receipt): bool
+    {
+        return $receipt->ho_status === 'approved';
     }
 
     /**

@@ -88,6 +88,14 @@ class employee extends Model
             }
         });
 
+        // Posting history: where the guard is posted (client, active or not), whatever the screen.
+        static::created(fn (self $employee) => \App\Support\Attendance\PostingHistory::record($employee));
+        static::updated(function (self $employee) {
+            if ($employee->wasChanged(['client_id', 'status'])) {
+                \App\Support\Attendance\PostingHistory::record($employee);
+            }
+        });
+
         // HR movements: head office approved this employee - by the Approve button, by saving
         // the edit form, by a bulk update, whatever the screen. The waiting request (termination,
         // re-instatement, new recruit) is approved with it, so it always counts in the report.

@@ -5,7 +5,19 @@
 @php
     $shiftCounts = \App\Support\SalaryShifts::counts($shiftInfo);
     $shiftTotal = array_sum($shiftCounts);
+    $flagged = \App\Support\SalaryShifts::flaggedClients($shiftInfo);
 @endphp
+@if($flagged)
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <span class="small fw-semibold me-1">Client staffing:</span>
+    @foreach(array_slice($flagged, 0, 8) as $f)
+        <x-staffing-chip :s="$f['staffing']" :client="$f['client']" :prefix="$f['client']->business_name ?: $f['client']->name" />
+    @endforeach
+    @if(count($flagged) > 8)<a class="small" href="{{ route('attendance.index', ['month' => $flagged[0]['staffing']['month']]) }}">+{{ count($flagged) - 8 }} more on the attendance page</a>@endif
+    <span class="small text-muted">Flag only: nothing is deducted from the client or the guards.</span>
+</div>
+@include('partials.staffing_panel')
+@endif
 @if($shiftTotal)
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2 shift-bar" data-table="#myTable">
     <span class="small fw-semibold me-1">Shifts:</span>

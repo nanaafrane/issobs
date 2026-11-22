@@ -18,6 +18,11 @@ use App\Models\Receipt;
  *                withdrawn later at Bank Deposit (charge posted as a debit there).
  *                Old receipts with no wallet: Collections -> Bank Deposit as before.
  *
+ * Only receipts approved at head office (Finance Manager / Director) are posted.
+ * A receipt waiting for approval has nothing on any bank account; approving it
+ * posts it, and an edit that sends it back for approval takes it out again
+ * (a reversal line) until it is approved once more.
+ *
  * Editing a receipt re-posts it; deleting it reverses it. Nothing is ever
  * deleted from the bank ledger: a change adds a reversal line (debit) and a
  * new posting, so every movement stays visible.
@@ -98,7 +103,7 @@ class BankPosting
         $cfg = self::CHANNELS[$channel];
         $bankId = (int) ($receipt->{$cfg['bank']} ?? 0);
         $amount = round((float) ($receipt->{$cfg['amount']} ?? 0), 2);
-        $wanted = $bankId && $amount > 0 ? [$bankId => $amount] : [];
+        $wanted = $bankId && $amount > 0 && ReceiptWorkflow::isApproved($receipt) ? [$bankId => $amount] : [];
         $current = $this->netPostings($receipt, $channel);
 
         if ($this->same($wanted, $current)) {
@@ -106,7 +111,8 @@ class BankPosting
         }
 
         foreach ($current as $oldBank => $oldAmount) {
-            $this->post($receipt, $channel, $oldBank, -$oldAmount, 'Reversal (receipt edited)');
+            $this->post($receipt, $channel, $oldBank, -$oldAmount, ReceiptWorkflow::isApproved($receipt)
+                ? 'Reversal (receipt edited)' : 'Reversal (receipt edited — awaiting approval)');
         }
         foreach ($wanted as $newBank => $newAmount) {
             $this->post($receipt, $channel, $newBank, $newAmount, $cfg['label']);
@@ -122,6 +128,13 @@ class BankPosting
     {
         $collection = Collection::where('receipt_id', $receipt->id)->first();
         if (! $collection || \App\Services\Banking\DepositBook::anyPartDeposited($collection)) {
+            return;
+        }
+
+        if (! ReceiptWorkflow::isApproved($receipt)) {
+            $collection->status = 'undeposited';   // waiting for approval; Bank Deposit hides it until then
+            $collection->save();
+
             return;
         }
 

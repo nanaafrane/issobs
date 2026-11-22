@@ -267,3 +267,72 @@ Artisan::command('attendance:offline-key {--rotate : replace the key; sign-ins w
 
     return 0;
 })->purpose('Make (or rotate) the RSA key that seals PINs in the attendance offline outbox');
+
+/*
+ | Receipts now reach the bank accounts only once approved at head office (Finance Manager /
+ | Director). Run once after deploying that change: receipts still awaiting approval that were
+ | posted under the old rule are taken back off the bank accounts (a reversal line each, nothing
+ | deleted) and posted again when approved; any of those with no head-office status is put in
+ | the Finance Manager's queue. Shows what it would do unless --apply is given.
+ */
+Artisan::command('receipts:hold-unapproved {--apply : Post the reversals (otherwise only list them)}', function () {
+    $apply = (bool) $this->option('apply');
+    $receiptIds = \App\Models\BankTransaction::whereNotNull('receipt_id')->whereNull('deposit_id')
+        ->whereIn('channel', array_keys(\App\Services\Receipts\BankPosting::CHANNELS))
+        ->distinct()->pluck('receipt_id');
+    $receipts = \App\Models\Receipt::whereIn('id', $receiptIds->all() ?: [0])
+        ->where(fn ($q) => $q->whereNull('ho_status')->orWhere('ho_status', '!=', 'approved'))
+        ->orderBy('id')->get();
+
+    $posting = app(\App\Services\Receipts\BankPosting::class);
+    $rows = [];
+    $done = 0;
+    foreach ($receipts as $r) {
+        $net = \App\Models\BankTransaction::where('receipt_id', $r->id)->whereNull('deposit_id')
+            ->whereIn('channel', array_keys(\App\Services\Receipts\BankPosting::CHANNELS))
+            ->selectRaw('COALESCE(SUM(credit),0) - COALESCE(SUM(debit),0) AS net')->value('net');
+        if (abs((float) $net) < 0.005) {
+            continue;
+        }
+        $note = '';
+        if (\App\Services\Banking\DepositBook::anyPartDeposited(\App\Models\Collection::where('receipt_id', $r->id)->first())) {
+            $note = 'skipped: part already deposited — approve it instead';
+        } elseif ($apply) {
+            try {
+                \Illuminate\Support\Facades\DB::transaction(function () use ($r, $posting) {
+                    if (! $r->ho_status) {
+                        $r->ho_status = 'pending';
+                        $r->save();
+                    }
+                    $posting->sync($r);
+                });
+                $note = 'reversed';
+                $done++;
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $note = 'skipped: ' . collect($e->errors())->flatten()->first();
+            }
+        }
+        $rows[] = ['FWSSR' . $r->id, $r->ho_status ?? '(none)', $r->bran_status ?? '', number_format((float) $net, 2), $note];
+    }
+
+    $this->table(['Receipt', 'HO status', 'Branch', 'On bank accounts', 'Result'], $rows);
+    if ($apply) {
+        $this->info("Reversed {$done} receipt(s); they are in the Finance Manager's approval queue.");
+    } else {
+        $this->comment(count($rows) . " receipt(s) awaiting approval are on the bank accounts. Nothing changed — run with --apply.");
+    }
+})->purpose('Take receipts awaiting head-office approval off the bank accounts until approved');
+
+/*
+ | Guard posting history (App\Support\Attendance\PostingHistory). The first run starts it:
+ | every active guard is recorded at his client and shift as of today, and months before
+ | today are worked out from attendance. After that, moves are recorded as they happen;
+ | this nightly run only repairs anything changed outside the usual screens.
+ */
+Artisan::command('staffing:postings', function () {
+    $first = ! \App\Support\Attendance\PostingHistory::since();
+    $r = \App\Support\Attendance\PostingHistory::repair();
+    $this->info(($first ? 'Posting history started. ' : 'Posting history checked. ')
+        . "{$r['opened']} opened, {$r['changed']} changed, {$r['closed']} closed.");
+})->purpose('Start, then keep in step, the history of which client each guard is posted to');
+\Illuminate\Support\Facades\Schedule::command('staffing:postings')->dailyAt('01:50')->withoutOverlapping();

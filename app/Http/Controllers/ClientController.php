@@ -271,7 +271,11 @@ class ClientController extends Controller
         // Same figures as the statement of account (invoices, receipts once each, credit).
         $account = app(ClientStatement::class)->summary($client);
 
-        return view('clients.show', compact('client','transactionsCount', 'outstanding', 'balance_outstanding', 'transactions', 'total_invoice_amount', 'total_wth_amount', 'total_wth_amount_received', 'account'));
+        // Staffing this month and last month (StaffingMonth): plan, posted, short or not.
+        $staffing = \App\Support\Attendance\StaffingMonth::forClients([$client->id], now())->first();
+        $staffingLast = \App\Support\Attendance\StaffingMonth::forClients([$client->id], now()->subMonthNoOverflow())->first();
+
+        return view('clients.show', compact('client','transactionsCount', 'outstanding', 'balance_outstanding', 'transactions', 'total_invoice_amount', 'total_wth_amount', 'total_wth_amount_received', 'account', 'staffing', 'staffingLast'));
     }
 
 

@@ -17,9 +17,10 @@ use Illuminate\Support\Facades\DB;
  *  - Required: each client's shift plan in force in that month (day + night guards), per day.
  *  - Coverage: 1 − guard-shifts not covered ÷ guard-shifts required, from approved (present)
  *    sign-ins per day and shift, counted up to today. Clients with no plan are left out.
- *  - Posted / shortage: today's roster against the plan in force at the end of the period
- *    (Roster::shortage: per shift, rotating guards fill whichever is short). The roster has no
- *    history, so these are "now" figures whatever the period.
+ *  - Posted / shortage: guards posted at the end of the period (PostingHistory: the live roster
+ *    for a period running to today, the posting history for an earlier one, an estimate from
+ *    attendance before the history started) against the plan in force then
+ *    (Roster::shortage: per shift, rotating guards fill whichever is short).
  *  - Absence: absent ÷ (present + absent) guard-days in the period.
  *
  * Column aliases avoid words reserved in MySQL / MariaDB ("terminated" broke MariaDB).
@@ -152,7 +153,7 @@ class OperationsDashboard
 
         $plans = self::plansByMonth($ids, $ctx->from, $ctx->to);
         $endMonth = $ctx->asOf()->format('Y-m');
-        $posted = Roster::shiftCounts($ids);
+        $posted = \App\Support\Attendance\PostingHistory::postedOn($ids, $ctx->asOf())['counts'];
         $present = $counting ? self::presence($ids, $from, $lastCounted) : [];
 
         $counts = [];

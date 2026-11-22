@@ -288,6 +288,7 @@
             </div>
           </div>
         @endif
+        @include('employees._work_months')
         @if(Auth::user()->hasRole(['Manager', 'Invoice']) && $employee->ho_status === 'approved' && ($canTerminate || $canReinstate))
           <div class="card bg-info mt-4">
             <div class="card-body text-end">

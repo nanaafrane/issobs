@@ -714,6 +714,15 @@ class EmployeeController extends Controller
     /**
      * Display the specified resource.
      */
+    /** One month of a guard's shifts and overtime, day by day (the panel on his employee page). */
+    public function workMonth(\Illuminate\Http\Request $request, employee $employee)
+    {
+        $m = (string) $request->query('month', '');
+        abort_unless(preg_match('/^\d{4}-\d{2}$/', $m), 422, 'Choose a month.');
+
+        return response()->json(\App\Support\Attendance\GuardMonths::month($employee, $m));
+    }
+
     public function show(employee $employee)
     {
         //
@@ -741,7 +750,10 @@ class EmployeeController extends Controller
             }
 
 
-        return view('employees.show', compact('employee', 'Departments', 'Roles', 'Fields', 'clients', 'banks', 'channels', 'assign_staff')); 
+        // Shifts and overtime, month by month (App\Support\Attendance\GuardMonths).
+        $workMonths = \App\Support\Attendance\GuardMonths::months($employee);
+
+        return view('employees.show', compact('employee', 'Departments', 'Roles', 'Fields', 'clients', 'banks', 'channels', 'assign_staff', 'workMonths'));
     }
 
     /**

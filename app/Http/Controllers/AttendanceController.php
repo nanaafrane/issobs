@@ -48,10 +48,11 @@ class AttendanceController extends Controller
             ->get();
 
         $rows = MonthOverview::rows($clients, $month);
+        $staffing = \App\Support\Attendance\StaffingMonth::forClients($clients, $month);
         $pending = Attendance::where('status', Attendance::PENDING)->whereNull('overtime_id')
             ->whereIn('client_id', $clients->pluck('id')->all() ?: [0])->count();
 
-        return view('attendance.index', compact('rows', 'month', 'pending'));
+        return view('attendance.index', compact('rows', 'month', 'pending', 'staffing'));
     }
 
     // ---------------------------------------------------------------- one client's month
@@ -61,6 +62,7 @@ class AttendanceController extends Controller
         $this->authorizeClient($client);
         $month = $this->month($request);
         $sheet = new MonthSheet($client, $month);
+        $staffing = \App\Support\Attendance\StaffingMonth::forClient($client, $month);
         $plans = $client->shiftPlans()->with('user:id,name')->get();
         $newPin = session('new_pin');
         // Clients a guard can be moved to for a shift (the ones this user takes attendance for).
@@ -68,7 +70,7 @@ class AttendanceController extends Controller
             ->orderByRaw('COALESCE(business_name, name)')->get(['id', 'name', 'business_name', 'branch'])
             ->map(fn ($c) => ['id' => $c->id, 'name' => trim(($c->business_name ?: $c->name) . ($c->branch ? ' - ' . $c->branch : ''))])->values();
 
-        return view('attendance.sheet', compact('client', 'sheet', 'month', 'plans', 'newPin', 'moveTargets'));
+        return view('attendance.sheet', compact('client', 'sheet', 'month', 'plans', 'newPin', 'moveTargets', 'staffing'));
     }
 
     /** Set or clear one guard / date / shift. Called by the grid (JSON). */
@@ -257,10 +259,15 @@ class AttendanceController extends Controller
     {
         $this->authorizeClient($client);
         $data = $request->validate(ShiftPlans::rules() + ['effective_month' => ['required', 'date_format:Y-m']]);
+        $agreed = ($data['plan_reason'] ?? null) === \App\Models\ClientShiftPlan::AGREED_REDUCTION;
+        if ($agreed && $data['until_month'] < $data['effective_month']) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['until_month' => 'The reduction has to end in or after the month it starts.']);
+        }
         $plan = ShiftPlans::save($client, $data, $data['effective_month'], Auth::id());
 
         return back()->with('success', 'Shift plan saved from ' . $plan->effective_month->format('F Y') . ': '
-            . $plan->day_guards . ' day, ' . $plan->night_guards . ' night guard(s).');
+            . $plan->day_guards . ' day, ' . $plan->night_guards . ' night guard(s)'
+            . ($agreed ? ', agreed with the client until ' . $plan->until_month->format('F Y') . '. The usual plan comes back after that.' : '.'));
     }
 
     public function saveSite(Request $request, Client $client)
@@ -491,6 +498,20 @@ class AttendanceController extends Controller
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * The staffing side panel (JSON): one client's month from StaffingMonth. Read only, so
+     * Accounts can open it from the salary pages as well as whoever takes the attendance.
+     */
+    public function staffing(Request $request, Client $client)
+    {
+        $user = Auth::user();
+        abort_unless(Roster::canManage($user, $client) || $user->hasPermission('Accounts'), 403, 'You cannot see this client.');
+        $month = $this->month($request);
+
+        return response()->json(\App\Support\Attendance\StaffingMonth::panel(
+            \App\Support\Attendance\StaffingMonth::forClient($client, $month), $client));
+    }
 
     private function authorizeClient(?Client $client): void
     {

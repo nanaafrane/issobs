@@ -13,11 +13,16 @@ class ClientShiftPlan extends Model
 {
     protected $fillable = [
         'client_id', 'effective_month', 'day_guards', 'night_guards',
-        'day_start', 'day_end', 'night_start', 'night_end', 'note', 'user_id',
+        'day_start', 'day_end', 'night_start', 'night_end', 'kind', 'until_month', 'note', 'user_id',
     ];
+
+    public const STANDARD = 'standard';
+    public const AGREED_REDUCTION = 'agreed_reduction';
+    public const RESTORED = 'restored';
 
     protected $casts = [
         'effective_month' => DateOnly::class,
+        'until_month' => DateOnly::class,
         'day_guards' => 'integer',
         'night_guards' => 'integer',
     ];
@@ -30,6 +35,12 @@ class ClientShiftPlan extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** A temporary reduction the client agreed to: those months are not short. */
+    public function isAgreedReduction(): bool
+    {
+        return $this->kind === self::AGREED_REDUCTION;
     }
 
     public function totalGuards(): int

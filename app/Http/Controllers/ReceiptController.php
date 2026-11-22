@@ -1706,7 +1706,11 @@ class ReceiptController extends Controller
                     $receipt->bran_date = now();
 
                     $receipt->coll_status = 'approved';
-                    $receipt->ho_status = 'pending';
+                    // Next stop head office — unless head office has already approved it
+                    // (its money is then already on the bank accounts and stays there).
+                    if ($receipt->ho_status !== 'approved') {
+                        $receipt->ho_status = 'pending';
+                    }
 
                     $receipt->save();
                     // return 'you are a Branch Manager';
@@ -1717,7 +1721,7 @@ class ReceiptController extends Controller
                 {
                     // Head-office (finance) approval releases the receipt's cash / MoMo to Bank Deposit:
                     // only the Finance Manager or a Director may give it.
-                    if (! Auth::user()?->hasRole(['Finance Manager', 'Director'])) {
+                    if (! \App\Services\Receipts\ReceiptWorkflow::isHeadOfficeApprover(Auth::user())) {
                         return back()->with('error', 'Only the Finance Manager or a Director can approve receipts for head office.');
                     }
                     // // dd($receipt);
@@ -1734,11 +1738,20 @@ class ReceiptController extends Controller
                     // $receipt->bran_date = now();
 
                     // $receipt->coll_status = 'approved';
-                    $receipt->ho_status = 'approved';
-                    $receipt->user_id2 = Auth::id();
-                    $receipt->ho_date = now();
+                    // Approval is what puts the receipt's cheque / transfer / MoMo on the bank
+                    // accounts and releases its cash and MoMo to Bank Deposit.
+                    DB::transaction(function () use ($receipt) {
+                        $receipt = Receipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+                        if ($receipt->ho_status === 'approved') {
+                            return;
+                        }
+                        $receipt->ho_status = 'approved';
+                        $receipt->user_id2 = Auth::id();
+                        $receipt->ho_date = now();
+                        $receipt->save();
 
-                    $receipt->save();
+                        app(BankPosting::class)->sync($receipt);
+                    });
 
                     // return 'you are at the head office';
                     

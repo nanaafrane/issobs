@@ -24,6 +24,10 @@
     .att-pending { color: #8a5a00; background-color: #fff4d6 !important; }
     .att-grid tfoot td { background: #f8f9fa; font-weight: 600; text-align: center; }
     .att-grid tfoot td.short { color: #c62828; }
+    .att-grid tfoot td.slot-staffed { background: #e9f7ee; color: #1b7a3a; }
+    .att-grid tfoot td.slot-relief { background: #e0f2fe; color: #0e7490; }
+    .att-grid tfoot td.slot-double { background: #fff4d6; color: #8a5a00; }
+    .att-grid tfoot td.slot-vacant { background: #fdecec; color: #c62828; }
     .att-grid tr.former td { opacity: .6; }
     .att-grid .tot { text-align: right; min-width: 2.6rem; }
     .att-legend span { display: inline-block; border-radius: .25rem; padding: 0 .4rem; margin-right: .35rem; font-weight: 600; font-size: .78rem; }

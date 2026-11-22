@@ -183,6 +183,9 @@ class ReceiptRecorder
             $plan = $this->plan($invoices, $input, round($money - $creditUsed, 2), $creditUsed);
 
             $this->fill($receipt, $input, $payment, $money, $plan, $invoices);
+            // Finance Manager / Director: takes effect at once. Anyone else: back for approval
+            // (BankPosting::sync below then takes it off the bank accounts until approved).
+            $this->workflow->applyEditApproval($receipt);
             if ($creditUsed > 0) {
                 $receipt->advance_payment = 'advance';
             }

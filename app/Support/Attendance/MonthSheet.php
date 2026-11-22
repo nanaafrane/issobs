@@ -129,12 +129,9 @@ class MonthSheet
             }
         }
 
-        $posted = ['day' => 0, 'night' => 0, 'rotate' => 0, 'unset' => 0];
-        foreach ($this->rows as $row) {
-            if (! $row['former']) {
-                $posted[$row['shift'] && isset(Roster::SHIFTS[$row['shift']]) ? $row['shift'] : 'unset']++;
-            }
-        }
+        // Posted as of the month's last day (or today): a past month keeps its own figures.
+        $postedFor = PostingHistory::postedForMonth([$this->client->id], $this->month);
+        $posted = $postedFor['counts'][$this->client->id] ?? ['day' => 0, 'night' => 0, 'rotate' => 0, 'unset' => 0];
         $postedTotal = array_sum($posted);
 
         $this->totals = $sum + [
@@ -143,6 +140,7 @@ class MonthSheet
             'required_night' => $nightReq,
             'posted' => $postedTotal,
             'posted_by_shift' => $posted,
+            'posted_source' => $postedFor['source'],
             // "TOTAL SHORTAGES" on the Excel sheet: guards the plan needs that are not posted.
             'shortage' => Roster::shortage($dayReq, $nightReq, $posted),
             'elapsed_days' => $elapsed,

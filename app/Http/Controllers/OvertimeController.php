@@ -69,18 +69,25 @@ class OvertimeController extends Controller
             ->whereMonth('entry_date', $date->month)->whereYear('entry_date', $date->year)
             ->sum('amount');
 
+        // Double duties this month on the attendance sheet with no overtime entry (banner).
+        $missingDoubles = \App\Support\Attendance\StaffingMonth::missingOvertime(
+            \App\Support\Attendance\Roster::clientsFor($user)->whereIn('field_id', $fields->pluck('id')->all() ?: [0])
+                ->get(['id', 'name', 'business_name', 'branch', 'field_id']),
+            $date
+        )->count();
+
         // allow for hr to acces overtime temporaly
         if($user->department?->name == 'HR' && $user->role?->name == 'Manager' )
             {
             return view('hr.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
             'reasons', 'weekTotal', 'monthTotal'
-        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount()]);
+        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
             }
         return view('overtime.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
             'reasons', 'weekTotal', 'monthTotal'
-        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount()]);
+        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
     }
 
     /**

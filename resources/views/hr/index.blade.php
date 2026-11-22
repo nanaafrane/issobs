@@ -179,6 +179,8 @@
             @include('flash-messages')
         </div>
 
+        @include('overtime._shortage_banner')
+
         <form method="GET" action="{{ url('overtime') }}" class="row g-2 align-items-end mb-4">
             <div class="col-auto">
                 <label class="form-label small mb-0">Date</label>

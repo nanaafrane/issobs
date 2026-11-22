@@ -48,6 +48,12 @@
               <a href="{{ route('attendance.index', ['month' => $m]) }}" class="small"><i class="bx bx-chevron-left"></i> All clients</a>
               <h4 class="mb-0 mt-1">{{ $clientName }}</h4>
               <div class="text-muted small">{{ $client->branch }} {{ $client->address ? '· ' . $client->address : '' }} · {{ $month->format('F Y') }} time sheet</div>
+              <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+                  <x-staffing-chip :s="$staffing" :client="$client" />
+                  @if($staffing['double_pay']['missing'])
+                      <a class="small text-danger" href="{{ route('overtime.shortages', ['month' => $m, 'client' => $client->id]) }}">{{ $staffing['double_pay']['missing'] }} double {{ $staffing['double_pay']['missing'] === 1 ? 'duty has' : 'duties have' }} no overtime entry</a>
+                  @endif
+              </div>
           </div>
           <div class="d-flex flex-wrap gap-2 align-items-end">
               <a class="btn btn-sm btn-outline-secondary" href="{{ route('attendance.show', ['client' => $client->id, 'month' => $month->copy()->subMonth()->format('Y-m')]) }}" title="Previous month"><i class="bx bx-chevron-left"></i></a>
@@ -87,7 +93,8 @@
                   <span class="att-terminated ms-2">T</span>Terminated
                   <span class="att-moved ms-2">M</span>Moved to another client
                   <span class="att-pending ms-2">?</span>Awaiting review (<em>S?</em> = overtime entry not yet approved)
-                  <span class="text-muted ms-2">Click a day to change it. OFF, S and PS count as paid days; T is neither paid nor absent.</span>
+                  <span class="text-muted ms-2">Click a day to change it. OFF, S and PS count as paid days; T is neither paid nor absent.
+                      The day and night rows at the bottom show each shift: <span class="att-present">staffed</span> <span class="att-moved" style="font-style:normal">relief</span> <span class="att-pending">double duty</span> <span class="att-absent">vacant</span>.</span>
               </div>
               <div class="d-flex gap-2">
                   <button type="button" id="att-refresh" class="btn btn-sm btn-outline-primary d-none" onclick="location.reload()"><i class="bx bx-refresh"></i> Refresh totals</button>
@@ -205,7 +212,9 @@
                           <td colspan="6"></td>
                           @foreach($sheet->days as $n => $d)
                               @php($have = $sheet->cover[$n][$shift])
-                              <td class="{{ ! $d['future'] && $plan && $have < $req ? 'short' : '' }}">{{ $d['future'] ? '' : $have }}</td>
+                              @php($slot = $staffing['slots'][$d['date']->toDateString()][$shift] ?? null)
+                              <td class="{{ ! $d['future'] && $plan && $have < $req ? 'short' : '' }} {{ $slot ? 'slot-' . $slot['state'] : '' }}"
+                                  @if($slot) title="{{ \App\Support\Attendance\StaffingMonth::LABELS[$slot['state']] }}: {{ $slot['present'] }} of {{ $slot['required'] }}" @endif>{{ $d['future'] ? '' : $have }}</td>
                           @endforeach
                       </tr>
                       @endforeach
@@ -217,7 +226,7 @@
 
       <div class="row g-4 att-side">
           {{-- Shift plan --}}
-          <div class="col-lg-6">
+          <div class="col-lg-6" id="shift-plan">
               <div class="card h-100">
                   <div class="card-header pb-2"><h6 class="mb-0"><i class="bx bx-time-five me-1"></i> Shift plan</h6>
                       <div class="small text-muted">How many guards this client needs on each shift. A change applies from the month you choose; earlier months keep their old plan.</div></div>
@@ -233,8 +242,21 @@
                               <div class="col-3"><label class="form-label small mb-0">Day ends</label><input type="time" name="day_end" class="form-control form-control-sm" value="{{ $times['day_end'] }}"></div>
                               <div class="col-3"><label class="form-label small mb-0">Night starts</label><input type="time" name="night_start" class="form-control form-control-sm" value="{{ $times['night_start'] }}"></div>
                               <div class="col-3"><label class="form-label small mb-0">Night ends</label><input type="time" name="night_end" class="form-control form-control-sm" value="{{ $times['night_end'] }}"></div>
-                              <div class="col-5"><label class="form-label small mb-0">Applies from</label><input type="month" name="effective_month" class="form-control form-control-sm" value="{{ $m }}" required></div>
-                              <div class="col-7"><label class="form-label small mb-0">Note</label><input type="text" name="plan_note" class="form-control form-control-sm" placeholder="e.g. client added a night post" maxlength="255"></div>
+                              <div class="col-12">
+                                  <div class="btn-group btn-group-sm w-100 mt-1" role="radiogroup" aria-label="Kind of change">
+                                      <input type="radio" class="btn-check" name="plan_reason" id="pr-std" value="standard" @checked(old('plan_reason', 'standard') !== 'agreed_reduction')>
+                                      <label class="btn btn-outline-secondary" for="pr-std">Lasting change</label>
+                                      <input type="radio" class="btn-check" name="plan_reason" id="pr-agreed" value="agreed_reduction" @checked(old('plan_reason') === 'agreed_reduction')>
+                                      <label class="btn btn-outline-secondary" for="pr-agreed">Temporary reduction agreed with the client</label>
+                                  </div>
+                              </div>
+                              <div class="col-5"><label class="form-label small mb-0">Applies from</label><input type="month" name="effective_month" class="form-control form-control-sm" value="{{ old('effective_month', $m) }}" required></div>
+                              <div class="col-7 pr-until {{ old('plan_reason') === 'agreed_reduction' ? '' : 'd-none' }}"><label class="form-label small mb-0">Until (last month)</label>
+                                  <input type="month" name="until_month" class="form-control form-control-sm @error('until_month') is-invalid @enderror" value="{{ old('until_month') }}">
+                                  @error('until_month')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+                              <div class="col-12"><label class="form-label small mb-0">Note</label><input type="text" name="plan_note" class="form-control form-control-sm" placeholder="e.g. client added a night post" maxlength="255" value="{{ old('plan_note') }}"></div>
+                              <div class="col-12 small text-muted pr-until {{ old('plan_reason') === 'agreed_reduction' ? '' : 'd-none' }}">
+                                  Those months are not counted as short. The usual plan comes back by itself the month after. Bill the agreed number on the invoice.</div>
                           </div>
                           <button class="btn btn-sm btn-primary mt-3">Save plan</button>
                       </form>
@@ -245,7 +267,9 @@
                               @foreach($plans as $p)
                                   <tr @class(['table-primary' => $plan && $p->id === $plan->id])>
                                       <td>From {{ $p->effective_month->format('M Y') }}</td>
-                                      <td>{{ $p->day_guards }} day · {{ $p->night_guards }} night</td>
+                                      <td>{{ $p->day_guards }} day · {{ $p->night_guards }} night
+                                          @if($p->isAgreedReduction())<span class="badge bg-label-info ms-1">Agreed with client until {{ $p->until_month?->format('M Y') }}</span>@endif
+                                          @if($p->kind === 'restored')<span class="badge bg-label-secondary ms-1">Usual plan back</span>@endif</td>
                                       <td class="text-muted">{{ $p->day_start }}–{{ $p->day_end }} / {{ $p->night_start }}–{{ $p->night_end }}</td>
                                       <td class="text-muted">{{ $p->note }} {{ $p->user ? '· ' . $p->user->name : '' }}</td>
                                   </tr>
@@ -470,6 +494,16 @@
           }, e => { msg.textContent = 'Could not get location: ' + e.message; }, { enableHighAccuracy: true, timeout: 20000 });
       });
   })();
+  </script>
+  @include('partials.staffing_panel')
+  <script>
+  document.querySelectorAll('input[name=plan_reason]').forEach(function (r) {
+      r.addEventListener('change', function () {
+          var on = document.getElementById('pr-agreed').checked;
+          document.querySelectorAll('.pr-until').forEach(function (el) { el.classList.toggle('d-none', !on); });
+          document.querySelector('input[name=until_month]').required = on;
+      });
+  });
   </script>
   @endsection
 </x-hr-dashboard>

@@ -80,6 +80,7 @@ Route::get('attendance', [AttendanceController::class, 'index'])->name('attendan
 Route::get('attendance/review', [AttendanceController::class, 'review'])->name('attendance.review');
 Route::post('attendance/review/{attendance}', [AttendanceController::class, 'decide'])->whereNumber('attendance')->name('attendance.decide');
 Route::get('attendance/{client}', [AttendanceController::class, 'show'])->whereNumber('client')->name('attendance.show');
+Route::get('attendance/{client}/staffing', [AttendanceController::class, 'staffing'])->whereNumber('client')->name('attendance.staffing');
 Route::get('attendance/{client}/export', [AttendanceController::class, 'export'])->whereNumber('client')->name('attendance.export');
 Route::get('attendance/{client}/poster', [AttendanceController::class, 'poster'])->whereNumber('client')->name('attendance.poster');
 Route::get('attendance/{client}/kiosk', [AttendanceController::class, 'kiosk'])->whereNumber('client')->name('attendance.kiosk');
@@ -233,6 +234,9 @@ Route::resource('expense', ExpenseController::class);
 // Route::get('expenseCreate/{field_id}', [ExpenseController::class, 'CreateExpense'])->name('expense.CreateExpense');
 
 
+// Double duties on the attendance sheet with no overtime entry: list them, enter them in one go.
+Route::get('overtime/shortages', [\App\Http\Controllers\OvertimeShortageController::class, 'index'])->name('overtime.shortages');
+Route::post('overtime/shortages', [\App\Http\Controllers\OvertimeShortageController::class, 'store'])->name('overtime.shortages.store');
 Route::post('overtime/{overtime}/approve', [OvertimeController::class, 'approve'])->name('overtime.approve');
 Route::post('overtime/{overtime}/reject', [OvertimeController::class, 'reject'])->name('overtime.reject');
 Route::get('overtime-report', [OvertimeController::class, 'report'])->name('overtime.report');
@@ -306,6 +310,7 @@ Route::post('employees/bulk-update/preview', [EmployeeBulkUpdateController::clas
 Route::get('employees/bulk-update/{import}', [EmployeeBulkUpdateController::class, 'show'])->whereNumber('import')->name('employees.bulk-update.show');
 Route::post('employees/bulk-update/{import}/confirm', [EmployeeBulkUpdateController::class, 'confirm'])->whereNumber('import')->name('employees.bulk-update.confirm');
 Route::get('employees/bulk-update/{import}/errors', [EmployeeBulkUpdateController::class, 'errors'])->whereNumber('import')->name('employees.bulk-update.errors');
+Route::get('employees/{employee}/work-month', [EmployeeController::class, 'workMonth'])->whereNumber('employee')->name('employees.workMonth');
 Route::resource('employees', EmployeeController::class); 
 Route::get('employee-report', [EmployeeController::class, 'report'])->name('employee.report');
 Route::get('employeesBank', [EmployeeController::class, 'employeesBank'])->name('employees.Bank');

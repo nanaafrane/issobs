@@ -63,10 +63,19 @@ class ShiftPlans
     /**
      * Create or change the plan from $month onwards. Later plans already saved for
      * the same client are left alone (they still take over in their own month).
+     *
+     * A temporary reduction agreed with the client ($data['plan_reason'] = agreed_reduction,
+     * $data['until_month'] = its last month): saved the same way, then the plan that was in
+     * force before it is put back from the month after - unless another plan already starts
+     * in between, which then decides.
      */
     public static function save(Client $client, array $data, CarbonInterface|string|null $month, ?int $userId = null): ClientShiftPlan
     {
         $start = self::monthStart($month);
+        $agreed = ($data['plan_reason'] ?? null) === ClientShiftPlan::AGREED_REDUCTION && ! empty($data['until_month']);
+        $until = $agreed ? self::monthStart($data['until_month']) : null;
+        $before = $agreed ? ClientShiftPlan::where('client_id', $client->id)->where('effective_month', '<', $start->toDateString())
+            ->orderByDesc('effective_month')->first() : null;
 
         $plan = ClientShiftPlan::updateOrCreate(
             ['client_id' => $client->id, 'effective_month' => $start->toDateString()],
@@ -77,10 +86,29 @@ class ShiftPlans
                 'day_end' => self::time($data['day_end'] ?? null, self::DEFAULT_TIMES['day_end']),
                 'night_start' => self::time($data['night_start'] ?? null, self::DEFAULT_TIMES['night_start']),
                 'night_end' => self::time($data['night_end'] ?? null, self::DEFAULT_TIMES['night_end']),
+                'kind' => $agreed ? ClientShiftPlan::AGREED_REDUCTION : ClientShiftPlan::STANDARD,
+                'until_month' => $until?->toDateString(),
                 'note' => $data['plan_note'] ?? null,
                 'user_id' => $userId,
             ]
         );
+
+        if ($agreed && $until->gte($start)) {
+            $back = $until->copy()->addMonth();
+            $between = ClientShiftPlan::where('client_id', $client->id)
+                ->where('effective_month', '>', $start->toDateString())->where('effective_month', '<=', $back->toDateString())->exists();
+            if (! $between && $before) {
+                ClientShiftPlan::create([
+                    'client_id' => $client->id, 'effective_month' => $back->toDateString(),
+                    'day_guards' => (int) $before->day_guards, 'night_guards' => (int) $before->night_guards,
+                    'day_start' => $before->day_start, 'day_end' => $before->day_end,
+                    'night_start' => $before->night_start, 'night_end' => $before->night_end,
+                    'kind' => ClientShiftPlan::RESTORED,
+                    'note' => 'Back to the usual plan after the reduction agreed until ' . $until->format('F Y'),
+                    'user_id' => $userId,
+                ]);
+            }
+        }
 
         // clients.guards is the old free-text headcount that other screens still show:
         // keep it equal to the plan in force today.
@@ -115,6 +143,8 @@ class ShiftPlans
             'night_start' => ['nullable', 'date_format:H:i'],
             'night_end' => ['nullable', 'date_format:H:i'],
             'plan_note' => ['nullable', 'string', 'max:255'],
+            'plan_reason' => ['nullable', 'in:standard,agreed_reduction'],
+            'until_month' => ['nullable', 'required_if:plan_reason,agreed_reduction', 'date_format:Y-m'],
         ];
     }
 }

@@ -29,7 +29,9 @@ class MonthOverview
 
         $ids = $clients->pluck('id')->map(fn ($id) => (int) $id)->all();
         $plans = ShiftPlans::forMonthMany($ids, $start);
-        $posted = Roster::shiftCounts($ids);
+        // Posted as of the month's last day (or today), so a past month keeps its own figures.
+        $postedFor = PostingHistory::postedForMonth($ids, $start);
+        $posted = $postedFor['counts'];
 
         $counts = [];
         $cover = [];
@@ -46,7 +48,7 @@ class MonthOverview
             }
         }
 
-        return $clients->map(function (Client $client) use ($plans, $posted, $counts, $cover, $start, $elapsed) {
+        return $clients->map(function (Client $client) use ($plans, $posted, $postedFor, $counts, $cover, $start, $elapsed) {
             $plan = $plans->get($client->id);
             $dayReq = (int) ($plan->day_guards ?? 0);
             $nightReq = (int) ($plan->night_guards ?? 0);
@@ -68,6 +70,7 @@ class MonthOverview
                 'required' => $dayReq + $nightReq,
                 'posted' => array_sum($p),
                 'posted_by_shift' => $p,
+                'posted_source' => $postedFor['source'],
                 'shortage' => Roster::shortage($dayReq, $nightReq, $p),
                 'worked' => $c[Attendance::PRESENT] ?? 0,
                 'paid' => collect(Attendance::PAID)->sum(fn ($s) => $c[$s] ?? 0),

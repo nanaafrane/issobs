@@ -131,6 +131,23 @@ class OvertimePay
             if ($o->pay_by === 'cash') {
                 $out[] = 'Shortage paid in cash (exception): ' . ($o->pay_note ?: 'no reason given') . '.';
             }
+            // Was the post really short? Guards present there on their own shift, without him, against the plan.
+            if ($o->client_id && in_array($o->shift, Attendance::SHIFTS, true)) {
+                $plan = \App\Support\Attendance\ShiftPlans::forMonth((int) $o->client_id, $date);
+                if (! $plan) {
+                    $out[] = 'This client has no shift plan, so nobody can tell whether the post was short.';
+                } else {
+                    $needed = (int) ($o->shift === 'day' ? $plan->day_guards : $plan->night_guards);
+                    $others = Attendance::where('client_id', $o->client_id)->where('work_date', $date->toDateString())
+                        ->where('shift', $o->shift)->where('status', Attendance::PRESENT)
+                        ->where('employee_id', '!=', $guard)->whereNull('overtime_id')->count();
+                    if ($needed === 0) {
+                        $out[] = 'The shift plan needs no ' . $o->shift . ' guards at this client.';
+                    } elseif ($others >= $needed) {
+                        $out[] = 'The post was not short that ' . $o->shift . ' shift: ' . $others . ' of ' . $needed . ' guard' . ($needed === 1 ? ' was' : 's were') . ' present without him.';
+                    }
+                }
+            }
         }
 
         return $out;

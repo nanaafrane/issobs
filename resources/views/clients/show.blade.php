@@ -75,6 +75,25 @@
 
         </div><br>
 
+        <div class="card mb-4">
+            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div>
+                    <h6 class="mb-1"><i class="bx bx-shield-quarter me-1"></i> Staffing</h6>
+                    @if($staffing['has_plan'])
+                        <div class="small text-muted">Needs {{ $staffing['required_day'] }} day and {{ $staffing['required_night'] }} night {{ $staffing['required'] === 1 ? 'guard' : 'guards' }} · {{ $staffing['posted'] }} posted now
+                            @if($staffing['plan']?->isAgreedReduction()) · <span class="badge bg-label-info">Agreed with client until {{ $staffing['plan']->until_month?->format('M Y') }}</span>@endif</div>
+                    @else
+                        <div class="small text-muted">No shift plan yet, so nobody can tell whether this client is short. Set it on the attendance page.</div>
+                    @endif
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="text-center"><div class="small text-muted mb-1">{{ now()->format('F') }}</div><x-staffing-chip :s="$staffing" :client="$client" /></div>
+                    <div class="text-center"><div class="small text-muted mb-1">{{ now()->subMonthNoOverflow()->format('F') }}</div><x-staffing-chip :s="$staffingLast" :client="$client" /></div>
+                </div>
+            </div>
+        </div>
+        @include('partials.staffing_panel')
+
         <a href="{{ url('clientStatement', $client->id )}}" class="btn btn-secondary"  type=" button"> Get Statement of Account </a>
         <a href="{{ route('attendance.show', $client->id) }}" class="btn btn-primary ms-2"><i class="bx bx-qr-scan me-1"></i> Attendance, QR poster &amp; guard PINs</a>
 

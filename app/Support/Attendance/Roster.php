@@ -85,6 +85,10 @@ class Roster
                 'shift' => $shift, 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
+
+        if (self::isPosted($employee, $client)) {
+            PostingHistory::record($employee);
+        }
     }
 
     /**

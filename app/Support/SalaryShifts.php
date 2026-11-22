@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  *   shift    salaries.shift: the shift at his client when the salaries were generated.
  *            Older salaries have none: the current roster shift is shown, marked "now".
  *   worked   from that month's attendance: day / night shifts present, double duties
- *            (present day and night on one date), off, absent, sick, pass, pending review.
+ *            (shifts back to back with his own - StaffingMonth::doubleDuties - and whether
+ *            overtime pays each), off, absent, sick, pass, pending review.
  */
 class SalaryShifts
 {
@@ -72,6 +73,7 @@ class SalaryShifts
                 ->whereDate('entry_date', '>=', $from)->whereDate('entry_date', '<=', $to)
                 ->orderBy('entry_date')->get();
             $names = self::clientNames([...$rows->pluck('client_id')->all(), ...$overtime->pluck('client_id')->all()]);
+            $extras = \App\Support\Attendance\StaffingMonth::doubleDuties($ids, Carbon::parse($from), Carbon::parse($to));
 
             foreach ($ids as $empId) {
                 $marks = $rows->where('employee_id', $empId);
@@ -93,16 +95,22 @@ class SalaryShifts
                 }
                 uasort($clients, fn ($x, $y) => ($y['day'] + $y['night']) <=> ($x['day'] + $x['night']));
 
-                // Double duty: present on day and night of one date (where each was).
+                // Double duty: shifts worked back to back with his own (StaffingMonth::doubleDuties),
+                // where each was, and whether an overtime entry pays it.
                 $doubles = [];
-                foreach ($marks->where('status', Attendance::PRESENT)->groupBy(fn ($m) => Carbon::parse($m->work_date)->toDateString()) as $date => $d) {
-                    if ($d->pluck('shift')->unique()->count() > 1) {
-                        $doubles[] = [
-                            'date' => Carbon::parse($date)->format('D j M'),
-                            'day' => $names[(int) $d->firstWhere('shift', 'day')?->client_id] ?? '-',
-                            'night' => $names[(int) $d->firstWhere('shift', 'night')?->client_id] ?? '-',
-                        ];
+                foreach (array_keys($extras) as $key) {
+                    [$eid, $date, $shift] = explode('|', $key);
+                    if ((int) $eid !== $empId) {
+                        continue;
                     }
+                    $mark = $marks->first(fn ($m) => Carbon::parse($m->work_date)->toDateString() === $date && $m->shift === $shift);
+                    $o = $ots->first(fn ($o) => Carbon::parse($o->entry_date)->toDateString() === $date && $o->shift === $shift);
+                    $doubles[] = [
+                        'date' => Carbon::parse($date)->format('D j M'),
+                        'shift' => ucfirst($shift),
+                        'at' => $names[(int) $mark?->client_id] ?? '-',
+                        'overtime' => ! $o ? 'Missing' : ($o->isFullyApproved() ? 'Approved' : ($o->isRejected() ? 'Rejected' : 'In review')),
+                    ];
                 }
                 $w['double'] = count($doubles);
 
@@ -151,8 +159,39 @@ class SalaryShifts
                 'snapshot' => (bool) $s->shift,
                 'now' => $current,
                 'worked' => $w,
+                'client_id' => (int) $s->client_id,
+                'month' => $ym,
             ];
         }
+
+        return $out;
+    }
+
+    /**
+     * Clients on a salary page that were not fully staffed that month (StaffingMonth): short,
+     * vacant shifts or double duty. Finance sees the flag next to the salaries; nothing changes.
+     *
+     * @return array<int, array{client: Client, staffing: array}>
+     */
+    public static function flaggedClients(array $info): array
+    {
+        $byMonth = [];
+        foreach ($info as $i) {
+            if (! empty($i['client_id']) && ! empty($i['month'])) {
+                $byMonth[$i['month']][$i['client_id']] = true;
+            }
+        }
+        $out = [];
+        foreach ($byMonth as $ym => $ids) {
+            $clients = Client::whereIn('id', array_keys($ids))->get(['id', 'name', 'business_name', 'branch'])->keyBy('id');
+            foreach (\App\Support\Attendance\StaffingMonth::forClients($clients->keys()->all(), $ym) as $id => $st) {
+                if ($st['has_plan'] && ($st['shortage'] > 0 || in_array($st['status'], ['vacant', 'double', 'short'], true))) {
+                    $out[] = ['client' => $clients[$id], 'staffing' => $st];
+                }
+            }
+        }
+        usort($out, fn ($a, $b) => (\App\Support\Attendance\StaffingMonth::SEVERITY[$b['staffing']['status']] <=> \App\Support\Attendance\StaffingMonth::SEVERITY[$a['staffing']['status']])
+            ?: ($b['staffing']['shortage'] <=> $a['staffing']['shortage']));
 
         return $out;
     }
@@ -216,7 +255,11 @@ class SalaryShifts
             }
         }
         if ($w['double']) {
-            $html .= $chip($w['double'] . ' double', '#e0ecff', '#1d4ed8', 'Dates present on both day and night (double duty)');
+            $missing = collect($w['doubles'] ?? [])->where('overtime', 'Missing')->count();
+            $html .= $chip($w['double'] . ' double', '#e0ecff', '#1d4ed8', 'Extra shifts worked back to back with his own (double duty)');
+            if ($missing) {
+                $html .= $chip($missing . ' not on overtime', '#fde2e1', '#b42318', 'Double duties with no overtime entry: he worked them but nothing pays them yet');
+            }
         }
         if ($w['absent']) {
             $html .= $chip($w['absent'] . ' absent', '#fde2e1', '#b42318', 'Shifts marked Absent');
