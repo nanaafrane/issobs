@@ -499,64 +499,6 @@ class ReceiptReport
         return $out;
     }
 
-    /**
-     * With an invoice-month filter: how much of those invoices has been collected?
-     *
-     * Same invoices (invoiceSpan), offices and money rule as By field office and the
-     * Outstanding invoices card: still owed = total - receipt_allocations.settled, so the
-     * three always agree. (It used to read invoices.status / balance, which old receipt
-     * code left wrong on some invoices: "unpaid" while part paid, "completed" while owed.)
-     *
-     * invoiced = settled + still owed, and settled = cash received on head-office approved
-     * receipts + tax withheld & deductions + money on receipts still awaiting approval.
-     */
-    public function invoiceCollection(float $receivedInWindow): ?array
-    {
-        if (! $this->hasInvoiceFilter()) {
-            return null;
-        }
-
-        // Cash from approved receipts, per invoice (a multi-invoice receipt is split by its allocations).
-        $cash = DB::table('receipt_allocations')
-            ->join('receipts', 'receipts.id', '=', 'receipt_allocations.receipt_id')
-            ->where('receipts.ho_status', 'approved')
-            ->selectRaw('receipt_allocations.invoice_id, SUM(receipt_allocations.amount_applied) as received')
-            ->groupBy('receipt_allocations.invoice_id');
-
-        $row = $this->invoiceBase()->leftJoinSub($cash, 'p', 'p.invoice_id', '=', 'invoices.id')->selectRaw(
-            self::INVOICE_SUMS_SQL . ', COUNT(DISTINCT invoices.client_id) as clients, COALESCE(SUM(p.received), 0) as received_to_date'
-        )->first();
-
-        $f = self::invoiceFigures($row);
-        $received = round((float) $row->received_to_date, 2);
-
-        return [
-            'invoices' => $f['invoices'],
-            'clients' => (int) $row->clients,
-            'paid' => $f['paid_cnt'],
-            'part' => $f['part_cnt'],
-            'unpaid' => $f['os_cnt'] - $f['part_cnt'],
-            'invoiced' => $f['billed'],
-            'settled' => $f['paid_amt'],
-            'received_to_date' => $received,
-            'other_settled' => round(max($f['paid_amt'] - $received, 0), 2), // tax withheld, deductions, awaiting approval
-            'received_in_window' => $receivedInWindow,
-            'owed' => $f['os_amt'],
-            'collected_pct' => $f['billed'] > 0 ? min(100, $received / $f['billed'] * 100) : null,
-        ];
-    }
-
-    /**
-     * The Outstanding invoices card: same invoice months (invoiceSpan) and the same offices
-     * as the rest of this report, so its total equals By field office's outstanding total.
-     */
-    public function outstandingInvoices(): OutstandingInvoices
-    {
-        [$a, $b] = $this->invoiceSpan();
-
-        return new OutstandingInvoices($this->fieldIds, $a, $b);
-    }
-
     /** Query string that opens the Outstanding invoices page on the same months and office. */
     public function outstandingQuery(): array
     {

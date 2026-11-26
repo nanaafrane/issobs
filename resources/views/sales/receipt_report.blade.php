@@ -6,139 +6,218 @@
 
     @section('css')
     <style>
-        .rep-kpi { border-radius: 10px; padding: 1rem 1.2rem; background:#fff; border:1px solid #e5e7eb; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:.25rem; }
-        .rep-kpi .value { font-size: 1.5rem; font-weight: 700; }
-        .rep-kpi .pct { font-size: 1.25rem; font-weight: 800; color: #111827; }
-        .rep-kpi .sub { font-size: .85rem; color: #6b7280; }
-        a.rep-kpi:hover { border-color: #696cff; box-shadow: 0 0 0 2px rgba(105,108,255,.15); }
-        .rep-card { border-radius: 12px; border: 1px solid #e5e7eb; }
-        .rep-card .card-header { background: #f9fafb; border-bottom: 1px solid #e5e7eb; font-weight: 600; }
-        .rcpt-timing-bar { display: flex; height: .7rem; border-radius: 4px; overflow: hidden; background: #f1f5f9; }
-        .rcpt-timing-bar span { display: block; height: 100%; }
-        .rcpt-timing-bar span + span { border-left: 1px solid #fff; }
-        .rcpt-swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .3rem; vertical-align: -1px; }
-        .rcpt-matrix td, .rcpt-matrix th { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .rep-kpi { display:block; height:100%; border-radius:10px; padding:.9rem 1.1rem; background:#fff; border:1px solid #e5e7eb; color:inherit; }
+        .rep-kpi .label { font-size:.72rem; letter-spacing:.04em; text-transform:uppercase; color:#6b7280; }
+        .rep-kpi .value { font-size:1.45rem; font-weight:700; line-height:1.3; font-variant-numeric:tabular-nums; }
+        .rep-kpi .sub { font-size:.82rem; color:#6b7280; }
+        a.rep-kpi:hover { border-color:#696cff; box-shadow:0 0 0 2px rgba(105,108,255,.15); }
+        .rep-kpi .progress { height:4px; margin-top:.45rem; }
+        .rep-card { border-radius:12px; border:1px solid #e5e7eb; box-shadow:none; }
+        .rep-card .card-header { background:#fff; border-bottom:1px solid #eef0f3; font-weight:600; padding:.8rem 1.1rem; }
+        .rep-card .card-header .meta { font-weight:400; font-size:.8rem; color:#6b7280; }
+        .rep-card .table > :not(caption) > * > * { padding:.45rem .9rem; }
+        .rep-card .table thead th { font-size:.72rem; color:#6b7280; letter-spacing:.03em; }
+        .rep-facts { font-size:.82rem; color:#6b7280; }
+        .rep-facts span + span::before { content:"·"; margin:0 .5rem; color:#cbd5e1; }
+        .rep-facts strong { color:#374151; font-weight:600; }
+        .rcpt-timing-bar { display:flex; height:.55rem; border-radius:4px; overflow:hidden; background:#f1f5f9; }
+        .rcpt-timing-bar span { display:block; height:100%; }
+        .rcpt-timing-bar span + span { border-left:1px solid #fff; }
+        .rcpt-swatch { display:inline-block; width:.6rem; height:.6rem; border-radius:2px; margin-right:.3rem; vertical-align:0; }
+        .rcpt-matrix td, .rcpt-matrix th, .rep-num { white-space:nowrap; font-variant-numeric:tabular-nums; }
+        .rcpt-drill-row { cursor:pointer; }
+        .rep-chip { display:inline-flex; align-items:center; gap:.35rem; padding:.15rem .6rem; border-radius:999px; background:#eef2ff; color:#4338ca; font-size:.8rem; }
+        .rep-chip a { color:inherit; text-decoration:none; font-weight:700; }
+        @media (max-width: 575.98px) { .rep-kpi { padding:.7rem .9rem; } .rep-kpi .value { font-size:1.25rem; } }
     </style>
     @endsection
 
     @section('content')
     @php
+        $Str = \Illuminate\Support\Str::class;
         $ghs = fn ($v) => 'GH₵ ' . number_format((float) $v, 2);
+        $n = fn ($v) => number_format((float) $v, 2); // table cells: the currency is in the column header
+        $pct = fn ($part, $whole) => (float) $whole > 0 ? number_format($part / $whole * 100, 1) . '%' : '–';
         // Change vs the previous window; receipts going UP is good (green).
         $delta = function ($cur, $prev) {
             $cur = (float) $cur; $prev = (float) $prev;
             if ($prev == 0.0) {
-                return $cur > 0 ? '<span class="text-muted">nothing in previous period</span>' : '';
+                return $cur > 0 ? '<span class="text-muted">nothing in the previous period</span>' : '';
             }
             $c = ($cur - $prev) / $prev * 100;
             $cls = abs($c) < 0.05 ? 'text-muted' : ($c > 0 ? 'text-success' : 'text-danger');
-            return '<span class="' . $cls . '">' . ($c > 0 ? '+' : '') . number_format($c, 1) . '% vs previous</span>';
+            return '<span class="' . $cls . '">' . ($c > 0 ? '▲ +' : '▼ ') . number_format($c, 1) . '%</span> vs previous';
         };
         $t = $totals;
         $methods = ['Cash' => $t->cash, 'MoMo' => $t->momo, 'Cheque' => $t->cheque, 'Transfer' => $t->transfer, 'Other' => $t->other];
+        $methodColors = ['#10b981', '#06b6d4', '#f59e0b', '#6366f1', '#94a3b8'];
         $periodWord = $period === 'custom' ? $report->days . '-day period' : strtolower(\App\Support\ReceiptReport::PERIODS[$period]) . ' period';
+        $reportUrl = fn (array $over = []) => url('receipt-report') . '?' . http_build_query(array_merge($report->query(false), $over));
+        $osUrl = fn (array $over = []) => route('invoices.outstanding', $report->outstandingQuery() + $over);
+        $invMonths = $report->invoiceMonthsLabel();
+        $menLabel = $report->invoiceMonthCount() > 1 ? 'Men (summed over ' . $report->invoiceMonthCount() . ' months)' : 'Men';
+        // Office totals: the invoice side of the headline (invoiced / outstanding) comes from here.
+        $fs = [
+            'cnt' => $byField->sum('cnt'), 'total' => $byField->sum('total'),
+            'invoices' => $byField->sum('invoices'), 'billed' => $byField->sum('billed'), 'men' => $byField->sum('men'),
+            'paid_cnt' => $byField->sum('paid_cnt'), 'paid_amt' => $byField->sum('paid_amt'),
+            'os_cnt' => $byField->sum('os_cnt'), 'part_cnt' => $byField->sum('part_cnt'), 'os_amt' => $byField->sum('os_amt'),
+        ];
+        $paidPct = $fs['billed'] > 0 ? min(100, $fs['paid_amt'] / $fs['billed'] * 100) : 0;
+        $dates = '<span class="meta">' . e($report->label()) . '</span>';
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
 
-        <div class="row mb-3">
-            <div class="col-12"><h3 class="mb-0"><i class="bx bx-bar-chart-alt-2"></i> Receipts Reports</h3></div>
-        </div>
+        <h4 class="mb-3"><i class="bx bx-bar-chart-alt-2"></i> Receipts report</h4>
 
-        {{-- Window: a named period around a date, or any range between two dates --}}
-        <form method="GET" action="{{ url('receipt-report') }}" class="row g-2 align-items-end mb-2" id="rcpt-window">
-            @include('partials.period_picker', ['id' => 'rcpt', 'period' => $period, 'anchor' => $anchor, 'from' => $from, 'to' => $to])
-            <div class="col-auto" data-calendar-group="range" @if($period !== 'custom') hidden @endif>
-                <button type="submit" class="btn btn-sm btn-dark">Show</button>
+        {{-- Filters: period + quick ranges on one line; invoice months tucked behind a toggle --}}
+        <form method="GET" action="{{ url('receipt-report') }}" id="rcpt-window" class="mb-2">
+            <div class="row g-2 align-items-end">
+                @include('partials.period_picker', ['id' => 'rcpt', 'period' => $period, 'anchor' => $anchor, 'from' => $from, 'to' => $to])
+                <div class="col-auto" data-calendar-group="range" @if($period !== 'custom') hidden @endif>
+                    <button type="submit" class="btn btn-sm btn-dark">Show</button>
+                </div>
+                @php $presets = ['last7' => 'Last 7 days', 'last30' => 'Last 30 days', 'month' => 'This month', 'lastmonth' => 'Last month', 'quarter' => 'This quarter', 'year' => 'This year']; @endphp
+                <div class="col-auto d-none d-md-block">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Quick ranges">
+                        @foreach($presets as $key => $label)
+                            <button type="button" class="btn btn-outline-secondary js-rcpt-preset" data-preset="{{ $key }}">{{ $label }}</button>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="col-auto d-md-none">
+                    <label class="visually-hidden" for="rcpt-preset-select">Quick range</label>
+                    <select id="rcpt-preset-select" class="form-select form-select-sm">
+                        <option value="">Quick range…</option>
+                        @foreach($presets as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn btn-sm {{ $report->hasInvoiceFilter() ? 'btn-primary' : 'btn-outline-primary' }}" data-bs-toggle="collapse" data-bs-target="#rcpt-inv-filter" aria-expanded="false" aria-controls="rcpt-inv-filter">
+                        <i class="bx bx-filter-alt me-1"></i>Invoice months
+                    </button>
+                </div>
             </div>
-            <div class="col-auto d-flex flex-wrap gap-1 pb-1" data-calendar-group="range" @if($period !== 'custom') hidden @endif>
-                @foreach(['last7' => 'Last 7 days', 'last30' => 'Last 30 days', 'month' => 'This month', 'lastmonth' => 'Last month', 'quarter' => 'This quarter', 'year' => 'This year'] as $key => $label)
-                    <button type="button" class="btn btn-xs btn-sm btn-outline-secondary py-0 js-rcpt-preset" data-preset="{{ $key }}">{{ $label }}</button>
-                @endforeach
-            </div>
-            <div class="w-100"></div>
-            <div class="col-auto">
-                <label class="form-label small mb-0" for="rcpt-inv-from">Invoice months <span class="text-muted">(optional)</span> from</label>
-                <input type="month" name="inv_from" id="rcpt-inv-from" value="{{ $report->invFrom?->format('Y-m') }}" class="form-control form-control-sm">
-            </div>
-            <div class="col-auto">
-                <label class="form-label small mb-0" for="rcpt-inv-to">to</label>
-                <input type="month" name="inv_to" id="rcpt-inv-to" value="{{ $report->invTo?->format('Y-m') }}" class="form-control form-control-sm">
-            </div>
-            <div class="col-auto">
-                <button type="submit" class="btn btn-sm btn-outline-dark">Apply invoice months</button>
-                @if($report->hasInvoiceFilter())
-                    <a href="{{ url('receipt-report') . '?' . http_build_query($report->query(false)) }}" class="btn btn-sm btn-link">Clear</a>
-                @endif
+            <div class="collapse" id="rcpt-inv-filter">
+                <div class="row g-2 align-items-end mt-1">
+                    <div class="col-auto">
+                        <label class="form-label small mb-0" for="rcpt-inv-from">Only receipts that paid invoices from</label>
+                        <input type="month" name="inv_from" id="rcpt-inv-from" value="{{ $report->invFrom?->format('Y-m') }}" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small mb-0" for="rcpt-inv-to">to</label>
+                        <input type="month" name="inv_to" id="rcpt-inv-to" value="{{ $report->invTo?->format('Y-m') }}" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-auto"><button type="submit" class="btn btn-sm btn-dark">Apply</button></div>
+                    <div class="col-auto small text-muted pb-1">Leave either end empty for "and earlier" / "onwards".</div>
+                </div>
             </div>
         </form>
-        <div class="text-muted small mb-2">
-            Showing receipts dated <strong>{{ $report->label() }}</strong> ({{ $report->days }} {{ \Illuminate\Support\Str::plural('day', $report->days) }}){!! $report->hasInvoiceFilter() ? ' that paid <strong>' . e($report->invoiceFilterLabel()) . '</strong>' : '' !!},
-            compared with {{ $previous->label() }}{{ $report->hasInvoiceFilter() ? ' for the same invoices' : '' }}.
+        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-3">
+            <span>Receipts dated <strong class="text-body">{{ $report->label() }}</strong> ({{ $report->days }} {{ $Str::plural('day', $report->days) }}), compared with {{ $previous->label() }}</span>
+            @if($report->hasInvoiceFilter())
+                <span class="rep-chip">Invoice months: {{ $report->invoiceFilterLabel() }} <a href="{{ $reportUrl() }}" title="Remove the invoice-month filter" aria-label="Remove the invoice-month filter">×</a></span>
+            @endif
             @if($period === 'custom' && $report->days >= \App\Support\ReceiptReport::MAX_RANGE_DAYS)
                 <span class="text-warning">Ranges are limited to {{ \App\Support\ReceiptReport::MAX_RANGE_DAYS }} days.</span>
             @endif
         </div>
-        @php
-            $reportUrl = fn (array $over = []) => url('receipt-report') . '?' . http_build_query(array_merge($report->query(false), $over));
-            $chipMonths = collect($invoiceMonthChips)->whereNotNull('month')->values();
-            $shownChips = $chipMonths->take(12);
-            $earlierChips = $chipMonths->slice(12);
-            $isOnly = fn ($m) => $report->invFrom && $report->invTo && $report->invFrom->format('Y-m') === $m && $report->invTo->format('Y-m') === $m;
-        @endphp
-        @if($chipMonths->isNotEmpty())
-        <div class="d-flex flex-wrap align-items-center gap-1 mb-4 small" aria-label="Invoice months paid in this period">
-            <span class="text-muted me-1">Paid for invoice months:</span>
-            <a href="{{ $reportUrl() }}" class="btn btn-sm py-0 {{ $report->hasInvoiceFilter() ? 'btn-outline-secondary' : 'btn-dark' }}">All</a>
-            @foreach($shownChips as $c)
-                <a href="{{ $reportUrl(['inv_from' => $c['month'], 'inv_to' => $c['month']]) }}"
-                   class="btn btn-sm py-0 {{ $isOnly($c['month']) ? 'btn-dark' : 'btn-outline-secondary' }}"
-                   title="{{ $c['cnt'] }} {{ \Illuminate\Support\Str::plural('receipt', $c['cnt']) }} from {{ $c['clients'] }} {{ \Illuminate\Support\Str::plural('client', $c['clients']) }}">
-                    {{ $c['label'] }} <span class="opacity-75">&middot; {{ $c['cnt'] }} &middot; {{ $ghs($c['total']) }}</span>
-                </a>
-            @endforeach
-            @if($earlierChips->isNotEmpty())
-                @php $lastShown = \Carbon\Carbon::parse($shownChips->last()['month'] . '-01')->subMonth(); @endphp
-                <a href="{{ $reportUrl(['inv_to' => $lastShown->format('Y-m')]) }}" class="btn btn-sm py-0 btn-outline-secondary">
-                    Earlier ({{ $earlierChips->count() }} months) <span class="opacity-75">&middot; {{ $earlierChips->sum('cnt') }} &middot; {{ $ghs($earlierChips->sum('total')) }}</span>
-                </a>
-            @endif
+
+        {{-- Headline: money in, and where the invoices of the period stand --}}
+        <div class="row g-3 mb-2">
+            <div class="col-lg-3 col-sm-6"><div class="rep-kpi">
+                <div class="label">Money received</div>
+                <div class="value">{{ $ghs($t->received) }}</div>
+                <div class="sub">{!! $delta($t->received, $prevTotals->received) !!}</div>
+            </div></div>
+            <div class="col-lg-3 col-sm-6"><div class="rep-kpi">
+                <div class="label">Receipts</div>
+                <div class="value">{{ number_format($t->cnt) }}</div>
+                <div class="sub">{{ number_format($t->clients) }} {{ $Str::plural('client', (int) $t->clients) }} · {!! $delta($t->cnt, $prevTotals->cnt) !!}</div>
+            </div></div>
+            <div class="col-lg-3 col-sm-6"><div class="rep-kpi" title="Invoices for {{ $invMonths }}; paid = settled to date">
+                <div class="label">Invoiced · {{ $invMonths }}</div>
+                <div class="value">{{ $ghs($fs['billed']) }}</div>
+                <div class="sub">{{ number_format($fs['invoices']) }} {{ $Str::plural('invoice', $fs['invoices']) }} · {{ number_format($fs['men']) }} men · <span class="text-success">{{ number_format($paidPct, 1) }}% paid</span></div>
+                <div class="progress"><div class="progress-bar bg-success" style="width: {{ round($paidPct, 1) }}%"></div></div>
+            </div></div>
+            <div class="col-lg-3 col-sm-6"><a href="{{ $osUrl() }}" class="rep-kpi" title="Open the outstanding invoices list (with Excel download)">
+                <div class="label">Outstanding · {{ $invMonths }}</div>
+                <div class="value {{ $fs['os_amt'] > 0 ? 'text-danger' : '' }}">{{ $ghs($fs['os_amt']) }}</div>
+                <div class="sub">{{ number_format($fs['os_cnt']) }} {{ $Str::plural('invoice', $fs['os_cnt']) }}, {{ number_format($fs['part_cnt']) }} part paid · <span class="text-primary">View list →</span></div>
+            </a></div>
         </div>
+
+        {{-- Secondary figures as one line instead of more tiles --}}
+        <div class="rep-facts mb-3">
+            <span>Avg per receipt <strong>{{ $ghs($t->avg) }}</strong></span>
+            <span>Tax withheld <strong>{{ $ghs($t->wht + $t->vat) }}</strong>@if($t->vat > 0) (WHT {{ $ghs($t->wht) }}, VAT {{ $ghs($t->vat) }})@endif</span>
+            @if($t->deductions > 0)<span>Deductions <strong>{{ $ghs($t->deductions) }}</strong></span>@endif
+            <span title="received + tax withheld + deductions">Cleared off invoices <strong>{{ $ghs($t->settled) }}</strong></span>
+            @if($projection)<span title="average of the previous 4 {{ $periodWord }}s">Projected next {{ $periodWord }} <strong>{{ $ghs($projection['value']) }}</strong></span>@endif
+        </div>
+
+        @if($pending->cnt)
+        <div class="alert alert-warning py-2 small mb-4">
+            <i class="bx bx-time-five"></i>
+            <strong>{{ $pending->cnt }} {{ $Str::plural('receipt', $pending->cnt) }} ({{ $ghs($pending->received) }})</strong> {{ $pending->cnt === 1 ? 'is' : 'are' }} awaiting head-office approval and not counted in this report.
+        </div>
+        @else
+        <div class="mb-4"></div>
         @endif
 
-        <div class="row g-3 mb-3">
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">MONEY RECEIVED</small><div class="value">{{ $ghs($t->received) }}</div><div class="sub">{!! $delta($t->received, $prevTotals->received) !!}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">RECEIPTS</small><div class="value">{{ number_format($t->cnt) }}</div><div class="sub">{{ number_format($t->clients) }} {{ \Illuminate\Support\Str::plural('client', (int) $t->clients) }} &middot; {!! $delta($t->cnt, $prevTotals->cnt) !!}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">AVG PER RECEIPT</small><div class="value">{{ $ghs($t->avg) }}</div><div class="sub">{!! $delta($t->avg, $prevTotals->avg) !!}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">PROJECTED NEXT {{ strtoupper($periodWord) }}</small>
-                @if($projection)
-                    <div class="value text-primary">{{ $ghs($projection['value']) }}</div>
-                    <div class="sub">average of the previous 4 {{ $periodWord }}s</div>
-                @else
-                    <div class="value text-muted">–</div>
-                    <div class="sub">not forecast when filtered by invoice month</div>
-                @endif
-            </div></div>
-        </div>
-
-        <div class="row g-3 mb-4">
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">TAX WITHHELD BY CLIENTS</small><div class="value">{{ $ghs($t->wht + $t->vat) }}</div><div class="sub">WHT {{ $ghs($t->wht) }} &middot; VAT {{ $ghs($t->vat) }}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">DEDUCTIONS ALLOWED</small><div class="value">{{ $ghs($t->deductions) }}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">CLEARED OFF INVOICES</small><div class="value">{{ $ghs($t->settled) }}</div><div class="sub">received + tax withheld + deductions</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi h-100 @if($pending->cnt) border-warning @endif"><small class="text-muted">AWAITING HO APPROVAL</small><div class="value {{ $pending->cnt ? 'text-warning' : '' }}">{{ $ghs($pending->received) }}</div><div class="sub">{{ $pending->cnt }} {{ \Illuminate\Support\Str::plural('receipt', $pending->cnt) }}, not in the figures above</div></div></div>
-        </div>
-
-        {{-- Outstanding invoices for the months this period touches (click a figure for the list + Excel) --}}
-        @php $osUrl = fn (array $over = []) => route('invoices.outstanding', $report->outstandingQuery() + $over); @endphp
+        {{-- By field office: receipts in the window next to the period's invoices --}}
         <div class="card rep-card mb-4">
-            <div class="card-header d-flex flex-wrap justify-content-between gap-2">
-                <span>Outstanding invoices · {{ $outstanding['months'] }} <span class="text-muted fw-normal small">not yet fully paid, balances as of today</span></span>
-                <a href="{{ $osUrl() }}" class="small fw-normal">View the list and download Excel →</a>
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>By field office {!! $dates !!}</span>
+                <span class="meta">Invoices for {{ $invMonths }}, balances as of today · <a href="{{ $osUrl() }}">Outstanding list &amp; Excel →</a></span>
             </div>
-            <div class="card-body row g-3">
-                <div class="col-lg-3 col-6"><a href="{{ $osUrl() }}" class="rep-kpi h-100 text-body"><small class="text-muted">OUTSTANDING</small><div class="value text-danger">{{ $ghs($outstanding['owed']) }}</div><div class="sub">{{ number_format($outstanding['count']) }} {{ \Illuminate\Support\Str::plural('invoice', $outstanding['count']) }} · {{ number_format($outstanding['clients']) }} {{ \Illuminate\Support\Str::plural('client', $outstanding['clients']) }}</div></a></div>
-                <div class="col-lg-3 col-6"><a href="{{ $osUrl(['status' => 'unpaid']) }}" class="rep-kpi h-100 text-body"><small class="text-muted">UNPAID</small><div class="value">{{ $ghs($outstanding['unpaid']['owed']) }}</div><div class="sub">{{ number_format($outstanding['unpaid']['count']) }} with nothing paid yet</div></a></div>
-                <div class="col-lg-3 col-6"><a href="{{ $osUrl(['status' => 'part']) }}" class="rep-kpi h-100 text-body"><small class="text-muted">PART PAID (UNCOMPLETED)</small><div class="value">{{ $ghs($outstanding['part']['owed']) }}</div><div class="sub">{{ number_format($outstanding['part']['count']) }} with a balance left</div></a></div>
-                <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">PAID OF WHAT WAS BILLED</small><div class="value">{{ $outstanding['billed'] > 0 ? number_format(($outstanding['billed'] - $outstanding['owed']) / $outstanding['billed'] * 100, 1) . '%' : '—' }}</div><div class="sub">on these invoices ({{ $ghs($outstanding['billed']) }})</div></div></div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 rcpt-matrix">
+                    <thead>
+                        <tr>
+                            <th rowspan="2" class="align-bottom">Office</th>
+                            <th colspan="3" class="text-center border-start">Receipts</th>
+                            <th colspan="7" class="text-center border-start">Invoices · {{ $invMonths }}</th>
+                        </tr>
+                        <tr>
+                            <th class="text-end border-start">Count</th><th class="text-end">GH₵</th><th class="text-end">Share</th>
+                            <th class="text-end border-start">Count</th><th class="text-end" title="{{ $menLabel }}">Men</th><th class="text-end">Billed GH₵</th>
+                            <th class="text-end" title="Invoices fully paid">Paid</th><th class="text-end">Paid GH₵</th><th class="text-end" title="Invoices not fully paid">Owing</th><th class="text-end">Outstanding GH₵</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($byField as $row)
+                        <tr @if($row->field_id) class="rcpt-drill-row" data-type="field" data-field-id="{{ $row->field_id }}" title="Show {{ $row->field_name }}'s clients" @endif>
+                            <td>{{ $row->field_name }}</td>
+                            <td class="text-end border-start">{{ number_format($row->cnt) }}</td>
+                            <td class="text-end">{{ $n($row->total) }}</td>
+                            <td class="text-end text-muted">{{ $pct($row->total, $t->received) }}</td>
+                            <td class="text-end border-start">{{ number_format($row->invoices) }}</td>
+                            <td class="text-end">{{ number_format($row->men) }}</td>
+                            <td class="text-end">{{ $n($row->billed) }}</td>
+                            <td class="text-end">{{ number_format($row->paid_cnt) }}</td>
+                            <td class="text-end text-success">{{ $n($row->paid_amt) }}</td>
+                            <td class="text-end" title="{{ $row->part_cnt }} part paid, {{ $row->os_cnt - $row->part_cnt }} unpaid">{{ number_format($row->os_cnt) }}</td>
+                            <td class="text-end {{ $row->os_amt > 0 ? 'text-danger' : '' }}">{{ $n($row->os_amt) }}</td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="11" class="text-muted text-center py-3">No receipts or invoices in this period.</td></tr>
+                        @endforelse
+                    </tbody>
+                    @if($byField->count() > 1)
+                    <tfoot><tr class="fw-semibold">
+                        <td>Total</td>
+                        <td class="text-end border-start">{{ number_format($fs['cnt']) }}</td><td class="text-end">{{ $n($fs['total']) }}</td><td></td>
+                        <td class="text-end border-start">{{ number_format($fs['invoices']) }}</td><td class="text-end">{{ number_format($fs['men']) }}</td><td class="text-end">{{ $n($fs['billed']) }}</td>
+                        <td class="text-end">{{ number_format($fs['paid_cnt']) }}</td><td class="text-end">{{ $n($fs['paid_amt']) }}</td>
+                        <td class="text-end">{{ number_format($fs['os_cnt']) }}</td><td class="text-end">{{ $n($fs['os_amt']) }}</td>
+                    </tr></tfoot>
+                    @endif
+                </table>
+            </div>
+            <div class="card-body py-2 small text-muted">
+                Click an office for its clients. Paid = settled to date (cash + tax withheld + deductions), so Billed = Paid + Outstanding.
             </div>
         </div>
 
@@ -151,94 +230,69 @@
                 foreach (\App\Support\ReceiptReport::TIMING as $key => [$label, $color]) {
                     $v = $parts[$key] ?? 0;
                     if ($v > 0) {
-                        $pct = $v / $total * 100;
-                        $html .= '<span style="width:' . round($pct, 2) . '%;background:' . $color . '" title="' . e($label) . ': GH₵ ' . number_format($v, 2) . ' (' . number_format($pct, 1) . '%)"></span>';
+                        $p = $v / $total * 100;
+                        $html .= '<span style="width:' . round($p, 2) . '%;background:' . $color . '" title="' . e($label) . ': GH₵ ' . number_format($v, 2) . ' (' . number_format($p, 1) . '%)"></span>';
                     }
                 }
                 return $html . '</div>';
             };
         @endphp
         <div class="card rep-card mb-4">
-            <div class="card-header d-flex flex-wrap justify-content-between gap-2">
-                <span>Paid for which invoice month</span>
-                <span class="text-muted fw-normal small">timing compares the receipt month with the invoice month</span>
-            </div>
-            <div class="card-body pb-2">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>Paid for which invoice month {!! $dates !!}</span>
                 @if($timingTotal > 0)
-                    {!! $bar(array_map(fn ($t) => $t['total'], $timing), $timingTotal) !!}
-                    <div class="d-flex flex-wrap gap-3 small mt-2 mb-3">
-                        @foreach($timing as $key => $tm)
-                            @if($tm['total'] > 0)
-                                <span><span class="rcpt-swatch" style="background:{{ $tm['color'] }}"></span>{{ $tm['label'] }}:
-                                    <strong>{{ $ghs($tm['total']) }}</strong> <span class="text-muted">({{ number_format($tm['total'] / $timingTotal * 100, 1) }}%, {{ $tm['cnt'] }} {{ \Illuminate\Support\Str::plural('receipt', $tm['cnt']) }})</span></span>
-                            @endif
-                        @endforeach
-                    </div>
-                @endif
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0 align-middle">
-                        <thead><tr>
-                            <th>Invoice month</th><th class="text-end">Invoices</th><th class="text-end">Clients</th><th class="text-end">Receipts</th>
-                            <th class="text-end">Received</th><th class="text-end">Share</th><th style="min-width:9rem">Timing</th>
-                        </tr></thead>
-                        <tbody>
-                        @forelse($byInvoiceMonth as $row)
-                            <tr>
-                                <td>
-                                    @if($row['month'])
-                                        <a href="{{ $reportUrl(['inv_from' => $row['month'], 'inv_to' => $row['month']]) }}" title="Show only receipts for {{ $row['label'] }} invoices">{{ $row['label'] }}</a>
-                                    @else
-                                        <span class="text-muted">{{ $row['label'] }}</span>
-                                    @endif
-                                </td>
-                                <td class="text-end">{{ $row['invoices'] }}</td>
-                                <td class="text-end">{{ $row['clients'] }}</td>
-                                <td class="text-end">{{ $row['cnt'] }}</td>
-                                <td class="text-end">{{ $ghs($row['total']) }}</td>
-                                <td class="text-end text-muted">{{ $t->received > 0 ? number_format($row['total'] / $t->received * 100, 1) : '0.0' }}%</td>
-                                <td>{!! $bar($row['timing'], $row['total']) !!}</td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="7" class="text-muted text-center py-3">No receipts in this period.</td></tr>
-                        @endforelse
-                        </tbody>
-                        @if(count($byInvoiceMonth) > 1)
-                        <tfoot><tr class="fw-semibold">
-                            <td>Total</td><td class="text-end">{{ array_sum(array_column($byInvoiceMonth, 'invoices')) }}</td><td></td>
-                            <td class="text-end">{{ array_sum(array_column($byInvoiceMonth, 'cnt')) }}</td>
-                            <td class="text-end">{{ $ghs(array_sum(array_column($byInvoiceMonth, 'total'))) }}</td><td></td><td></td>
-                        </tr></tfoot>
+                <span class="meta d-flex flex-wrap gap-3" title="Receipt month compared with invoice month">
+                    @foreach($timing as $tm)
+                        @if($tm['total'] > 0)
+                            <span><span class="rcpt-swatch" style="background:{{ $tm['color'] }}"></span>{{ $tm['label'] }} <strong class="text-body">{{ $pct($tm['total'], $timingTotal) }}</strong></span>
                         @endif
-                    </table>
-                </div>
+                    @endforeach
+                </span>
+                @endif
             </div>
-        </div>
-
-        @if($collection)
-        {{-- With an invoice-month filter: how much of those invoices is collected? --}}
-        <div class="card rep-card mb-4">
-            <div class="card-header">Collection of {{ $report->invoiceMonthsLabel() }} invoices <span class="text-muted fw-normal small">all receipts to date, not only this period</span></div>
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">INVOICED</small><div class="value">{{ $ghs($collection['invoiced']) }}</div><div class="sub">{{ $collection['invoices'] }} invoices &middot; {{ $collection['clients'] }} clients</div></div></div>
-                    <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">RECEIVED TO DATE</small><div class="value">{{ $ghs($collection['received_to_date']) }}</div><div class="sub">{{ $collection['collected_pct'] === null ? '–' : number_format($collection['collected_pct'], 1) . '% of invoiced' }}</div></div></div>
-                    <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">RECEIVED IN THIS PERIOD</small><div class="value">{{ $ghs($collection['received_in_window']) }}</div><div class="sub">{{ $report->label() }}</div></div></div>
-                    <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">STILL OWED</small><div class="value {{ $collection['owed'] > 0 ? 'text-danger' : '' }}">{{ $ghs($collection['owed']) }}</div><div class="sub">{{ $collection['paid'] }} paid &middot; {{ $collection['part'] }} part paid &middot; {{ $collection['unpaid'] }} unpaid</div></div></div>
-                </div>
-                <div class="small text-muted mt-2">
-                    Received counts cash on head-office approved receipts. Still owed = invoice total &minus; everything settled on it, the same rule as Outstanding invoices and By field office, so all three show the same amount.
-                    Invoiced {{ $ghs($collection['invoiced']) }} = received {{ $ghs($collection['received_to_date']) }}
-                    + tax withheld, deductions &amp; receipts awaiting approval {{ $ghs($collection['other_settled']) }}
-                    + still owed {{ $ghs($collection['owed']) }}.
-                </div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle rcpt-matrix">
+                    <thead><tr>
+                        <th>Invoice month</th><th class="text-end">Invoices</th><th class="text-end">Clients</th><th class="text-end">Receipts</th>
+                        <th class="text-end">Received GH₵</th><th class="text-end">Share</th><th style="min-width:9rem">Timing</th>
+                    </tr></thead>
+                    <tbody>
+                    @forelse($byInvoiceMonth as $row)
+                        <tr>
+                            <td>
+                                @if($row['month'])
+                                    <a href="{{ $reportUrl(['inv_from' => $row['month'], 'inv_to' => $row['month']]) }}" title="Only receipts for {{ $row['label'] }} invoices">{{ $row['label'] }}</a>
+                                @else
+                                    <span class="text-muted">{{ $row['label'] }}</span>
+                                @endif
+                            </td>
+                            <td class="text-end">{{ $row['invoices'] }}</td>
+                            <td class="text-end">{{ $row['clients'] }}</td>
+                            <td class="text-end">{{ $row['cnt'] }}</td>
+                            <td class="text-end">{{ $n($row['total']) }}</td>
+                            <td class="text-end text-muted">{{ $pct($row['total'], $t->received) }}</td>
+                            <td>{!! $bar($row['timing'], $row['total']) !!}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="text-muted text-center py-3">No receipts in this period.</td></tr>
+                    @endforelse
+                    </tbody>
+                    @if(count($byInvoiceMonth) > 1)
+                    <tfoot><tr class="fw-semibold">
+                        <td>Total</td><td class="text-end">{{ array_sum(array_column($byInvoiceMonth, 'invoices')) }}</td><td></td>
+                        <td class="text-end">{{ array_sum(array_column($byInvoiceMonth, 'cnt')) }}</td>
+                        <td class="text-end">{{ $n(array_sum(array_column($byInvoiceMonth, 'total'))) }}</td><td></td><td></td>
+                    </tr></tfoot>
+                    @endif
+                </table>
             </div>
+            <div class="card-body py-2 small text-muted">Click a month to see only the receipts that paid its invoices.</div>
         </div>
-        @endif
 
         @if($matrix)
         {{-- Receipt month x invoice month --}}
         <div class="card rep-card mb-4">
-            <div class="card-header">Each month's receipts, by the invoice month they paid</div>
+            <div class="card-header">Each month's receipts, by the invoice month they paid <span class="meta">GH₵, rounded</span></div>
             <div class="table-responsive">
                 <table class="table table-sm mb-0 rcpt-matrix">
                     <thead><tr>
@@ -253,9 +307,7 @@
                             <th class="fw-normal">{{ $r['label'] }}</th>
                             @foreach($matrix['cols'] as $c)
                                 @php $v = $r['cells'][$c['key']]; @endphp
-                                <td class="text-end" @if($v > 0) style="background:rgba(14,165,164,{{ round(0.08 + 0.5 * $v / $matrixMax, 3) }})" @endif>
-                                    {{ $v > 0 ? number_format($v, 0) : '' }}
-                                </td>
+                                <td class="text-end" @if($v > 0) style="background:rgba(14,165,164,{{ round(0.08 + 0.5 * $v / $matrixMax, 3) }})" @endif>{{ $v > 0 ? number_format($v, 0) : '' }}</td>
                             @endforeach
                             <td class="text-end fw-semibold">{{ $r['total'] > 0 ? number_format($r['total'], 0) : '' }}</td>
                         </tr>
@@ -263,159 +315,74 @@
                     </tbody>
                 </table>
             </div>
-            <div class="card-body py-2 small text-muted">GH₵, rounded. Read across a row to see which invoices a month's money paid; down a column to see when an invoice month was collected.</div>
+            <div class="card-body py-2 small text-muted">Across a row: which invoices a month's money paid. Down a column: when an invoice month was collected.</div>
         </div>
         @endif
 
         <div class="row g-3 mb-4">
             <div class="col-lg-8">
                 <div class="card rep-card h-100">
-                    <div class="card-header">Receipts trend <span class="text-muted fw-normal small">by {{ $trend['bucket'] }}</span></div>
-                    <div class="card-body"><div id="rcpt-trend-chart"></div></div>
+                    <div class="card-header">Receipts trend <span class="meta">by {{ $trend['bucket'] }}</span></div>
+                    <div class="card-body pt-2 pb-0"><div id="rcpt-trend-chart"></div></div>
                 </div>
             </div>
             <div class="col-lg-4">
                 <div class="card rep-card h-100">
                     <div class="card-header">By payment method</div>
-                    <div class="card-body">
-                        <div id="rcpt-method-chart" style="min-height:260px"></div>
-                        <table class="table table-sm mb-3">
+                    <div class="card-body pt-2">
+                        <div id="rcpt-method-chart"></div>
+                        <table class="table table-sm table-borderless mb-2">
                             @foreach($methods as $label => $amount)
-                                <tr><td>{{ $label }}</td><td class="text-end">{{ $ghs($amount) }}</td><td class="text-end text-muted small">{{ $t->received > 0 ? number_format($amount / $t->received * 100, 1) : '0.0' }}%</td></tr>
+                                @if($amount > 0)
+                                <tr>
+                                    <td class="ps-0"><span class="rcpt-swatch rounded-circle" style="background:{{ $methodColors[$loop->index] }}"></span>{{ $label }}</td>
+                                    <td class="text-end rep-num">{{ $ghs($amount) }}</td>
+                                    <td class="text-end text-muted pe-0 rep-num">{{ $pct($amount, $t->received) }}</td>
+                                </tr>
+                                @endif
                             @endforeach
-                            <tr class="fw-semibold"><td>Total</td><td class="text-end">{{ $ghs($t->received) }}</td><td></td></tr>
                         </table>
-                        <div class="row text-center g-2">
-                            <div class="col-6"><div class="rep-kpi"><div class="small text-muted">Full payments</div><div class="pct">{{ number_format($t->full_cnt) }}</div><div class="sub">{{ $ghs($t->full_amount) }}</div></div></div>
-                            <div class="col-6"><div class="rep-kpi"><div class="small text-muted">Part payments</div><div class="pct">{{ number_format($t->part_cnt) }}</div><div class="sub">{{ $ghs($t->part_amount) }}</div></div></div>
+                        <div class="small text-muted border-top pt-2">
+                            <strong class="text-body">{{ number_format($t->full_cnt) }}</strong> full payments ({{ $ghs($t->full_amount) }}) ·
+                            <strong class="text-body">{{ number_format($t->part_cnt) }}</strong> part ({{ $ghs($t->part_amount) }})
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        @php
-            $menLabel = $report->invoiceMonthCount() > 1 ? 'Men (summed over ' . $report->invoiceMonthCount() . ' months)' : 'Men';
-            $fs = [
-                'cnt' => $byField->sum('cnt'), 'total' => $byField->sum('total'),
-                'invoices' => $byField->sum('invoices'), 'billed' => $byField->sum('billed'), 'men' => $byField->sum('men'),
-                'paid_cnt' => $byField->sum('paid_cnt'), 'paid_amt' => $byField->sum('paid_amt'),
-                'os_cnt' => $byField->sum('os_cnt'), 'part_cnt' => $byField->sum('part_cnt'), 'os_amt' => $byField->sum('os_amt'),
-            ];
-            $dateTag = fn () => '<span class="badge bg-label-secondary fw-normal ms-1">' . e($report->label()) . '</span>';
-        @endphp
-        <div class="card rep-card mb-4">
-            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span>By field office {!! $dateTag() !!}</span>
-                <span class="text-muted fw-normal small">Receipts dated {{ $report->label() }} · Invoices for {{ $report->invoiceMonthsLabel() }} (paid / outstanding as of today)</span>
-            </div>
-            <div class="card-body pb-0">
-                <div class="row g-2 mb-3">
-                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">RECEIPTS</small><div class="value">{{ $ghs($fs['total']) }}</div><div class="sub">{{ number_format($fs['cnt']) }} {{ \Illuminate\Support\Str::plural('receipt', $fs['cnt']) }} · {{ $report->label() }}</div></div></div>
-                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">INVOICES · {{ strtoupper($report->invoiceMonthsLabel()) }}</small><div class="value">{{ $ghs($fs['billed']) }}</div><div class="sub">{{ number_format($fs['invoices']) }} {{ \Illuminate\Support\Str::plural('invoice', $fs['invoices']) }} · {{ number_format($fs['men']) }} men</div></div></div>
-                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">PAID</small><div class="value text-success">{{ $ghs($fs['paid_amt']) }}</div><div class="sub">{{ number_format($fs['paid_cnt']) }} fully paid · {{ $fs['billed'] > 0 ? number_format($fs['paid_amt'] / $fs['billed'] * 100, 1) : '0.0' }}% of billed</div></div></div>
-                    <div class="col-lg col-6"><div class="rep-kpi h-100"><small class="text-muted">OUTSTANDING</small><div class="value text-danger">{{ $ghs($fs['os_amt']) }}</div><div class="sub">{{ number_format($fs['os_cnt']) }} {{ \Illuminate\Support\Str::plural('invoice', $fs['os_cnt']) }} ({{ number_format($fs['part_cnt']) }} part paid)</div></div></div>
+        <div class="row g-3 mb-3">
+            @foreach([
+                ['Top 10 clients', 'Client', $topClients, 'client'],
+                ['Top 10 collectors', 'Collector', $topCollectors, 'collector'],
+            ] as [$title, $col, $rows, $type])
+            <div class="col-lg-6">
+                <div class="card rep-card h-100">
+                    <div class="card-header">{{ $title }} <span class="meta">by money received · {{ $report->label() }}</span></div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 rcpt-matrix">
+                            <thead><tr><th>{{ $col }}</th><th class="text-end">Receipts</th><th class="text-end">Received GH₵</th><th class="text-end">Share</th></tr></thead>
+                            <tbody>
+                                @forelse($rows as $row)
+                                @php $name = $type === 'client' ? ($row->business_name ?: $row->name) : $row->name; @endphp
+                                <tr @if($row->id) class="rcpt-drill-row" data-type="{{ $type }}" data-{{ $type }}-id="{{ $row->id }}" title="Show the breakdown" @endif>
+                                    <td>{{ $name }}</td><td class="text-end">{{ $row->cnt }}</td><td class="text-end">{{ $n($row->total) }}</td><td class="text-end text-muted">{{ $pct($row->total, $t->received) }}</td>
+                                </tr>
+                                @empty
+                                <tr><td colspan="4" class="text-muted text-center py-3">No receipts in this period.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm table-hover mb-0 rcpt-matrix">
-                    <thead>
-                        <tr class="small text-muted">
-                            <th></th>
-                            <th colspan="3" class="text-center border-start">Receipts · {{ $report->label() }}</th>
-                            <th colspan="7" class="text-center border-start">Invoices · {{ $report->invoiceMonthsLabel() }}</th>
-                        </tr>
-                        <tr>
-                            <th>Office</th>
-                            <th class="text-end border-start">Count</th><th class="text-end">Received</th><th class="text-end">Share</th>
-                            <th class="text-end border-start">Count</th><th class="text-end" title="{{ $menLabel }}">Men</th><th class="text-end">Billed</th>
-                            <th class="text-end">Paid #</th><th class="text-end">Paid</th><th class="text-end">Outst. #</th><th class="text-end">Outstanding</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($byField as $row)
-                        <tr @if($row->field_id) class="rcpt-drill-row" data-type="field" data-field-id="{{ $row->field_id }}" @endif>
-                            <td>{{ $row->field_name }}</td>
-                            <td class="text-end border-start">{{ number_format($row->cnt) }}</td><td class="text-end">{{ $ghs($row->total) }}</td>
-                            <td class="text-end text-muted">{{ $t->received > 0 ? number_format($row->total / $t->received * 100, 1) : '0.0' }}%</td>
-                            <td class="text-end border-start">{{ number_format($row->invoices) }}</td>
-                            <td class="text-end">{{ number_format($row->men) }}</td>
-                            <td class="text-end">{{ $ghs($row->billed) }}</td>
-                            <td class="text-end">{{ number_format($row->paid_cnt) }}</td>
-                            <td class="text-end text-success">{{ $ghs($row->paid_amt) }}</td>
-                            <td class="text-end" title="{{ $row->part_cnt }} part paid, {{ $row->os_cnt - $row->part_cnt }} unpaid">{{ number_format($row->os_cnt) }}</td>
-                            <td class="text-end {{ $row->os_amt > 0 ? 'text-danger' : '' }}">{{ $ghs($row->os_amt) }}</td>
-                        </tr>
-                        @empty
-                        <tr><td colspan="11" class="text-muted text-center py-3">No receipts or invoices in this period.</td></tr>
-                        @endforelse
-                    </tbody>
-                    @if($byField->isNotEmpty())
-                    <tfoot><tr class="fw-semibold">
-                        <td>Total</td>
-                        <td class="text-end border-start">{{ number_format($fs['cnt']) }}</td><td class="text-end">{{ $ghs($fs['total']) }}</td><td></td>
-                        <td class="text-end border-start">{{ number_format($fs['invoices']) }}</td><td class="text-end">{{ number_format($fs['men']) }}</td><td class="text-end">{{ $ghs($fs['billed']) }}</td>
-                        <td class="text-end">{{ number_format($fs['paid_cnt']) }}</td><td class="text-end">{{ $ghs($fs['paid_amt']) }}</td>
-                        <td class="text-end">{{ number_format($fs['os_cnt']) }}</td><td class="text-end">{{ $ghs($fs['os_amt']) }}</td>
-                    </tr></tfoot>
-                    @endif
-                </table>
-            </div>
-            <div class="card-body py-2 small text-muted">
-                Paid # = invoices fully settled; Paid = everything settled on these invoices (cash + tax withheld + deductions), so Billed = Paid + Outstanding.
-                Balances are the same ones the Outstanding invoices card uses. Click an office for its clients.
-            </div>
+            @endforeach
         </div>
 
-        <div class="row g-3 mb-4">
-            <div class="col-lg-6">
-                <div class="card rep-card h-100">
-                    <div class="card-header">Top 10 clients <span class="text-muted fw-normal small">by money received</span> {!! $dateTag() !!}</div>
-                    <div class="table-responsive">
-                        <table class="table table-sm mb-0">
-                            <thead><tr><th>Client</th><th class="text-end">Receipts</th><th class="text-end">Received</th></tr></thead>
-                            <tbody>
-                                @forelse($topClients as $row)
-                                <tr class="rcpt-drill-row" data-type="client" data-client-id="{{ $row->id }}"><td>{{ $row->business_name ?: $row->name }}</td><td class="text-end">{{ $row->cnt }}</td><td class="text-end">{{ $ghs($row->total) }}</td></tr>
-                                @empty
-                                <tr><td colspan="3" class="text-muted text-center py-3">No receipts in this period.</td></tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="card rep-card h-100">
-                    <div class="card-header">Top 10 collectors <span class="text-muted fw-normal small">by money received</span> {!! $dateTag() !!}</div>
-                    <div class="table-responsive">
-                        <table class="table table-sm mb-0">
-                            <thead><tr><th>Collector</th><th class="text-end">Receipts</th><th class="text-end">Received</th></tr></thead>
-                            <tbody>
-                                @forelse($topCollectors as $row)
-                                <tr @if($row->id) class="rcpt-drill-row" data-type="collector" data-collector-id="{{ $row->id }}" @endif><td>{{ $row->name }}</td><td class="text-end">{{ $row->cnt }}</td><td class="text-end">{{ $ghs($row->total) }}</td></tr>
-                                @empty
-                                <tr><td colspan="3" class="text-muted text-center py-3">No receipts in this period.</td></tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            <div class="col-12">
-                <div class="alert alert-info small mb-0">
-                    <i class="bx bx-info-circle"></i>
-                    Only receipts approved by head office are counted. <strong>Money received</strong> is cash + MoMo + cheque + transfer + other,
-                    as entered on each receipt. Receipts are dated by their receipt date
-                    @if($t->undated)
-                        ; <strong>{{ (int) $t->undated }}</strong> {{ (int) $t->undated === 1 ? 'receipt has' : 'receipts have' }} no receipt date and {{ (int) $t->undated === 1 ? 'is' : 'are' }} dated by when {{ (int) $t->undated === 1 ? 'it was' : 'they were' }} entered.
-                    @else
-                        .
-                    @endif
-                    Click a row for its breakdown.
-                </div>
-            </div>
-        </div>
+        <p class="small text-muted mb-0">
+            Only receipts approved by head office are counted. Money received is cash + MoMo + cheque + transfer + other, dated by the receipt date{{ $t->undated ? ' (' . (int) $t->undated . ' without one ' . ((int) $t->undated === 1 ? 'is' : 'are') . ' dated by when ' . ((int) $t->undated === 1 ? 'it was' : 'they were') . ' entered)' : '' }}.
+            Click any row for its breakdown.
+        </p>
 
     </div>
     @endsection
@@ -432,7 +399,8 @@
 
         function renderReceiptCharts() {
             new ApexCharts(document.querySelector('#rcpt-trend-chart'), {
-                chart: { type: trend.labels.length > 1 ? 'area' : 'bar', height: 300, toolbar: { show: false } },
+                chart: { type: trend.labels.length > 1 ? 'area' : 'bar', height: 330, toolbar: { show: false }, parentHeightOffset: 0 },
+                grid: { borderColor: '#eef0f3', strokeDashArray: 3 },
                 series: [{ name: 'Received (GH₵)', data: trend.values }],
                 xaxis: { categories: trend.labels, labels: { rotate: -45, hideOverlappingLabels: true } },
                 yaxis: { labels: { formatter: v => Intl.NumberFormat(undefined, { notation: 'compact' }).format(v) } },
@@ -444,11 +412,13 @@
 
             if (methodValues.some(v => v > 0)) {
                 new ApexCharts(document.querySelector('#rcpt-method-chart'), {
-                    chart: { type: 'donut', height: 260 },
+                    chart: { type: 'donut', height: 190 },
                     series: methodValues,
                     labels: methodLabels,
-                    colors: ['#10b981', '#06b6d4', '#f59e0b', '#6366f1', '#94a3b8'],
-                    legend: { position: 'bottom' },
+                    colors: @json($methodColors),
+                    legend: { show: false },   // the list under the chart is the legend
+                    dataLabels: { enabled: false },
+                    plotOptions: { pie: { donut: { size: '68%', labels: { show: true, name: { fontSize: '12px', offsetY: -2 }, value: { fontSize: '15px', fontWeight: 600, offsetY: 4 }, total: { show: true, label: 'Received', fontSize: '12px', formatter: () => 'GH₵ ' + Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(methodValues.reduce((a, b) => a + b, 0)) } } } } },
                     tooltip: { y: { formatter: v => 'GH₵ ' + fmtMoney(v) } },
                 }).render();
             } else {
@@ -491,11 +461,23 @@
                 quarter:   n => { const q = Math.floor(n.getMonth() / 3) * 3; return [new Date(n.getFullYear(), q, 1), new Date(n.getFullYear(), q + 3, 0)]; },
                 year:      n => [new Date(n.getFullYear(), 0, 1), new Date(n.getFullYear(), 11, 31)],
             };
-            form.querySelectorAll('.js-rcpt-preset').forEach(btn => btn.addEventListener('click', function () {
-                const [a, b] = PRESETS[btn.dataset.preset](new Date());
+            // A quick range always becomes a date range, whatever period is selected.
+            const applyPreset = key => {
+                if (!PRESETS[key]) return;
+                const [a, b] = PRESETS[key](new Date());
+                const sel = document.getElementById('rcpt-period');
+                sel.value = 'custom';
+                form.querySelectorAll('[data-calendar-group]').forEach(g => {
+                    const on = g.dataset.calendarGroup === 'range';
+                    g.hidden = !on;
+                    g.querySelectorAll('input').forEach(i => { i.disabled = !on; });
+                });
                 fromEl.value = ymd(a); toEl.value = ymd(b);
                 go();
-            }));
+            };
+            form.querySelectorAll('.js-rcpt-preset').forEach(btn => btn.addEventListener('click', () => applyPreset(btn.dataset.preset)));
+            const presetSelect = document.getElementById('rcpt-preset-select'); // small screens
+            if (presetSelect) presetSelect.addEventListener('change', e => { e.stopPropagation(); applyPreset(presetSelect.value); });
         })();
 
         // (status donut removed) status summary is shown as KPI cards above
@@ -510,7 +492,6 @@
         const fmtInt = v => Number(v || 0).toLocaleString();
         const plural = (n, word) => `${fmtInt(n)} ${word}${Number(n) === 1 ? '' : 's'}`;
 
-        document.querySelectorAll('.rcpt-drill-row').forEach(r => r.style.cursor = 'pointer');
         const rcptModalEl = document.createElement('div');
         rcptModalEl.innerHTML = `
         <div class="modal fade" id="rcpt-details-modal" tabindex="-1" aria-hidden="true">

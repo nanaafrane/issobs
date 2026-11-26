@@ -60,17 +60,13 @@ class ReceiptController extends Controller
         $previous = $report->shifted(1);
         $totals = $report->totals();
 
-        // Invoice months paid in this window, ignoring the invoice-month filter (the picker chips).
-        $allMonths = $report->hasInvoiceFilter() ? (clone $report)->withInvoiceMonths(null, null)->byInvoiceMonth() : null;
         $byInvoiceMonth = $report->byInvoiceMonth();
 
         return view('sales.receipt_report', [
             'report' => $report,
             'byInvoiceMonth' => $byInvoiceMonth,
-            'invoiceMonthChips' => $allMonths ?? $byInvoiceMonth,
             'timing' => $report->timing(),
             'matrix' => $report->matrix(),
-            'collection' => $report->invoiceCollection($totals->received),
             'period' => $report->period,
             'from' => $report->from,
             'to' => $report->to,
@@ -84,9 +80,6 @@ class ReceiptController extends Controller
             'topCollectors' => $report->topCollectors(),
             'trend' => $report->trend(),
             'projection' => $report->projection(),
-            // Invoices of the report's invoice months not yet fully paid: same months, offices and
-            // money rule as By field office and the Collection card, so the three agree.
-            'outstanding' => $report->outstandingInvoices()->summary(),
         ]);
     }
 
