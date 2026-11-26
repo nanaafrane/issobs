@@ -28,6 +28,16 @@
         .rcpt-drill-row { cursor:pointer; }
         .rep-chip { display:inline-flex; align-items:center; gap:.35rem; padding:.15rem .6rem; border-radius:999px; background:#eef2ff; color:#4338ca; font-size:.8rem; }
         .rep-chip a { color:inherit; text-decoration:none; font-weight:700; }
+        button.rep-kpi { width:100%; text-align:left; cursor:pointer; }
+        button.rep-kpi:hover { border-color:#696cff; }
+        button.rep-kpi.is-active { border-color:#696cff; box-shadow:0 0 0 2px rgba(105,108,255,.25); background:#f8f8ff; }
+        button.rep-kpi .hint { font-size:.72rem; color:#696cff; }
+        #rcpt-details-filters .btn .count { opacity:.7; margin-left:.25rem; }
+        .rcpt-status { display:inline-block; padding:.05rem .45rem; border-radius:999px; font-size:.72rem; font-weight:600; }
+        .rcpt-status.paid { background:#dcfce7; color:#166534; } .rcpt-status.part { background:#fef3c7; color:#92400e; }
+        #rcpt-details-table > :not(caption) > * > * { padding:.45rem .6rem; }
+        #rcpt-details-table thead th { font-size:.72rem; white-space:nowrap; }
+        .rcpt-status.unpaid { background:#fee2e2; color:#991b1b; } .rcpt-status.none { background:#f1f5f9; color:#475569; }
         @media (max-width: 575.98px) { .rep-kpi { padding:.7rem .9rem; } .rep-kpi .value { font-size:1.25rem; } }
     </style>
     @endsection
@@ -508,8 +518,11 @@
                         <div id="rcpt-details-loading" class="text-center py-3">Loading…</div>
                         <div id="rcpt-details-body" class="d-none">
                             <div class="row g-2 mb-3" id="rcpt-details-kpis"></div>
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                                <div class="small text-muted" id="rcpt-details-summary"></div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <div class="btn-group btn-group-sm d-none" role="group" aria-label="Filter clients" id="rcpt-details-filters"></div>
+                                    <div class="small text-muted" id="rcpt-details-summary"></div>
+                                </div>
                                 <button type="button" class="btn btn-success btn-sm" id="rcpt-details-export" disabled>
                                     <i class="bx bx-spreadsheet me-1"></i> Export Excel
                                 </button>
@@ -556,8 +569,9 @@
             head.innerHTML = '';
             headers.forEach((header, index) => {
                 const cell = document.createElement('th');
-                cell.textContent = header;
-                if (index > 0) cell.className = 'text-end';
+                const h = typeof header === 'object' ? header : { text: header, cls: index > 0 ? 'text-end' : '' };
+                cell.textContent = h.text;
+                cell.className = h.cls || '';
                 head.appendChild(cell);
             });
             body.innerHTML = '';
@@ -570,8 +584,13 @@
                 const row = document.createElement('tr');
                 values.forEach((value, index) => {
                     const cell = document.createElement('td');
-                    cell.textContent = value;
-                    if (index > 0) cell.className = 'text-end';
+                    if (value !== null && typeof value === 'object') { // { html } for a badge, { text, cls }
+                        if (value.html !== undefined) cell.innerHTML = value.html; else cell.textContent = value.text;
+                        cell.className = value.cls || '';
+                    } else {
+                        cell.textContent = value;
+                        if (index > 0) cell.className = 'text-end';
+                    }
                     row.appendChild(cell);
                 });
                 parent.appendChild(row);
@@ -582,15 +601,83 @@
         }
 
         function renderRcptKpis(cards) {
-            document.getElementById('rcpt-details-kpis').innerHTML = cards.map(c => `
-                <div class="col-lg col-6"><div class="rep-kpi h-100 py-2">
-                    <small class="text-muted">${esc(c.label)}</small>
-                    <div class="fw-bold ${c.cls || ''}">${esc(c.value)}</div>
-                    <div class="sub">${esc(c.sub)}</div>
-                </div></div>`).join('');
+            document.getElementById('rcpt-details-kpis').innerHTML = cards.map(c => {
+                const body = `<div class="label">${esc(c.label)}</div>
+                    <div class="fw-bold fs-5 ${c.cls || ''}">${esc(c.value)}</div>
+                    <div class="sub">${esc(c.sub)}</div>${c.filter ? `<div class="hint">${esc(c.hint)}</div>` : ''}`;
+                return c.filter
+                    ? `<div class="col-lg col-6"><button type="button" class="rep-kpi py-2 js-rcpt-kpi-filter" data-filter="${c.filter}" aria-pressed="false" title="${esc(c.hint)}">${body}</button></div>`
+                    : `<div class="col-lg col-6"><div class="rep-kpi py-2">${body}</div></div>`;
+            }).join('');
         }
 
-        function renderFieldDetails(data) {
+        // Field-office drill-down: one status per client, so the filters never overlap
+        // and add up to the whole office (ReceiptReport::FIELD_CLIENT_FILTERS).
+        const FIELD_FILTERS = { paid: 'Fully paid', owing: 'Owing', none: 'No invoices' };
+        const STATUS_BADGE = { paid: 'Fully paid', part: 'Part paid', unpaid: 'Unpaid', none: 'No invoices' };
+        const inFilter = (c, f) => !f || (f === 'owing' ? (c.status === 'part' || c.status === 'unpaid') : c.status === f);
+        let fieldState = null; // { clients, months, filter, baseExportUrl }
+
+        function setFieldFilter(filter) {
+            if (!fieldState) return;
+            fieldState.filter = fieldState.filter === filter ? null : filter; // clicking the active filter again shows all
+            renderFieldTable();
+        }
+
+        function renderFieldTable() {
+            const { clients, months, filter } = fieldState;
+            let rows = clients.filter(c => inFilter(c, filter));
+            if (filter === 'owing') rows = rows.slice().sort((a, b) => b.os_amt - a.os_amt || String(a.client).localeCompare(String(b.client)));
+            const sum = k => rows.reduce((a, c) => a + (Number(c[k]) || 0), 0);
+            const t = {
+                entries: sum('entries'), total: sum('total'), invoices: sum('invoices'), men: sum('men'), billed: sum('billed'),
+                paid_cnt: sum('paid_cnt'), paid_amt: sum('paid_amt'), os_cnt: sum('os_cnt'), os_amt: sum('os_amt'),
+            };
+
+            // Filter buttons: All + each group that has clients.
+            const counts = { '': clients.length };
+            Object.keys(FIELD_FILTERS).forEach(f => { counts[f] = clients.filter(c => inFilter(c, f)).length; });
+            const bar = document.getElementById('rcpt-details-filters');
+            bar.innerHTML = [['', 'All'], ...Object.entries(FIELD_FILTERS)]
+                .filter(([f]) => f === '' || counts[f] > 0)
+                .map(([f, label]) => `<button type="button" class="btn ${((filter || '') === f) ? 'btn-primary' : 'btn-outline-primary'}" data-filter="${f}" aria-pressed="${(filter || '') === f}">${esc(label)}<span class="count">${counts[f]}</span></button>`)
+                .join('');
+            bar.classList.remove('d-none');
+            bar.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+                fieldState.filter = btn.dataset.filter || null;
+                renderFieldTable();
+            }));
+            document.querySelectorAll('.js-rcpt-kpi-filter').forEach(card => {
+                const on = card.dataset.filter === filter;
+                card.classList.toggle('is-active', on);
+                card.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+
+            document.getElementById('rcpt-details-summary').textContent = (filter
+                ? `${rows.length} of ${plural(clients.length, 'client')}` + (filter === 'owing' ? ' · largest balance first' : '')
+                : plural(clients.length, 'client')) + ' · amounts in GH₵';
+
+            // Excel follows the filter.
+            rcptExportUrl = fieldState.baseExportUrl + (filter ? '&filter=' + encodeURIComponent(filter) : '');
+            const exportNode = document.getElementById('rcpt-details-export');
+            exportNode.innerHTML = '<i class="bx bx-spreadsheet me-1"></i> Export Excel' + (filter ? ' (' + esc(FIELD_FILTERS[filter]) + ')' : '');
+
+            const menLabel = months > 1 ? `Men (Σ ${months} mo)` : 'Men';
+            const num = v => ({ text: v, cls: 'text-end' });
+            exportNode.disabled = !renderRcptModalTable(
+                ['Client', { text: 'Status', cls: '' }, 'Receipts', 'Received', 'Invoices', menLabel, 'Billed', 'Paid #', 'Paid', 'Owing #', 'Outstanding'],
+                rows.map(c => [c.client || c.business_name || c.name || '–',
+                    { html: `<span class="rcpt-status ${esc(c.status)}">${esc(STATUS_BADGE[c.status] || '')}</span>` },
+                    num(fmtInt(c.entries)), num(fmtMoney(c.total)), num(fmtInt(c.invoices)), num(fmtInt(c.men)), num(fmtMoney(c.billed)),
+                    num(fmtInt(c.paid_cnt)), { text: fmtMoney(c.paid_amt), cls: 'text-end text-success' },
+                    num(fmtInt(c.os_cnt)), { text: fmtMoney(c.os_amt), cls: 'text-end' + (c.os_amt > 0 ? ' text-danger' : '') }]),
+                [`Total (${plural(rows.length, 'client')})`, '', num(fmtInt(t.entries)), num(fmtMoney(t.total)), num(fmtInt(t.invoices)), num(fmtInt(t.men)),
+                    num(fmtMoney(t.billed)), num(fmtInt(t.paid_cnt)), num(fmtMoney(t.paid_amt)), num(fmtInt(t.os_cnt)), num(fmtMoney(t.os_amt))]
+            );
+            if (!rows.length) exportNode.disabled = true;
+        }
+
+        function renderFieldDetails(data, exportUrl) {
             const clients = Array.isArray(data.clients) ? data.clients : [];
             const sum = k => clients.reduce((a, c) => a + (Number(c[k]) || 0), 0);
             const t = {
@@ -598,28 +685,29 @@
                 paid_cnt: sum('paid_cnt'), paid_amt: sum('paid_amt'), os_cnt: sum('os_cnt'), part_cnt: sum('part_cnt'), os_amt: sum('os_amt'),
             };
             const months = Number(data.invoice_month_count) || 1;
-            const menLabel = months > 1 ? `Men (Σ ${months} mo)` : 'Men';
+            const paidClients = clients.filter(c => inFilter(c, 'paid')).length;
+            const owingClients = clients.filter(c => inFilter(c, 'owing')).length;
 
             renderRcptKpis([
-                { label: 'RECEIPTS', value: 'GH₵ ' + fmtMoney(t.total), sub: plural(t.entries, 'receipt') },
-                { label: 'INVOICES', value: 'GH₵ ' + fmtMoney(t.billed), sub: plural(t.invoices, 'invoice') },
-                { label: 'MEN', value: fmtInt(t.men), sub: months > 1 ? `≈ ${fmtInt(Math.round(t.men / months))} a month over ${months} months` : 'on these invoices' },
-                { label: 'PAID', value: 'GH₵ ' + fmtMoney(t.paid_amt), sub: `${fmtInt(t.paid_cnt)} fully paid`, cls: 'text-success' },
-                { label: 'OUTSTANDING', value: 'GH₵ ' + fmtMoney(t.os_amt), sub: `${plural(t.os_cnt, 'invoice')} (${fmtInt(t.part_cnt)} part paid)`, cls: t.os_amt > 0 ? 'text-danger' : '' },
+                { label: 'Receipts', value: 'GH₵ ' + fmtMoney(t.total), sub: plural(t.entries, 'receipt') },
+                { label: 'Invoices', value: 'GH₵ ' + fmtMoney(t.billed), sub: plural(t.invoices, 'invoice') },
+                { label: 'Men', value: fmtInt(t.men), sub: months > 1 ? `≈ ${fmtInt(Math.round(t.men / months))} a month over ${months} months` : 'on these invoices' },
+                { label: 'Paid', value: 'GH₵ ' + fmtMoney(t.paid_amt), sub: `${fmtInt(t.paid_cnt)} invoices fully paid`, cls: 'text-success',
+                  filter: paidClients ? 'paid' : null, hint: `Show the ${plural(paidClients, 'client')} fully paid` },
+                { label: 'Outstanding', value: 'GH₵ ' + fmtMoney(t.os_amt), sub: `${plural(t.os_cnt, 'invoice')} (${fmtInt(t.part_cnt)} part paid)`, cls: t.os_amt > 0 ? 'text-danger' : '',
+                  filter: owingClients ? 'owing' : null, hint: `Show the ${plural(owingClients, 'client')} owing` },
             ]);
-            document.getElementById('rcpt-details-summary').textContent = plural(clients.length, 'client');
+            document.querySelectorAll('.js-rcpt-kpi-filter').forEach(card => card.addEventListener('click', () => setFieldFilter(card.dataset.filter)));
+
             const note = document.getElementById('rcpt-details-note');
             note.textContent = 'Paid # = invoices fully settled; Paid = settled to date on these invoices (cash + tax withheld + deductions), so Billed = Paid + Outstanding.'
+                + ' A client is Fully paid when it owes nothing on these invoices, Owing when it still owes on any of them.'
                 + (months > 1 ? ` Men are summed over the ${months} invoice months.` : '');
             note.classList.remove('d-none');
 
-            return renderRcptModalTable(
-                ['Client', 'Receipts', 'Received (GH₵)', 'Invoices', menLabel, 'Billed (GH₵)', 'Paid #', 'Paid (GH₵)', 'Outst. #', 'Outstanding (GH₵)'],
-                clients.map(c => [c.client || c.business_name || c.name || '–', fmtInt(c.entries), fmtMoney(c.total), fmtInt(c.invoices), fmtInt(c.men),
-                    fmtMoney(c.billed), fmtInt(c.paid_cnt), fmtMoney(c.paid_amt), fmtInt(c.os_cnt), fmtMoney(c.os_amt)]),
-                [`Total (${plural(clients.length, 'client')})`, fmtInt(t.entries), fmtMoney(t.total), fmtInt(t.invoices), fmtInt(t.men),
-                    fmtMoney(t.billed), fmtInt(t.paid_cnt), fmtMoney(t.paid_amt), fmtInt(t.os_cnt), fmtMoney(t.os_amt)]
-            );
+            fieldState = { clients, months, filter: null, baseExportUrl: exportUrl };
+            renderFieldTable();
+            return clients.length > 0;
         }
 
         function showRcptDetails(type, key, displayName) {
@@ -644,6 +732,9 @@
             document.getElementById('rcpt-details-kpis').innerHTML = '';
             document.getElementById('rcpt-details-note').classList.add('d-none');
             exportNode.disabled = true;
+            exportNode.innerHTML = '<i class="bx bx-spreadsheet me-1"></i> Export Excel';
+            document.getElementById('rcpt-details-filters').classList.add('d-none');
+            fieldState = null;
             rcptExportName = (displayName || title) + ' ' + reportDates;
             rcptExportUrl = null;
 
@@ -662,8 +753,7 @@
                     bodyNode.classList.remove('d-none');
 
                     if (type === 'field') {
-                        exportNode.disabled = !renderFieldDetails(data);
-                        rcptExportUrl = url + '&export=xlsx';
+                        exportNode.disabled = !renderFieldDetails(data, url + '&export=xlsx');
                     } else if (type === 'client') {
                         const collectors = Array.isArray(data.collectors) ? data.collectors : [];
                         const total = collectors.reduce((sum, c) => sum + (Number(c.total) || 0), 0);

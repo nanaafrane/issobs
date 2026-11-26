@@ -126,9 +126,13 @@ class ReceiptController extends Controller
         $office = Field::whereKey($fieldId)->value('name') ?? 'Field office #' . (int) $fieldId;
 
         if ($request->input('export') === 'xlsx') {
-            $name = 'Receipts_' . Str::slug($office, '_') . '_' . $report->from->format('Y-m-d') . '_to_' . $report->to->format('Y-m-d') . '.xlsx';
+            // ?filter=paid|owing|none: the group selected in the drill-down (all clients without it).
+            $filter = array_key_exists((string) $request->input('filter'), ReceiptReport::FIELD_CLIENT_FILTERS) ? (string) $request->input('filter') : null;
+            $rows = ReceiptReport::filterFieldClients($clients, $filter);
+            $name = 'Receipts_' . Str::slug($office, '_') . '_' . $report->from->format('Y-m-d') . '_to_' . $report->to->format('Y-m-d')
+                . ($filter ? '_' . Str::slug(ReceiptReport::FIELD_CLIENT_FILTERS[$filter], '_') : '') . '.xlsx';
 
-            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\FieldOfficeReceiptsExport($clients, $report, $office), $name);
+            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\FieldOfficeReceiptsExport($rows, $report, $office, $filter, $clients->count()), $name);
         }
 
         return response()->json([

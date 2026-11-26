@@ -635,8 +635,45 @@ class ReceiptReport
         }
 
         return collect(array_values($rows))
-            ->map(fn ($r) => $r + ['client' => $r['business_name'] ?: ($r['name'] ?: 'Client #' . $r['id'])])
+            ->map(fn ($r) => $r + ['client' => $r['business_name'] ?: ($r['name'] ?: 'Client #' . $r['id']), 'status' => self::clientStatus($r)])
             ->sortBy([['total', 'desc'], ['os_amt', 'desc'], ['client', 'asc']])->values();
+    }
+
+    /**
+     * Filters of the field-office drill-down. Every client is in exactly one group, so
+     * the groups add up to the whole office:
+     *   paid  - has invoices for the months and owes nothing on them
+     *   owing - still owes on at least one of them (status "part" or "unpaid")
+     *   none  - receipts in the window, but no invoices for the months
+     */
+    public const FIELD_CLIENT_FILTERS = [
+        'paid' => 'Fully paid',
+        'owing' => 'Owing',
+        'none' => 'No invoices for these months',
+    ];
+
+    /** "paid", "part" (owes, something settled), "unpaid" (owes, nothing settled) or "none". */
+    private static function clientStatus(array $r): string
+    {
+        if ($r['invoices'] === 0) {
+            return 'none';
+        }
+        if ($r['os_cnt'] === 0) {
+            return 'paid';
+        }
+
+        return $r['paid_amt'] > 0.004 ? 'part' : 'unpaid';
+    }
+
+    /** One group of fieldClientsWithInvoices(); owing clients largest balance first. */
+    public static function filterFieldClients(\Illuminate\Support\Collection $rows, ?string $filter): \Illuminate\Support\Collection
+    {
+        return match ($filter) {
+            'paid' => $rows->where('status', 'paid')->values(),
+            'owing' => $rows->whereIn('status', ['part', 'unpaid'])->sortBy([['os_amt', 'desc'], ['client', 'asc']])->values(),
+            'none' => $rows->where('status', 'none')->values(),
+            default => $rows,
+        };
     }
 
     /* ------------------------------------------------------------------
