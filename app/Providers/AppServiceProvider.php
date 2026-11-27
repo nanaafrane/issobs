@@ -9,6 +9,7 @@ use App\Models\Overtime;
 use App\Observers\OvertimeObserver;
 use Illuminate\Support\Facades\Gate;
 use App\Support\Approvals\ApprovalInbox;
+use App\Support\Access\Access;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
 
@@ -38,6 +39,18 @@ class AppServiceProvider extends ServiceProvider
         // Salary amounts: one rule for every screen (employee list, category page, ...).
         // Managers see staff and priorities, never pay.
         Gate::define('view-salaries', fn ($user) => ! $user->hasRole(['Manager']));
+
+        // One Gate per module permission: @can('receipts.create'), Gate::allows('payroll.pay').
+        // Pass a record (or an office id) to check its office too:
+        // @can('receipts.approve_branch', $receipt). See docs/access-control.md.
+        foreach (config('modules.modules', []) as $module => $def) {
+            foreach (array_keys($def['actions']) as $action) {
+                $key = "$module.$action";
+                Gate::define($key, fn ($user, $subject = null) => $subject === null
+                    ? Access::for($user)->allows($key)
+                    : Access::for($user)->coversField($key, Access::fieldOf($subject)));
+            }
+        }
 
         // Approvals waiting for the signed-in user: the bell in the top bar and the strip on
         // the dashboards. A failure here must never break a page, so it falls back to nothing.

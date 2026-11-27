@@ -68,9 +68,8 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
 1. ✅ Staff accounts locked down (above).
 2. ✅ Tables, `config/modules.php`, `Access`, `User::canDo()`, `AccessSeeder` (today's access as
    role grants) and `php artisan access:report`. **No other screen uses the new permissions yet.**
-3. Register a Gate per permission (`@can('receipts.create')`), a `Gate::before` for System
-   users, and route middleware that maps resource methods to actions: index/show → `view`,
-   export/pdf/print → `print`, store → `create`, update → `edit`, destroy → `delete`.
+3. ✅ Route checks (`CheckModulePermission`, in **log** mode by default), a Gate per permission,
+   and the `access:routes`, `access:denials` and `access:reseed` commands. See below.
 4. Switch modules over one at a time: the side menu first (one menu built from
    `config/modules.php` instead of the three copied side-nav partials), then controllers, then
    views, with feature tests for each module. Progress is `grep -rc hasRole app resources`
@@ -81,6 +80,65 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
    edits their own access, and every change goes to `permission_audits`.
 6. Remove `hasRole()` and `hasPermission()`.
 
+## Route checks (step 3)
+
+`App\Http\Middleware\CheckModulePermission` runs on every `web` and `api` request. If the
+route's controller belongs to a module, the signed-in user needs the permission
+`App\Support\Access\RoutePermission` names for it. Guests are left to `auth`, and routes
+outside the modules (home, dashboards, `/approvals`, guard scan pages) are not checked.
+
+**Which permission a route needs** comes from `config/access.php` `routes` when the route is
+listed there. Otherwise it comes from the method name and HTTP verb:
+
+| Route | Needs |
+|---|---|
+| export / print / pdf / excel / poster / id cards / template | `print` |
+| terminate / reinstate | `terminate` (or `edit` if the module has none) |
+| destroy / delete | `delete` |
+| non-GET approve / decide / confirm / reject / aproval | `approve_branch` **or** `approve_ho` |
+| non-GET void / reverse / cancel / undo / give back | `void` or `reverse` (else `edit`) |
+| non-GET pay / disburse / send money / repay / clear payment | `pay` (else `edit`) |
+| GET create forms / GET edit | `create` / `edit` |
+| any other GET | `view` |
+| store / create / upload / generate / duplicate | `create` |
+| any other POST, PUT, PATCH | `edit` |
+
+`php artisan access:routes` lists every route with what it needs. Use `--module=receipts` for
+one module, or `--unchecked` for the routes that are not checked. When a line is wrong, add the
+route to `config/access.php` `routes`. A value of `null` means no module check, for shared
+lookups and provider callbacks.
+
+**Modes** (`config/access.php`, `.env`):
+
+| `ACCESS_MODE` | |
+|---|---|
+| `log` (default) | Nobody is refused. Each refusal that *would* happen is counted in `access_denials` (one row per user, permission and route). Modules in `ACCESS_ENFORCE` are refused for real. |
+| `enforce` | Every module is refused for real (403). |
+| `off` | No route checks. |
+
+**Views**: every permission is a Gate, so `@can('receipts.create')` works, and so do
+`Gate::allows('payroll.pay')` and `$user->can('clients.edit')`. Pass a record or an office id to
+check its office as well: `@can('receipts.approve_branch', $receipt)`. That uses the record's
+`field_id`, or its client's. A record with no office is reached only with scope `all`.
+
+### Rolling out, one module at a time
+
+1. Deploy with `ACCESS_MODE=log`. Let people work normally for a few days.
+2. `php artisan access:denials --module=receipts`. For each line, decide:
+   * they **should** be able to do it → give the role the permission. Correct
+     `AccessSeeder::PROFILES`, then `php artisan access:reseed "Role name"`. Until the
+     screens exist, a single person can be given a `user_permission` row instead;
+   * the route **needs a different permission** → add it to `config/access.php` `routes`;
+   * they **should not** be able to → leave it. Enforcing will refuse them.
+3. `ACCESS_ENFORCE=receipts` (then `receipts,clients`, ...), then `php artisan config:clear`.
+   `access:denials --clear --module=receipts` starts that module's count again.
+4. When every module is listed, set `ACCESS_MODE=enforce`.
+
+Route checks are per module and action. Office scope is checked where a page passes a record to
+`@can`, and in the queries switched over in step 4 (`visibleTo($user)`). Finer rules that stay
+inside controllers for now, such as only Finance Manager / Director confirming a pay list,
+keep working alongside the route checks.
+
 ## Deploying steps 1–2
 
 ```bash
@@ -89,6 +147,10 @@ php artisan db:seed --class=AccessSeeder
 php artisan access:report                 # every user × module: · / view / full / custom
 php artisan access:report --user=someone@example.com
 ```
+
+Step 3 adds `access_denials` (`php artisan migrate`). If the seeder was already run for steps
+1–2, re-seed the Director (their profile now includes `payroll.pay`):
+`php artisan access:reseed Director`.
 
 The seeder only gives grants to roles that have none yet, so running it again never undoes
 changes made later on the screens. Roles it does not know, and combinations such as "Manager in
@@ -99,4 +161,4 @@ nothing reads these grants, so they cannot lock anyone out.
 Each module's profile is confirmed, and corrected if needed, when that module is switched over
 in step 4: the module's tests must show the same people can do the same things before and after.
 
-Tests: `tests/Feature/AccessControlTest.php`.
+Tests: `tests/Feature/AccessControlTest.php`, `tests/Feature/RoutePermissionTest.php`.

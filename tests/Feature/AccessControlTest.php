@@ -186,7 +186,8 @@ class AccessControlTest extends TestCase
         $this->assertSame('full', $fm->access()->level('banking'));
 
         $director = $this->user('Administration', 'Director');
-        $this->assertSame('view', $director->access()->level('payroll'));
+        $this->assertSame('custom', $director->access()->level('payroll'), 'view & print, plus pay (approves pay lists)');
+        $this->assertTrue($director->canDo('payroll.pay'));
         $this->assertTrue($director->canDo('expenses.approve_ho'));
         $this->assertFalse($director->canDo('payroll.edit'));
 

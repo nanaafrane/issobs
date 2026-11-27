@@ -55,7 +55,7 @@ class AccessSeeder extends Seeder
             'creditors' => [['view'], 'all'],
             'expenses' => [['view', 'approve_ho'], 'all'],
             'employees' => [['view', 'view_pay'], 'all'],
-            'payroll' => [['view'], 'all'],
+            'payroll' => [['view', 'pay'], 'all'], // confirms / approves pay lists, funds salaries
             'attendance' => [['view', 'create', 'edit'], 'all'],
             'overtime' => [['view', 'approve_ho'], 'all'],
             'fleet' => [['view', 'approve_ho'], 'all'],

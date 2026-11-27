@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Subscription more than 30 days overdue: read-only (GET only). See docs/subscription.md.
         $middleware->appendToGroup('web', \App\Http\Middleware\ReadOnlyWhenUnpaid::class);
         $middleware->appendToGroup('api', \App\Http\Middleware\ReadOnlyWhenUnpaid::class);
+        // Module permissions (config/modules.php, config/access.php). Default "log": nobody is
+        // refused yet, would-be refusals are recorded. See docs/access-control.md.
+        $middleware->appendToGroup('web', \App\Http\Middleware\CheckModulePermission::class);
+        $middleware->appendToGroup('api', \App\Http\Middleware\CheckModulePermission::class);
         // Hubtel posts payment results from its own servers, without our CSRF token.
         $middleware->validateCsrfTokens(except: ['billing/hubtel/callback']);
         // $middleware->redirectUsersTo('/');

@@ -2,6 +2,7 @@
 
 namespace App\Support\Access;
 
+use App\Models\Field;
 use App\Models\RolePermission;
 use App\Models\User;
 use App\Models\UserPermission;
@@ -29,9 +30,15 @@ final class Access
 
     private static ?WeakMap $memo = null;
 
+    /** @var list<int>|null offices in the user's group, worked out when first needed */
+    private ?array $groupFieldIds = null;
+
     /** @param array<string, string> $grants */
-    private function __construct(private readonly array $grants, private readonly bool $superUser)
-    {
+    private function __construct(
+        private readonly array $grants,
+        private readonly bool $superUser,
+        private readonly ?int $fieldId = null,
+    ) {
     }
 
     public static function for(User $user): self
@@ -55,7 +62,7 @@ final class Access
     private static function resolve(User $user): self
     {
         if (self::isSuperUser($user)) {
-            return new self([], true);
+            return new self([], true, $user->field_id ? (int) $user->field_id : null);
         }
 
         $grants = [];
@@ -89,7 +96,7 @@ final class Access
 
         ksort($grants);
 
-        return new self($grants, false);
+        return new self($grants, false, $user->field_id ? (int) $user->field_id : null);
     }
 
     public function allows(string $key): bool
@@ -113,6 +120,48 @@ final class Access
         $have = $this->scope($key);
 
         return $have !== null && self::RANK[$have] >= self::RANK[self::normalise($scope)];
+    }
+
+    /**
+     * Does the permission reach this office? "office" = the user's own office, "group" = it
+     * and its sub-offices (Field::managedIds), "all" = any. A record with no office
+     * (null) is reached only with "all".
+     */
+    public function coversField(string $key, ?int $fieldId): bool
+    {
+        return match ($this->scope($key)) {
+            null => false,
+            self::ALL => true,
+            self::OFFICE => $fieldId !== null && $fieldId === $this->fieldId,
+            self::GROUP => $fieldId !== null && in_array($fieldId, $this->groupFieldIds(), true),
+        };
+    }
+
+    /**
+     * The office a record belongs to: an office id, a record with field_id, or a record whose
+     * client has one (receipts, invoices...). Null if it has none.
+     */
+    public static function fieldOf(mixed $subject): ?int
+    {
+        if (is_int($subject) || (is_string($subject) && ctype_digit($subject))) {
+            return (int) $subject;
+        }
+        if ($subject instanceof Field) {
+            return (int) $subject->getKey();
+        }
+        if (is_object($subject)) {
+            $fieldId = $subject->field_id ?? $subject->client?->field_id ?? null;
+
+            return $fieldId !== null && $fieldId !== '' ? (int) $fieldId : null;
+        }
+
+        return null;
+    }
+
+    /** @return list<int> */
+    private function groupFieldIds(): array
+    {
+        return $this->groupFieldIds ??= $this->fieldId ? Field::managedIds($this->fieldId) : [];
     }
 
     /**
