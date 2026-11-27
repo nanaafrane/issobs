@@ -41,7 +41,9 @@ class HomeController extends Controller
         }
 
         if ($user->department?->name == 'System') {
-            return view('system.dashboard');
+            // The old system.dashboard view was given no data (500 "Undefined variable
+            // $sum_invoices"). System users open on the System console.
+            return redirect()->route('system.index');
         }
 
         $board = DashboardContext::homeBoardFor($user);

@@ -43,7 +43,8 @@ class CheckModulePermission
 
         $enforced = $mode === 'enforce'
             || in_array('*', config('access.enforce', []), true)
-            || in_array($needs['module'], config('access.enforce', []), true);
+            || in_array($needs['module'], config('access.enforce', []), true)
+            || in_array($user->role?->name, config('access.enforce_roles', []), true);
 
         $this->record($user->id, $needs['key'], $route, $enforced);
 

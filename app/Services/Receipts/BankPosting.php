@@ -18,7 +18,7 @@ use App\Models\Receipt;
  *                withdrawn later at Bank Deposit (charge posted as a debit there).
  *                Old receipts with no wallet: Collections -> Bank Deposit as before.
  *
- * Only receipts approved at head office (Finance Manager / Director) are posted.
+ * Only receipts approved at head office (head-office approvers) are posted.
  * A receipt waiting for approval has nothing on any bank account; approving it
  * posts it, and an edit that sends it back for approval takes it out again
  * (a reversal line) until it is approved once more.

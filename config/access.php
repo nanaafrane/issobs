@@ -26,6 +26,18 @@ return [
     'enforce' => array_values(array_filter(array_map('trim', explode(',', (string) env('ACCESS_ENFORCE', ''))))),
 
     /*
+     | Roles whose route checks are always enforced, whatever the mode: they get exactly
+     | their permissions now. Director = reports and pay-list approval only.
+     */
+    'enforce_roles' => array_values(array_filter(array_map('trim', explode(',', (string) env('ACCESS_ENFORCE_ROLES', 'Director'))))),
+
+    /*
+     | Roles that approve at head office: receipts, expenses, overtime, fuel, maintenance and
+     | the approvals inbox (App\Support\Access\HeadOffice). Pay lists: App\Support\PayList.
+     */
+    'head_office_approvers' => ['Finance Manager'],
+
+    /*
      | Routes whose permission the naming rules get wrong (see `php artisan access:routes`).
      | "Controller@method" => action, a list of actions (any one is enough), or null for
      | "no module check" (a lookup shared by other modules' forms, for example).
@@ -58,8 +70,18 @@ return [
         \App\Http\Controllers\PaymentRunController::class . '@close' => 'pay',
         // Saving to a pay list is open to Accounts staff; confirming and approving it are
         // still checked inside PayListController (Finance Manager / Director).
-        \App\Http\Controllers\PayListController::class . '@act' => ['create', 'edit', 'pay'],
+        \App\Http\Controllers\PayListController::class . '@act' => ['create', 'edit', 'pay', 'approve_ho'],
         \App\Http\Controllers\SendEmployeeMoneyController::class . '@store' => 'pay',
+
+        // Report pages whose names do not say so: reports or view.
+        \App\Http\Controllers\SalaryReportController::class . '@index' => ['reports', 'view'],
+        \App\Http\Controllers\BankController::class . '@index' => ['reports', 'view'],
+        \App\Http\Controllers\BankController::class . '@show' => ['reports', 'view'],
+        \App\Http\Controllers\CashBookController::class . '@index' => ['reports', 'view'],
+        \App\Http\Controllers\CreditorController::class . '@show' => ['reports', 'view'],
+
+        // Pay lists: opened and decided (confirm / approve) by "Approve pay lists" too.
+        \App\Http\Controllers\PayListController::class . '@show' => ['view', 'approve_ho'],
 
         // Called by payment providers' servers, with no signed-in user: no module check.
         \App\Http\Controllers\BillingController::class . '@hubtelCallback' => null,

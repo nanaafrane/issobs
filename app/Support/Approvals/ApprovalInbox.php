@@ -25,12 +25,12 @@ use Illuminate\Support\Facades\Cache;
  *  Expenses, overtime, fuel, maintenance (stages 1-3, see HasApprovalStages)
  *    Branch review   Field Manager (expenses) / Field Manager or Manager (the others),
  *                    for offices in the same office group (canActOnStage()).
- *    Branch review   Finance Manager / Director, ONLY for offices that have nobody who
+ *    Branch review   Head-office approvers (HeadOffice), ONLY for offices that have nobody who
  *                    could give branch review (e.g. head office); elsewhere it is the
  *                    branch's turn, shown on /approvals as "at branch review".
- *    Finance / H.O   Finance Manager / Director, every office.
+ *    Finance / H.O   Head-office approvers (config/access.php), every office.
  *  Receipts          branch: Administration manager of the client's office (bran_status pending)
- *                    head office: Finance Manager / Director (ho_status pending).
+ *                    head office: head-office approvers (ho_status pending).
  *  Clients           branch: Administration manager (bran_status pending)
  *                    head office: Invoice (ho_status pending).
  *  Employees         new recruits, terminations, re-instatements waiting on the pending page.
@@ -40,7 +40,8 @@ use Illuminate\Support\Facades\Cache;
  */
 class ApprovalInbox
 {
-    public const FINANCE_ROLES = ['Finance Manager', 'Director'];
+    /** @deprecated use App\Support\Access\HeadOffice::approvers() (config/access.php) */
+    public const FINANCE_ROLES = ['Finance Manager'];
 
     /** Ages (days) from which the oldest item is shown as late / very late. */
     public const LATE_DAYS = 3;
@@ -364,7 +365,7 @@ class ApprovalInbox
 
     private function isFinance(): bool
     {
-        return $this->hasRole(self::FINANCE_ROLES);
+        return $this->hasRole(\App\Support\Access\HeadOffice::approvers());
     }
 
     /** Branch manager: Manager in Administration (the branch Approve button on the pending pages). */

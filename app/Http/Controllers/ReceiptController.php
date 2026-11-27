@@ -1717,9 +1717,9 @@ class ReceiptController extends Controller
             if($action == 'headOffice' )
                 {
                     // Head-office (finance) approval releases the receipt's cash / MoMo to Bank Deposit:
-                    // only the Finance Manager or a Director may give it.
+                    // only a head-office approver (config/access.php) may give it.
                     if (! \App\Services\Receipts\ReceiptWorkflow::isHeadOfficeApprover(Auth::user())) {
-                        return back()->with('error', 'Only the Finance Manager or a Director can approve receipts for head office.');
+                        return back()->with('error', 'Only the Finance Manager can approve receipts for head office.');
                     }
                     // // dd($receipt);
                     $exists = Receipt::where('id', $receipt->id)
@@ -1757,6 +1757,10 @@ class ReceiptController extends Controller
 
             if($action == 'decline' )
                 {
+                    // Sending receipts back is a head-office decision (it had no check at all before).
+                    if (! \App\Services\Receipts\ReceiptWorkflow::isHeadOfficeApprover(Auth::user())) {
+                        return back()->with('error', 'Only the Finance Manager can decline receipts.');
+                    }
                     //                     // dd($receipt);
                     // $exists = Receipt::where('id', $receipt->id)
                     //     ->where('bran_status', 'approved')

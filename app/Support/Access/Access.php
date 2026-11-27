@@ -180,8 +180,8 @@ final class Access
     }
 
     /**
-     * How the access screens summarise a module: "none", "view" (view and print only),
-     * "full" (every action except approvals) or "custom".
+     * How the access screens summarise a module: "none", "reports" (reports and print),
+     * "view" (view, print and reports), "full" (every action except approvals) or "custom".
      */
     public function level(string $module): string
     {
@@ -199,12 +199,49 @@ final class Access
         $nonApproval = array_values(array_filter($actions, fn ($a) => ! str_starts_with($a, 'approve_')));
         $haveNonApproval = array_values(array_filter($have, fn ($a) => ! str_starts_with($a, 'approve_')));
 
+        sort($haveNonApproval);
+
         return match (true) {
             $haveNonApproval === [] => $have === [] ? 'none' : 'custom',
-            $haveNonApproval === $nonApproval => 'full',
-            $haveNonApproval === ['view', 'print'] => 'view',
+            count($haveNonApproval) === count($nonApproval) => 'full',
+            $haveNonApproval === ['print', 'reports'] => 'reports',
+            $haveNonApproval === ['print', 'reports', 'view'], $haveNonApproval === ['print', 'view'] => 'view',
             default => 'custom',
         };
+    }
+
+    /** Actions that change data. Approvals, reports, view and print do not count. */
+    public const WRITE_ACTIONS = ['create', 'edit', 'delete', 'void', 'reverse', 'pay', 'terminate', 'manage_access', 'maintenance'];
+
+    /**
+     * Read-only: no write action in any module (approvals allowed). Directors and auditors;
+     * they open on the Executive dashboard.
+     */
+    public function isReadOnly(): bool
+    {
+        if ($this->superUser) {
+            return false;
+        }
+        foreach (array_keys($this->grants) as $key) {
+            if (in_array(substr($key, strpos($key, '.') + 1), self::WRITE_ACTIONS, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Modules this user has reports for (all of them for super users). @return list<string> */
+    public function reportModules(): array
+    {
+        $out = [];
+        foreach (config('modules.modules') as $module => $def) {
+            if (isset($def['actions']['reports']) && $this->allows("$module.reports")) {
+                $out[] = $module;
+            }
+        }
+
+        return $out;
     }
 
     public function isSuper(): bool

@@ -298,7 +298,7 @@
                 <h6 class="mb-0"><i class="bx bx-time-five text-warning me-1"></i> Awaiting finance approval
                     <span class="small text-muted fw-normal">— not available to bank or spend until the Finance Manager / a Director approves the receipt</span></h6>
                 <div class="small">Cash <strong>GH₵ {{ number_format($pending->sum('cash_due'), 2) }}</strong> · MoMo <strong>GH₵ {{ number_format($pending->sum('momo_due') + $pending->sum('wallet_due'), 2) }}</strong>
-                    @if(Auth::user()?->hasRole(['Finance Manager', 'Director'])) · <a href="{{ route('receipt.pending') }}">Approve receipts</a>@endif</div>
+                    @if(\App\Services\Receipts\ReceiptWorkflow::isHeadOfficeApprover(Auth::user())) · <a href="{{ route('receipt.pending') }}">Approve receipts</a>@endif</div>
             </div>
             <div class="table-responsive" style="max-height: 18rem; overflow-y: auto;">
                 <table class="table table-sm mb-0">

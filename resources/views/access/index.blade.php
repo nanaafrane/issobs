@@ -11,6 +11,7 @@
             <h3 class="text-info mb-0"><i class="bx bx-lock-open-alt"></i> Who can do what</h3>
             <span class="small text-muted">
                 @include('access._badge', ['b' => ['level' => 'none', 'approves' => false]]) no access
+                @include('access._badge', ['b' => ['level' => 'reports', 'approves' => false]]) reports only
                 @include('access._badge', ['b' => ['level' => 'view', 'approves' => false]]) view &amp; print
                 @include('access._badge', ['b' => ['level' => 'full', 'approves' => false]]) every action
                 @include('access._badge', ['b' => ['level' => 'custom', 'approves' => false]]) some actions

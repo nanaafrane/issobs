@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Saving the access screens.
  *
- * The grid sends, per module: grid[module][level] = none | view | full | custom,
+ * The grid sends, per module: grid[module][level] = none | reports | view | full | custom,
  * grid[module][actions][] (used for "custom"), grid[module][approvals][] and
  * grid[module][scope]. One scope per module.
  *
@@ -45,7 +45,8 @@ final class AccessEditor
             $others = array_values(array_diff($all, $approvals));
 
             $actions = match ($row['level'] ?? 'none') {
-                'view' => ['view', 'print'],
+                'reports' => array_values(array_intersect($others, ['print', 'reports'])),
+                'view' => array_values(array_intersect($others, ['view', 'print', 'reports'])),
                 'full' => $others,
                 'custom' => array_values(array_intersect($others, (array) ($row['actions'] ?? []))),
                 default => [],

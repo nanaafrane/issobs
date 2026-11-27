@@ -26,8 +26,8 @@ class AccessSeeder extends Seeder
     /**
      * Today's access, read from the role checks in controllers, views and app/Support.
      * Key: role name, or "role@department" when the role means something different per
-     * department. Value: module => [actions, scope]. Actions: a list, or "view" (view and
-     * print) or "full" (every action except approvals), optionally followed by more actions.
+     * department. Value: module => [actions, scope]. Actions: a list, or "view" (view, print
+     * and reports) or "full" (every action except approvals), optionally followed by more actions.
      */
     public const PROFILES = [
 
@@ -39,7 +39,7 @@ class AccessSeeder extends Seeder
             'creditors' => [['full'], 'all'],
             'expenses' => [['full', 'approve_branch', 'approve_ho'], 'all'],
             'employees' => [['view', 'edit', 'view_pay'], 'all'],
-            'payroll' => [['full'], 'all'],
+            'payroll' => [['full', 'approve_ho'], 'all'], // approve_ho: confirms / approves pay lists
             'attendance' => [['view', 'create', 'edit'], 'all'],
             'overtime' => [['full', 'approve_branch', 'approve_ho'], 'all'],
             'fleet' => [['full', 'approve_branch', 'approve_ho'], 'all'],
@@ -47,20 +47,22 @@ class AccessSeeder extends Seeder
             'billing' => [['full'], 'all'],
         ],
 
+        // Reports only (2026-11-27): report and statement pages, printing and exports, in every
+        // module, and approving pay lists. No other approvals, no lists of records, no changes.
         'Director' => [
-            'clients' => [['view'], 'all'],
-            'invoices' => [['view'], 'all'],
-            'receipts' => [['view', 'approve_ho'], 'all'],
-            'banking' => [['view', 'create', 'reverse'], 'all'],
-            'creditors' => [['view'], 'all'],
-            'expenses' => [['view', 'approve_ho'], 'all'],
-            'employees' => [['view', 'view_pay'], 'all'],
-            'payroll' => [['view', 'pay'], 'all'], // confirms / approves pay lists, funds salaries
-            'attendance' => [['view', 'create', 'edit'], 'all'],
-            'overtime' => [['view', 'approve_ho'], 'all'],
-            'fleet' => [['view', 'approve_ho'], 'all'],
-            'offices' => [['view'], 'all'],
-            'billing' => [['full'], 'all'],
+            'clients' => [['reports', 'print'], 'all'],
+            'invoices' => [['reports', 'print'], 'all'],
+            'receipts' => [['reports', 'print'], 'all'],
+            'banking' => [['reports', 'print'], 'all'],
+            'creditors' => [['reports', 'print'], 'all'],
+            'expenses' => [['reports', 'print'], 'all'],
+            'employees' => [['reports', 'print', 'view_pay'], 'all'],
+            'payroll' => [['reports', 'print', 'approve_ho'], 'all'], // approves pay lists
+            'attendance' => [['reports', 'print'], 'all'],
+            'overtime' => [['reports', 'print'], 'all'],
+            'fleet' => [['reports', 'print'], 'all'],
+            'offices' => [['reports', 'print'], 'all'],
+            'billing' => [['view'], 'all'],
         ],
 
         'Internal Auditor' => [
@@ -159,17 +161,51 @@ class AccessSeeder extends Seeder
         Access::flush();
     }
 
+    /**
+     * When a permission first appears, who already has it: everyone holding the related
+     * permission (role grants and personal exceptions, same scope). Only on creation, so
+     * later changes on the screens are never undone.
+     */
+    public const INHERIT_ACTIONS = ['reports' => 'view'];       // <module>.reports from <module>.view
+
+    public const INHERIT_KEYS = ['payroll.approve_ho' => 'payroll.pay'];
+
     /** permissions table = config/modules.php */
     public function syncPermissions(): void
     {
         $keep = [];
+        $created = [];
         foreach (config('modules.modules') as $module => $def) {
             foreach ($def['actions'] as $action => $label) {
                 $key = "$module.$action";
                 $keep[] = $key;
-                Permission::updateOrCreate(
+                $permission = Permission::updateOrCreate(
                     ['key' => $key],
                     ['module' => $module, 'action' => $action, 'label' => $def['label'] . ': ' . $label],
+                );
+                if ($permission->wasRecentlyCreated) {
+                    $created[$key] = $permission;
+                }
+            }
+        }
+
+        foreach ($created as $key => $permission) {
+            [$module, $action] = explode('.', $key, 2);
+            $from = self::INHERIT_KEYS[$key] ?? (isset(self::INHERIT_ACTIONS[$action]) ? $module . '.' . self::INHERIT_ACTIONS[$action] : null);
+            $source = $from ? Permission::where('key', $from)->first() : null;
+            if (! $source) {
+                continue;
+            }
+            foreach (RolePermission::where('permission_id', $source->id)->get() as $grant) {
+                RolePermission::firstOrCreate(
+                    ['role_id' => $grant->role_id, 'department_id' => $grant->department_id, 'permission_id' => $permission->id],
+                    ['scope' => $grant->scope],
+                );
+            }
+            foreach (\App\Models\UserPermission::where('permission_id', $source->id)->get() as $own) {
+                \App\Models\UserPermission::firstOrCreate(
+                    ['user_id' => $own->user_id, 'permission_id' => $permission->id],
+                    ['effect' => $own->effect, 'scope' => $own->scope, 'granted_by' => $own->granted_by],
                 );
             }
         }
@@ -239,7 +275,7 @@ class AccessSeeder extends Seeder
         $out = [];
         foreach ($actions as $action) {
             $out = array_merge($out, match ($action) {
-                'view' => ['view', 'print'],
+                'view' => array_values(array_intersect($all, ['view', 'print', 'reports'])),
                 'full' => array_values(array_filter($all, fn ($a) => ! str_starts_with($a, 'approve_'))),
                 default => [$action],
             });

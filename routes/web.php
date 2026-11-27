@@ -42,7 +42,7 @@ Auth::routes();
 
 Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 Route::get('dashboard/{board}', [App\Http\Controllers\DashboardController::class, 'show'])
-    ->whereIn('board', ['accounts', 'hr', 'operations'])->name('dashboard.show');
+    ->whereIn('board', ['executive', 'accounts', 'hr', 'operations'])->name('dashboard.show');
 // Everything waiting for the signed-in user's approval (also the bell in the top bar).
 Route::get('approvals', [App\Http\Controllers\ApprovalController::class, 'index'])->name('approvals.index');
 Route::get('staffAdd', [HomeController::class, 'staffCreate']);
@@ -56,6 +56,24 @@ Route::post('staff', [HomeController::class, 'store']);
 Route::patch('staffPassword/{id}', [HomeController::class, 'staffPasswordReset']);
 
 
+
+// System console: health, all data (browse / change / restore), maintenance. docs/system-console.md
+Route::prefix('system')->name('system.')->group(function () {
+    $c = \App\Http\Controllers\SystemConsoleController::class;
+    Route::get('/', [$c, 'index'])->name('index');
+    Route::get('data', [$c, 'tables'])->name('tables');
+    Route::get('data/{table}', [$c, 'browse'])->name('browse');
+    Route::get('data/{table}/export', [$c, 'export'])->name('export');
+    Route::get('data/{table}/new', [$c, 'create'])->name('create');
+    Route::post('data/{table}', [$c, 'store'])->name('store');
+    Route::get('data/{table}/row/{key}', [$c, 'show'])->name('row');
+    Route::put('data/{table}/row/{key}', [$c, 'update'])->name('update');
+    Route::delete('data/{table}/row/{key}', [$c, 'destroy'])->name('destroy');
+    Route::get('changes', [$c, 'changes'])->name('changes');
+    Route::post('changes/{change}/revert', [$c, 'revert'])->name('revert');
+    Route::get('maintenance', [$c, 'maintenance'])->name('maintenance');
+    Route::post('maintenance', [$c, 'runMaintenance'])->name('maintenance.run');
+});
 
 // Who can use which module and do what (System users, HR Manager). docs/access-control.md
 Route::get('access', [\App\Http\Controllers\AccessController::class, 'index'])->name('access.index');

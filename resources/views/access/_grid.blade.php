@@ -54,7 +54,7 @@
             </td>
             <td>
                 <div class="btn-group btn-group-sm flex-wrap" role="group">
-                    @foreach(['none' => 'None', 'view' => 'View & print', 'full' => 'Full', 'custom' => 'Custom'] as $value => $label)
+                    @foreach(array_filter(['none' => 'None', 'reports' => in_array('reports', $others, true) ? 'Reports' : null, 'view' => 'View & print', 'full' => 'Full', 'custom' => 'Custom']) as $value => $label)
                         <input type="radio" class="btn-check level" name="grid[{{ $module }}][level]" id="lv-{{ $module }}-{{ $value }}"
                                value="{{ $value }}" @checked($level === $value || ($value === 'custom' && $level === 'none' && $own)) @disabled($rowLocked) autocomplete="off">
                         <label class="btn btn-outline-primary" for="lv-{{ $module }}-{{ $value }}">{{ $label }}</label>
@@ -116,7 +116,8 @@
 </div>
 
 <p class="small text-muted mb-0">
-    <strong>View &amp; print</strong> = see and print / export. <strong>Full</strong> = every action except approvals, which are ticked one by one.
+    <strong>Reports</strong> = report and statement pages, printed or exported, without opening the records.
+    <strong>View &amp; print</strong> = see the records, print / export, and the reports. <strong>Full</strong> = every action except approvals, which are ticked one by one.
     <strong>Offices</strong>: own office, the office group (an office and its sub-offices), or all offices.
     <i class="bx bx-link"></i> = given to the role in every department. Greyed = you do not have it yourself, so you cannot give or take it.
 </p>

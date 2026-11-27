@@ -231,7 +231,7 @@ class DepositBook
                 throw ValidationException::withMessages(['cash' => 'Some of the ticked money has already been deposited (collection #'
                     . implode(', #', array_unique($taken)) . '). The list has been refreshed — check it and try again.']);
             }
-            // Only receipts approved at head office (Finance Manager / Director) can be banked or spent.
+            // Only receipts approved at head office (head-office approvers) can be banked or spent.
             $receiptIds = $collections->pluck('receipt_id')->filter()->unique();
             $notApproved = $receiptIds->isEmpty() ? collect() : \App\Models\Receipt::whereIn('id', $receiptIds)
                 ->where(fn ($q) => $q->whereNull('ho_status')->orWhere('ho_status', '!=', 'approved'))->pluck('id');

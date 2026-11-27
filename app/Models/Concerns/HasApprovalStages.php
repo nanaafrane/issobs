@@ -6,8 +6,8 @@ namespace App\Models\Concerns;
  * The 3-stage approval chain used by overtime and expenses, shared by fuel and maintenance:
  *
  *   1 Submitted        the creator's own confirmation, set when the entry is saved
- *   2 Branch Review    Field Manager / Manager of the same office group, or Finance Manager / Director
- *   3 Finance / H.O    Finance Manager / Director
+ *   2 Branch Review    Field Manager / Manager of the same office group, or a head-office approver
+ *   3 Finance / H.O    head-office approvers (config/access.php: Finance Manager)
  *
  * Columns: user_n, status_n (approved | rejected | null), date_n for n = 1..3, and field_id.
  * The model decides when it is locked for pay (isLockedForPay()).
@@ -20,7 +20,8 @@ trait HasApprovalStages
         3 => 'Finance / H.O Approval',
     ];
 
-    public const FINANCE_ROLES = ['Finance Manager', 'Director'];
+    /** @deprecated use App\Support\Access\HeadOffice::approvers() (config/access.php) */
+    public const FINANCE_ROLES = ['Finance Manager'];
 
     abstract public function isLockedForPay(): bool;
 
@@ -100,11 +101,11 @@ trait HasApprovalStages
                     && ($this->field?->groupId() === $user->field?->groupId());
             }
 
-            return in_array($role, self::FINANCE_ROLES, true);
+            return \App\Support\Access\HeadOffice::isApprover($user);
         }
 
         if ($stage === 3) {
-            return in_array($role, self::FINANCE_ROLES, true);
+            return \App\Support\Access\HeadOffice::isApprover($user);
         }
 
         return false;
@@ -116,7 +117,7 @@ trait HasApprovalStages
         if (! $user || $this->isLockedForPay()) {
             return false;
         }
-        if (in_array($user->role?->name ?? null, self::FINANCE_ROLES, true)) {
+        if (\App\Support\Access\HeadOffice::isApprover($user)) {
             return true;
         }
 

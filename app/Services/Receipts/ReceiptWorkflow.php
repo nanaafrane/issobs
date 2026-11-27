@@ -76,10 +76,10 @@ class ReceiptWorkflow
         }
     }
 
-    /** Finance Manager (role 2) or a Director: their receipts and edits need no approval. */
+    /** Head-office approvers (role 2 / config/access.php): their receipts and edits need no approval. */
     public static function isHeadOfficeApprover($user): bool
     {
-        return $user && ($user->role?->id == '2' || $user->hasRole(['Finance Manager', 'Director']));
+        return $user && ($user->role?->id == '2' || \App\Support\Access\HeadOffice::isApprover($user));
     }
 
     /** Only receipts approved at head office reach the bank accounts and Bank Deposit. */

@@ -19,10 +19,10 @@ use Illuminate\Support\Facades\Auth;
 class BankDepositController extends Controller
 {
     /** Who can make deposits. */
-    public const DEPOSIT_ROLES = ['Invoice', 'Finance Manager', 'Director'];
+    public const DEPOSIT_ROLES = ['Invoice', 'Finance Manager']; // Directors: reports only (2026-11-27)
 
     /** Who can reverse a deposit or close old collections as already banked. */
-    public const CORRECT_ROLES = ['Finance Manager', 'Director'];
+    public const CORRECT_ROLES = ['Finance Manager'];
 
     public function __construct(private DepositBook $book)
     {

@@ -206,11 +206,11 @@ class Overtime extends Model
                     && ($this->field?->groupId() === $user->field?->groupId());
             }
 
-            return in_array($role, ['Finance Manager', 'Director'], true);
+            return \App\Support\Access\HeadOffice::isApprover($user);
         }
 
         if ($stage === 3) {
-            return in_array($role, ['Finance Manager', 'Director'], true);
+            return \App\Support\Access\HeadOffice::isApprover($user);
         }
 
         return false;
@@ -221,7 +221,7 @@ class Overtime extends Model
         if ($this->isLockedForPay()) {
             return false;   // take it off its pay-out first (only before it is paid)
         }
-        if (in_array($user->role?->name ?? null, ['Finance Manager', 'Director'], true)) {
+        if (\App\Support\Access\HeadOffice::isApprover($user)) {
             return true;
         }
 

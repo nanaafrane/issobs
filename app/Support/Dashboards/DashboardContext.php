@@ -4,6 +4,7 @@ namespace App\Support\Dashboards;
 
 use App\Models\Field;
 use App\Models\User;
+use App\Support\Access\Access;
 use App\Support\Attendance\Roster;
 use App\Support\EmployeeMovementsReport;
 use App\Support\PeriodPicker;
@@ -39,7 +40,10 @@ class DashboardContext
     public const HR = 'hr';
     public const OPERATIONS = 'operations';
 
+    public const EXECUTIVE = 'executive';
+
     public const LABELS = [
+        self::EXECUTIVE => 'Executive',
         self::ACCOUNTS => 'Accounts',
         self::HR => 'HR',
         self::OPERATIONS => 'Operations',
@@ -83,6 +87,21 @@ class DashboardContext
         }
 
         return new self($user, $board, $period, $from, $to, $anchor, $fieldIds, $allowed, $fieldId);
+    }
+
+    /**
+     * The same period and office filter for another board (the Executive dashboard shows
+     * the other boards' figures), within the offices that board allows the user.
+     */
+    public function forBoard(string $board): self
+    {
+        $allowed = self::allowedFieldIds($this->user, $board);
+        $fieldIds = $this->fieldIds;
+        if ($allowed !== null) {
+            $fieldIds = $fieldIds === null ? $allowed : array_values(array_intersect($fieldIds, $allowed));
+        }
+
+        return new self($this->user, $board, $this->period, $this->from, $this->to, $this->anchor, $fieldIds, $allowed, $this->fieldId);
     }
 
     /** A copy of this context for another window (same user, board and offices). */
@@ -148,7 +167,14 @@ class DashboardContext
      */
     public static function allowedFieldIds(User $user, string $board): ?array
     {
+        if (Access::isSuperUser($user)) {
+            return null;
+        }
+
         $all = match ($board) {
+            // Executive: every office if any report is given for all offices.
+            self::EXECUTIVE => $user->hasRole(self::HEAD_OFFICE_ROLES)
+                || collect(Access::for($user)->reportModules())->contains(fn ($m) => Access::for($user)->scope("$m.reports") === Access::ALL),
             self::ACCOUNTS => $user->hasRole(self::HEAD_OFFICE_ROLES),
             self::HR => $user->hasPermission('HR') || EmployeeMovementsReport::scopeFor($user)[0],
             self::OPERATIONS => Roster::seesAllClients($user) || $user->hasRole(['Internal Auditor']),
@@ -161,11 +187,18 @@ class DashboardContext
     /** Dashboards this user may open (the tabs at the top of each one). */
     public static function boardsFor(User $user): array
     {
+        if (Access::isSuperUser($user)) {
+            return [self::EXECUTIVE, self::ACCOUNTS, self::HR, self::OPERATIONS];
+        }
+
         $dept = $user->department?->name;
         $director = $user->hasRole(['Director', 'Internal Auditor'])
             || ($user->hasRole(['Manager']) && $dept === 'Administration');
 
         $boards = [];
+        if (Access::for($user)->reportModules()) {
+            $boards[] = self::EXECUTIVE;
+        }
         if ($director || in_array($dept, ['Accounts', 'Administration'], true) || $user->hasRole(['Finance Manager', 'Invoice'])) {
             $boards[] = self::ACCOUNTS;
         }
@@ -179,9 +212,17 @@ class DashboardContext
         return $boards;
     }
 
-    /** The dashboard /home opens for this user's department (null = keep the old behaviour). */
+    /**
+     * The dashboard /home opens: the Executive one for read-only users with reports
+     * (Directors, auditors), else the one for the user's department (null = none).
+     */
     public static function homeBoardFor(User $user): ?string
     {
+        $access = Access::for($user);
+        if (! $access->isSuper() && $access->isReadOnly() && $access->reportModules()) {
+            return self::EXECUTIVE;
+        }
+
         return match ($user->department?->name) {
             'Accounts', 'Administration' => self::ACCOUNTS,
             'HR' => self::HR,

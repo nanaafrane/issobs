@@ -8,7 +8,7 @@
  *                         that the record was submitted, not a review by
  *                         someone else. user_1 always stays the creator.
  *   Stage 2 (status_2) = Branch/Field Manager review.
- *   Stage 3 (status_3) = Head Office / Director final approval.
+ *   Stage 3 (status_3) = Head Office final approval (App\Support\Access\HeadOffice).
  *
  * This avoids the earlier bug where "approving stage 1" would have had to
  * overwrite user_1 (the creator) with the approver's id.
@@ -161,11 +161,11 @@ class Expense extends Model
                 return $this->sameOfficeGroupAs($user);
             }
 
-            return in_array($role, ['Finance Manager', 'Director'], true);
+            return \App\Support\Access\HeadOffice::isApprover($user);
         }
 
         if ($stage === 3) {
-            return in_array($role, ['Finance Manager', 'Director'], true);
+            return \App\Support\Access\HeadOffice::isApprover($user);
         }
 
         return false;
@@ -188,6 +188,6 @@ class Expense extends Model
 
     protected function isPrivilegedApprover(User $user): bool
     {
-        return in_array($user->role?->name ?? null, ['Finance Manager', 'Director'], true);
+        return \App\Support\Access\HeadOffice::isApprover($user);
     }
 }

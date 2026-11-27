@@ -9,6 +9,7 @@ use Illuminate\Routing\Route;
  * the action from config/access.php "routes", or else from the method name and HTTP verb:
  *
  *   export / print / pdf / excel / poster / id cards / template  → print
+ *   GET report / statement / dashboard… pages                    → reports or view
  *   non-GET approve / decide / confirm / reject / aproval        → approve_branch or approve_ho
  *   non-GET void / reverse / cancel / undo / give back           → void or reverse, else edit
  *   terminate / reinstate                                        → terminate, else edit
@@ -106,6 +107,10 @@ final class RoutePermission
             if (preg_match('/^pay|disburse|sendmoney|repay|clearpayment|bulkcashstore|transactionsalary/', $m)) {
                 return [$has('pay') ? 'pay' : 'edit'];
             }
+        }
+
+        if ($isRead && $has('reports') && preg_match('/report|statement|^dashboard/', $m)) {
+            return ['reports', 'view'];
         }
 
         if ($isRead) {

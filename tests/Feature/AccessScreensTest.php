@@ -108,7 +108,7 @@ class AccessScreensTest extends TestCase
         $this->assertSame('group', $layer['receipts.void']);
         $this->assertSame('group', $layer['receipts.approve_branch']);
         $this->assertArrayNotHasKey('receipts.approve_ho', $layer);
-        $this->assertSame(['clients.print' => 'office', 'clients.view' => 'office'], array_filter($layer, fn ($k) => str_starts_with($k, 'clients.'), ARRAY_FILTER_USE_KEY));
+        $this->assertSame(['clients.print' => 'office', 'clients.reports' => 'office', 'clients.view' => 'office'], array_filter($layer, fn ($k) => str_starts_with($k, 'clients.'), ARRAY_FILTER_USE_KEY));
         $this->assertArrayNotHasKey('banking.view', $layer, 'modules not sent are cleared');
 
         $this->assertTrue($this->user('Accounts', 'Officer')->canDo('receipts.void'));
@@ -263,7 +263,7 @@ class AccessScreensTest extends TestCase
             'fleet' => ['level' => 'full'],
         ]);
 
-        $this->assertSame(['receipts.print' => 'group', 'receipts.view' => 'group'], array_filter($parsed, fn ($k) => str_starts_with($k, 'receipts.'), ARRAY_FILTER_USE_KEY));
+        $this->assertSame(['receipts.print' => 'group', 'receipts.reports' => 'group', 'receipts.view' => 'group'], array_filter($parsed, fn ($k) => str_starts_with($k, 'receipts.'), ARRAY_FILTER_USE_KEY));
         $this->assertSame(['clients.edit' => 'office', 'clients.view' => 'office'], array_filter($parsed, fn ($k) => str_starts_with($k, 'clients.'), ARRAY_FILTER_USE_KEY));
         $this->assertSame(['expenses.approve_branch' => 'all'], array_filter($parsed, fn ($k) => str_starts_with($k, 'expenses.'), ARRAY_FILTER_USE_KEY));
         $this->assertArrayHasKey('fleet.delete', $parsed);

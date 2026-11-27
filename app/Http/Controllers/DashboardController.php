@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\Dashboards\AccountsDashboard;
 use App\Support\Dashboards\DashboardContext;
+use App\Support\Dashboards\ExecutiveDashboard;
 use App\Support\Dashboards\HrDashboard;
 use App\Support\Dashboards\OperationsDashboard;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ class DashboardController extends Controller
             DashboardContext::ACCOUNTS => AccountsDashboard::build($ctx),
             DashboardContext::HR => HrDashboard::build($ctx),
             DashboardContext::OPERATIONS => OperationsDashboard::build($ctx),
+            DashboardContext::EXECUTIVE => ExecutiveDashboard::build($ctx),
         };
 
         return view('dashboards.' . $board, [

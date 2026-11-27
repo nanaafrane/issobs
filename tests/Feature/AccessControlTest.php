@@ -186,10 +186,18 @@ class AccessControlTest extends TestCase
         $this->assertSame('full', $fm->access()->level('banking'));
 
         $director = $this->user('Administration', 'Director');
-        $this->assertSame('custom', $director->access()->level('payroll'), 'view & print, plus pay (approves pay lists)');
-        $this->assertTrue($director->canDo('payroll.pay'));
-        $this->assertTrue($director->canDo('expenses.approve_ho'));
-        $this->assertFalse($director->canDo('payroll.edit'));
+        // Reports only, plus approving pay lists.
+        $this->assertSame('reports', $director->access()->level('payroll'), 'reports (approving pay lists is shown separately)');
+        $this->assertSame('reports', $director->access()->level('receipts'));
+        $this->assertTrue($director->canDo('payroll.approve_ho'));
+        $this->assertFalse($director->canDo('payroll.pay'));
+        $this->assertFalse($director->canDo('receipts.view'));
+        foreach (['receipts', 'expenses', 'overtime', 'fleet', 'clients', 'employees'] as $m) {
+            $this->assertFalse($director->canDo("$m.approve_ho"), "$m.approve_ho");
+            $this->assertFalse($director->canDo("$m.approve_branch"), "$m.approve_branch");
+        }
+        $this->assertFalse($director->canDo('banking.create'));
+        $this->assertTrue($fm->canDo('payroll.approve_ho'));
 
         $auditor = $this->user('Accounts', 'Internal Auditor');
         $this->assertSame('view', $auditor->access()->level('receipts'));

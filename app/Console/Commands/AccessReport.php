@@ -14,7 +14,7 @@ class AccessReport extends Command
 {
     protected $signature = 'access:report {--user= : One user (id or email), with every permission listed}';
 
-    protected $description = 'Show each user\'s access per module (none / view / full / custom) under the new permissions';
+    protected $description = 'Show each user\'s access per module (none / reports / view / full / custom) under the new permissions';
 
     public function handle(): int
     {
@@ -46,7 +46,7 @@ class AccessReport extends Command
             $row = [$user->id, $user->name, $user->department?->name ?? '—', $user->role?->name ?? '—'];
             foreach ($modules as $m) {
                 $row[] = $access->isSuper() ? 'ALL' : match ($access->level($m)) {
-                    'none' => '·', 'view' => 'view', 'full' => 'full', default => 'custom',
+                    'none' => '·', 'reports' => 'reports', 'view' => 'view', 'full' => 'full', default => 'custom',
                 };
             }
             $rows[] = $row;

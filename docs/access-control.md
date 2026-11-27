@@ -17,8 +17,11 @@ with permissions that an HR Manager or System user can change on screen.
   lists each module's controllers, so route checks can find a request's module.
 * **Scope**: `office` (the user's own office, `users.field_id`), `group` (offices in the same
   group, `Field::managedIds()`), or `all`.
-* **Presets** on the screens: *No access*, *View & print* (`view`, `print`) and *Full* (every
-  action except approvals). Approvals are always ticked one by one.
+* **Reports**: business modules also have `reports`: their report and statement pages
+  (`config/modules.php` lists them per module), without opening the records themselves.
+  Report pages accept `reports` **or** `view`, so everyone who could open them still can.
+* **Presets** on the screens: *No access*, *Reports* (`reports`, `print`), *View & print*
+  (`view`, `print`, `reports`) and *Full* (every action except approvals). Approvals are always ticked one by one.
 
 ### What a user can do (`App\Support\Access\Access`)
 
@@ -76,6 +79,37 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
    going down to zero. `ApprovalInbox` moves to `*.approve_branch` / `*.approve_ho`.
 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
 6. Remove `hasRole()` and `hasPermission()`.
+
+## Directors, the Executive dashboard, head-office approvals
+
+**Directors see reports only** (since 2026-11-27): `reports` and `print` in every module,
+`employees.view_pay`, `billing.view`, and `payroll.approve_ho` ("Approve pay lists"). They have
+no other approvals, no lists of records, and no changes.
+* Their route checks are **always enforced**, even in log mode (`config/access.php`
+  `enforce_roles`, `.env` `ACCESS_ENFORCE_ROLES=Director`).
+* Head-office approval of receipts, expenses, overtime, fuel and maintenance, and the approvals
+  inbox, now come from one list: `config/access.php` `head_office_approvers` (Finance Manager),
+  through `App\Support\Access\HeadOffice`. Pay lists still use `App\Support\PayList` (Finance
+  Manager, Director). Bank deposits and corrections are Invoice / Finance Manager only.
+* Declining receipts (`receiptChannels`) had no check at all; it now needs a head-office approver.
+* Paying the subscription is unchanged: `config/subscription.php` `billing_roles` still
+  includes Director.
+
+**Executive dashboard** (`/dashboard/executive`, `App\Support\Dashboards\ExecutiveDashboard`):
+* the headline figures of the Accounts, HR and Operations dashboards, with the same period and
+  office filters;
+* a tile with the report links of every module the user has `reports` for;
+* **Pay lists waiting for you**, for anyone who can approve pay lists.
+
+Read-only users (no create / edit / delete / void / reverse / pay / terminate in any module,
+such as Directors and auditors) open on it at `/home`. Everyone with a report has it as a tab.
+System users have every dashboard, and open on the System console (`docs/system-console.md`).
+
+**Upgrading a seeded database**: `php artisan migrate`, then
+`php artisan db:seed --class=AccessSeeder`. When a new permission first appears, everyone who
+held the related one gets it: `reports` goes to holders of `view`, and `payroll.approve_ho`
+goes to holders of `payroll.pay`. Then `php artisan access:reseed Director` to give the
+Director the reports-only profile.
 
 ## The access screens (step 5)
 
@@ -189,4 +223,4 @@ Each module's profile is confirmed, and corrected if needed, when that module is
 in step 4: the module's tests must show the same people can do the same things before and after.
 
 Tests: `tests/Feature/AccessControlTest.php`, `tests/Feature/RoutePermissionTest.php`,
-`tests/Feature/AccessScreensTest.php`.
+`tests/Feature/AccessScreensTest.php`, `tests/Feature/ExecutiveAndSystemTest.php`.

@@ -8,8 +8,12 @@
 | The one list of everything a user can be given access to. Each module has:
 |
 |   label        shown on the access screens
-|   actions      action => label. Every module has "view" and "print"
-|                (print, PDF and Excel export); the rest are what the module needs.
+|   actions      action => label. Every module has "view" and "print" (print, PDF and
+|                Excel export); business modules also have "reports" (report and
+|                statement pages, without opening the records themselves). The rest
+|                are what the module needs.
+|   reports      links shown as report tiles on the Executive dashboard:
+|                [label, route name or url].
 |   controllers  the controllers that belong to the module, so route checks can
 |                find a request's module without listing every route.
 |
@@ -22,6 +26,7 @@
 $crud = [
     'view' => 'View',
     'print' => 'Print & export',
+    'reports' => 'Reports',
     'create' => 'Create',
     'edit' => 'Edit',
     'delete' => 'Delete',
@@ -50,7 +55,8 @@ return [
      */
     'presets' => [
         'none' => [],
-        'view' => ['view', 'print'],
+        'reports' => ['print', 'reports'],
+        'view' => ['view', 'print', 'reports'],
         'full' => '*',
     ],
 
@@ -67,6 +73,7 @@ return [
 
         'invoices' => [
             'label' => 'Invoices & proformas',
+            'reports' => [['Invoice report', 'invoice.report'], ['All invoices (summary)', 'invoiceDashboard'], ['Outstanding invoices', 'invoiceOutstanding']],
             'actions' => $crud,
             'controllers' => [
                 \App\Http\Controllers\InvoiceController::class,
@@ -80,6 +87,7 @@ return [
 
         'receipts' => [
             'label' => 'Receipts & collections',
+            'reports' => [['Receipt report', 'receipt.report'], ['Payments by mode', 'receiptAllpayment']],
             'actions' => $crud + $approvals + ['void' => 'Void'],
             'controllers' => [
                 \App\Http\Controllers\ReceiptController::class,
@@ -90,6 +98,7 @@ return [
 
         'banking' => [
             'label' => 'Banks, accounts & cash book',
+            'reports' => [['Bank balances & statements', 'banks'], ['Cash book', 'money/cash-book']],
             'actions' => $crud + ['reverse' => 'Reverse / adjust'],
             'controllers' => [
                 \App\Http\Controllers\BankController::class,
@@ -122,6 +131,7 @@ return [
 
         'employees' => [
             'label' => 'Employees',
+            'reports' => [['Employee report (movements)', 'employee.report']],
             'actions' => $crud + $approvals + ['view_pay' => 'See pay amounts'],
             'controllers' => [
                 \App\Http\Controllers\EmployeeController::class,
@@ -135,7 +145,8 @@ return [
 
         'payroll' => [
             'label' => 'Salaries & payroll',
-            'actions' => $crud + ['pay' => 'Pay out / payment runs'],
+            'reports' => [['Salaries report', 'salaries.report']],
+            'actions' => $crud + ['pay' => 'Pay out / payment runs', 'approve_ho' => 'Approve pay lists'],
             'controllers' => [
                 \App\Http\Controllers\SalaryController::class,
                 \App\Http\Controllers\SalaryReportController::class,
@@ -160,6 +171,7 @@ return [
 
         'overtime' => [
             'label' => 'Overtime',
+            'reports' => [['Overtime report', 'overtime.report']],
             'actions' => $crud + $approvals,
             'controllers' => [
                 \App\Http\Controllers\OvertimeController::class,
@@ -170,6 +182,7 @@ return [
 
         'fleet' => [
             'label' => 'Fleet, fuel & maintenance',
+            'reports' => [['Fleet report', 'fleet.report']],
             'actions' => $crud + $approvals,
             'controllers' => [
                 \App\Http\Controllers\VehicleController::class,
@@ -202,6 +215,19 @@ return [
             'controllers' => [
                 \App\Http\Controllers\BillingController::class,
             ],
+        ],
+
+        // The System console (/system). Users in the System department have all of it.
+        // Its pages check these themselves (no controllers listed, so no route check).
+        'system' => [
+            'label' => 'System console',
+            'actions' => [
+                'view' => 'Health & browse all data',
+                'print' => 'Export data',
+                'edit' => 'Change any data directly',
+                'maintenance' => 'Maintenance actions',
+            ],
+            'controllers' => [],
         ],
     ],
 ];
