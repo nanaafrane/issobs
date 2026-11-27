@@ -10,6 +10,7 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use App\Models\Department;
 use App\Models\Field;
+use App\Support\Access\Access;
 
 
 
@@ -77,6 +78,27 @@ class User extends Authenticatable
         return $this->belongsTo(Role::class);
     }
 
+    /**
+     * New-style check: may this user do "<module>.<action>" (e.g. "receipts.approve_ho")?
+     * Role grants plus the user's own exceptions; see App\Support\Access\Access.
+     */
+    public function canDo(string $permission): bool
+    {
+        return Access::for($this)->allows($permission);
+    }
+
+    /** "office", "group" or "all" for a permission the user has; null if they do not have it. */
+    public function accessScope(string $permission): ?string
+    {
+        return Access::for($this)->scope($permission);
+    }
+
+    public function access(): Access
+    {
+        return Access::for($this);
+    }
+
+    /** Old-style check (department name). Being replaced by canDo(); see docs/access-control.md. */
     public function hasPermission($department)
     {
         if (! $this->department) {

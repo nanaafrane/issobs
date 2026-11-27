@@ -278,9 +278,9 @@
                                     <div class="col-md-4">
                                         <div class="input-group">
                                             <label class="input-group-text" for="department_id">{{ __('Department') }}</label>
-                                            <select name="department_id" class="form-select @error('department_id') is-invalid @enderror" id="department_id" required>
+                                            <select name="department_id" class="form-select @error('department_id') is-invalid @enderror" id="department_id" required @cannot('changeAccess', $user) disabled title="Only an HR Manager or System user can change this" @endcannot>
                                                 @foreach($Departments as $department)
-                                                <option @if($department->name == $user->department->name) selected @endif value="{{$department->id}}">{{$department->name}}</option>
+                                                <option @if($department->id == $user->department_id) selected @endif value="{{$department->id}}">{{$department->name}}</option>
                                                 @endforeach
                                             </select>
                                         </div>
@@ -296,9 +296,9 @@
                                     <div class="col-md-4">
                                         <div class="input-group">
                                             <label class="input-group-text" for="role_id">{{ __('Role') }}</label>
-                                            <select name="role_id" class="form-select @error('role_id') is-invalid @enderror" id="role_id" required>
+                                            <select name="role_id" class="form-select @error('role_id') is-invalid @enderror" id="role_id" required @cannot('changeAccess', $user) disabled title="Only an HR Manager or System user can change this" @endcannot>
                                                 @foreach($Roles as $role)
-                                                <option @if($role->name == $user->role->name) selected @endif value="{{$role->id}}">{{$role->name}}</option>
+                                                <option @if($role->id == $user->role_id) selected @endif value="{{$role->id}}">{{$role->name}}</option>
                                                 @endforeach
                                             </select>
                                         </div>
@@ -313,7 +313,7 @@
                                     <div class="col-md-4">
                                         <div class="input-group">
                                             <label class="input-group-text" for="role_id">{{ __('Branch') }}</label>
-                                            <select name="field_id" class="form-select @error('field_id') is-invalid @enderror" id="field_id" required>
+                                            <select name="field_id" class="form-select @error('field_id') is-invalid @enderror" id="field_id" required @cannot('changeAccess', $user) disabled title="Only an HR Manager or System user can change this" @endcannot>
                                                 @foreach($fields as $field)
                                                 <option @if($field?->name == $user->field?->name) selected @endif value="{{$field?->id}}">{{$field?->name}}</option>
                                                 @endforeach

@@ -1,0 +1,255 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Department;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\RolePermission;
+use App\Support\Access\Access;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * 1. Keeps the permissions table in step with config/modules.php (adds new, removes old).
+ * 2. Gives each existing role the access its hasRole()/hasPermission() checks give today,
+ *    so switching a module over to canDo() does not change what anyone can do.
+ *
+ * Roles that already have grants are left alone: once access is managed on the screens,
+ * running this again does not undo anyone's changes.
+ *
+ *   php artisan db:seed --class=AccessSeeder
+ *   php artisan access:report            (check the result, user by user)
+ */
+class AccessSeeder extends Seeder
+{
+    /**
+     * Today's access, read from the role checks in controllers, views and app/Support.
+     * Key: role name, or "role@department" when the role means something different per
+     * department. Value: module => [actions, scope]. Actions: a list, or "view" (view and
+     * print) or "full" (every action except approvals), optionally followed by more actions.
+     */
+    public const PROFILES = [
+
+        'Finance Manager' => [
+            'clients' => [['view', 'print', 'create', 'edit', 'terminate'], 'all'],
+            'invoices' => [['full'], 'all'],
+            'receipts' => [['full', 'approve_ho'], 'all'],
+            'banking' => [['full'], 'all'],
+            'creditors' => [['full'], 'all'],
+            'expenses' => [['full', 'approve_branch', 'approve_ho'], 'all'],
+            'employees' => [['view', 'edit', 'view_pay'], 'all'],
+            'payroll' => [['full'], 'all'],
+            'attendance' => [['view', 'create', 'edit'], 'all'],
+            'overtime' => [['full', 'approve_branch', 'approve_ho'], 'all'],
+            'fleet' => [['full', 'approve_branch', 'approve_ho'], 'all'],
+            'offices' => [['view'], 'all'],
+            'billing' => [['full'], 'all'],
+        ],
+
+        'Director' => [
+            'clients' => [['view'], 'all'],
+            'invoices' => [['view'], 'all'],
+            'receipts' => [['view', 'approve_ho'], 'all'],
+            'banking' => [['view', 'create', 'reverse'], 'all'],
+            'creditors' => [['view'], 'all'],
+            'expenses' => [['view', 'approve_ho'], 'all'],
+            'employees' => [['view', 'view_pay'], 'all'],
+            'payroll' => [['view'], 'all'],
+            'attendance' => [['view', 'create', 'edit'], 'all'],
+            'overtime' => [['view', 'approve_ho'], 'all'],
+            'fleet' => [['view', 'approve_ho'], 'all'],
+            'offices' => [['view'], 'all'],
+            'billing' => [['full'], 'all'],
+        ],
+
+        'Internal Auditor' => [
+            'clients' => [['view'], 'all'],
+            'invoices' => [['view'], 'all'],
+            'receipts' => [['view'], 'all'],
+            'banking' => [['view'], 'all'],
+            'creditors' => [['view'], 'all'],
+            'expenses' => [['view'], 'all'],
+            'employees' => [['view', 'view_pay'], 'all'],
+            'payroll' => [['view'], 'all'],
+            'attendance' => [['view'], 'all'],
+            'overtime' => [['view'], 'all'],
+            'fleet' => [['view'], 'all'],
+            'offices' => [['view'], 'all'],
+        ],
+
+        'Invoice' => [
+            'clients' => [['full', 'approve_ho'], 'all'],
+            'invoices' => [['full'], 'all'],
+            'receipts' => [['view', 'create', 'edit'], 'all'],
+            'banking' => [['view', 'create'], 'all'],
+            'employees' => [['view', 'edit', 'approve_ho', 'view_pay'], 'all'],
+            'payroll' => [['view', 'create', 'edit'], 'all'],
+            'attendance' => [['view', 'create', 'edit'], 'all'],
+            'expenses' => [['view'], 'all'],
+            'overtime' => [['view'], 'all'],
+            'fleet' => [['view'], 'all'],
+            'offices' => [['view'], 'all'],
+        ],
+
+        'Officer' => [
+            'receipts' => [['view'], 'all'],
+            'banking' => [['view'], 'all'],
+            'employees' => [['view', 'view_pay'], 'all'],
+        ],
+        'Officer@Accounts' => [
+            'payroll' => [['view', 'create'], 'all'],
+        ],
+
+        'Admin Assistant' => [
+            'clients' => [['view'], 'office'],
+            'invoices' => [['view'], 'office'],
+            'receipts' => [['view', 'create'], 'office'],
+        ],
+
+        // Branch manager: approves the branch stage for their office and its sub-offices.
+        'Manager@Administration' => [
+            'clients' => [['view', 'create', 'edit', 'terminate', 'approve_branch'], 'group'],
+            'invoices' => [['view'], 'group'],
+            'receipts' => [['view', 'create', 'approve_branch'], 'group'],
+            'expenses' => [['view', 'create'], 'group'],
+            'employees' => [['view', 'create', 'edit', 'approve_branch'], 'group'],
+            'payroll' => [['view'], 'group'],
+            'attendance' => [['full', 'approve_branch'], 'group'],
+            'overtime' => [['view', 'create', 'edit', 'approve_branch'], 'group'],
+            'fleet' => [['view', 'create', 'edit', 'approve_branch'], 'group'],
+        ],
+
+        // HR Manager: decides employee movements and manages user accounts.
+        'Manager@HR' => [
+            'employees' => [['full', 'approve_ho'], 'all'],
+            'users' => [['full', 'manage_access'], 'all'],
+            'clients' => [['view'], 'all'],
+            'payroll' => [['view'], 'all'],
+            'attendance' => [['view'], 'all'],
+            'overtime' => [['view', 'create', 'edit'], 'all'],
+        ],
+
+        'Manager@Operations' => [
+            'clients' => [['view'], 'all'],
+            'employees' => [['view'], 'all'],
+            'attendance' => [['full', 'approve_branch'], 'all'],
+            'overtime' => [['view', 'create', 'edit', 'approve_branch'], 'all'],
+            'fleet' => [['full', 'approve_branch'], 'all'],
+        ],
+
+        'Field Manager' => [
+            'expenses' => [['view', 'create', 'edit', 'approve_branch'], 'group'],
+            'overtime' => [['view', 'create', 'edit', 'approve_branch'], 'group'],
+            'fleet' => [['view', 'create', 'edit', 'approve_branch'], 'group'],
+            'attendance' => [['view', 'create', 'edit'], 'group'],
+        ],
+
+        // If a role is literally called "HR Manager", it gets what Manager in HR gets.
+        'HR Manager' => 'Manager@HR',
+    ];
+
+    public function run(): void
+    {
+        DB::transaction(function () {
+            $this->syncPermissions();
+            $this->seedRoles();
+        });
+
+        Access::flush();
+    }
+
+    /** permissions table = config/modules.php */
+    public function syncPermissions(): void
+    {
+        $keep = [];
+        foreach (config('modules.modules') as $module => $def) {
+            foreach ($def['actions'] as $action => $label) {
+                $key = "$module.$action";
+                $keep[] = $key;
+                Permission::updateOrCreate(
+                    ['key' => $key],
+                    ['module' => $module, 'action' => $action, 'label' => $def['label'] . ': ' . $label],
+                );
+            }
+        }
+
+        $gone = Permission::whereNotIn('key', $keep)->pluck('key');
+        if ($gone->isNotEmpty()) {
+            Permission::whereIn('key', $gone)->delete(); // grants go with them (cascade)
+            $this->note('Removed permissions no longer in config/modules.php: ' . $gone->implode(', '));
+        }
+    }
+
+    public function seedRoles(): void
+    {
+        $permissionIds = Permission::pluck('id', 'key');
+        $departments = Department::pluck('id', 'name');
+
+        foreach (Role::all() as $role) {
+            if (RolePermission::where('role_id', $role->id)->exists()) {
+                $this->note("Role \"{$role->name}\" already has permissions: left as it is.");
+                continue;
+            }
+
+            $seeded = false;
+            foreach (self::PROFILES as $profileKey => $profile) {
+                [$roleName, $deptName] = array_pad(explode('@', $profileKey, 2), 2, null);
+                if ($roleName !== $role->name) {
+                    continue;
+                }
+                if (is_string($profile)) {
+                    $profile = self::PROFILES[$profile];
+                }
+
+                $deptId = null;
+                if ($deptName !== null) {
+                    $deptId = $departments[$deptName] ?? null;
+                    if ($deptId === null) {
+                        $this->note("No \"$deptName\" department: skipped $profileKey.");
+                        continue;
+                    }
+                }
+
+                foreach ($profile as $module => [$actions, $scope]) {
+                    foreach (self::expand($module, $actions) as $action) {
+                        $permissionId = $permissionIds["$module.$action"] ?? null;
+                        if ($permissionId === null) {
+                            throw new \LogicException("AccessSeeder: unknown permission $module.$action");
+                        }
+                        RolePermission::updateOrCreate(
+                            ['role_id' => $role->id, 'department_id' => $deptId, 'permission_id' => $permissionId],
+                            ['scope' => $scope],
+                        );
+                    }
+                }
+                $seeded = true;
+            }
+
+            if (! $seeded) {
+                $this->note("Role \"{$role->name}\" is not in AccessSeeder::PROFILES: no permissions given.");
+            }
+        }
+    }
+
+    /** "view" → view + print; "full" → every action of the module except approvals. */
+    public static function expand(string $module, array $actions): array
+    {
+        $all = array_keys(config("modules.modules.$module.actions", []));
+        $out = [];
+        foreach ($actions as $action) {
+            $out = array_merge($out, match ($action) {
+                'view' => ['view', 'print'],
+                'full' => array_values(array_filter($all, fn ($a) => ! str_starts_with($a, 'approve_'))),
+                default => [$action],
+            });
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    private function note(string $message): void
+    {
+        $this->command?->warn($message);
+    }
+}

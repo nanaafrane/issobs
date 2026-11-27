@@ -11,6 +11,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use App\Policies\UserPolicy;
+use App\Support\Access\Access;
 
 class HomeController extends Controller
 {
@@ -53,6 +57,7 @@ class HomeController extends Controller
 
     public function showAllStaffs()
     {
+        $this->authorize('viewAny', User::class);
         $users = User::all();
         $UsersCount = count($users);
         return view('users.index', compact('users', 'UsersCount'));
@@ -63,26 +68,23 @@ class HomeController extends Controller
     {
         // dd($id);
         $user = User::findOrFail($id);
-        if($user->department->name == 'Accounts')
-        {
+        $this->authorize('view', $user);
+        if ($user->department?->name == 'Accounts') {
             return view('sales.userProfile', compact('user'));
         }
+
+        return view('hr.userProfile', compact('user'));
     }
 
     public function staffProfileImage(Request $request, $id)
     {
-
-        if ($request['image']) {
-            $request->validate([
-                'image' => 'required|image|mimes:jpeg,png,jpg|max:2048',
-            ]);
-            // $user = User::findOrFail($id);
-            // $user->path   = $request->file('path')->store('public','images');
-            // $user->save();
-            // return back()->with('success', 'User Images Updated Successfully');
-        }
-
         $user = User::findOrFail($id);
+        $this->authorize('update', $user);
+
+        $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg|max:2048',
+        ]);
+
         // dd($user);
         // delete old image
         if ($user->path) {
@@ -99,6 +101,7 @@ class HomeController extends Controller
     public function show($id)
     {
         $user = User::findOrFail($id);
+        $this->authorize('view', $user);
 
         return view('hr.userProfile', compact('user'));
     }
@@ -106,6 +109,7 @@ class HomeController extends Controller
     public function edit($id)
     {
         $user = User::findOrFail($id);
+        $this->authorize('update', $user);
         $Departments = Department::all();
         $Roles = Role::all();
         $fields = Field::all();
@@ -115,14 +119,46 @@ class HomeController extends Controller
 
     public function update(Request $request, $id)
     {
-        $request->validate([
+        $user = User::findOrFail($id);
+        $this->authorize('update', $user);
+
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone_number' => ['required', 'min:10', 'max:10'],
+            'gender' => ['nullable', 'string', 'max:20'],
         ]);
-       $user = User::findOrFail($id);
-       $user->update($request->all());
-       return back()->with('info', 'Staff Details Updated Successfull');
+
+        // Department, role and office only by someone who manages staff, and never your own.
+        // (Before, the whole request was saved, so anyone could make themselves Finance Manager.)
+        if ($request->user()->can('changeAccess', $user)) {
+            $data += $this->validatedAccessFields($request);
+        }
+
+        $user->fill($data);
+        $accessChanged = $user->isDirty(['department_id', 'role_id', 'field_id']);
+        $user->save();
+        if ($accessChanged) {
+            Access::flush();
+        }
+
+        return back()->with('info', 'Staff Details Updated Successfull');
+    }
+
+    /** department_id / role_id / field_id from the request: must exist, System only by System users. */
+    private function validatedAccessFields(Request $request): array
+    {
+        $fields = $request->validate([
+            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'role_id' => ['required', 'integer', 'exists:roles,id'],
+            'field_id' => ['nullable', 'integer', 'exists:fields,id'],
+        ]);
+
+        if (! UserPolicy::mayAssignDepartment($request->user(), $fields['department_id'])) {
+            throw ValidationException::withMessages(['department_id' => 'Only System users can put someone in the System department.']);
+        }
+
+        return $fields;
     }
 
     public function staffPasswordReset(Request $request, $id)
@@ -134,6 +170,7 @@ class HomeController extends Controller
         ]);
 
         $user = User::findOrFail($id);
+        $this->authorize('resetPassword', $user);
         $pwd = Hash::make($request->input('password'));
         // $user->update(['password', $pwd]);
         // dd($user);
@@ -146,6 +183,7 @@ class HomeController extends Controller
 
     public function staffCreate()
     {
+        $this->authorize('create', User::class);
         $Departments = Department::all();
         $Roles = Role::all();
         $fields = Field::all();
@@ -154,22 +192,23 @@ class HomeController extends Controller
 
     public function store(Request $request)
     {
-        // dd($request->all());
+        $this->authorize('create', User::class);
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'phone_number' => ['required', 'min:10', 'max:10'],
-            'password' => ['required', 'unique:users', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
+        $access = $this->validatedAccessFields($request);
 
         $user = new User();
         $user->name = $request->input('name');
         $user->email = $request->input('email');
         $user->phone_number = $request->input('phone_number');
         $user->gender = $request->input('gender');
-        $user->department_id = $request->input('department_id');
-        $user->role_id = $request->input('role_id');
-        $user->field_id = $request->input('field_id');
+        $user->department_id = $access['department_id'];
+        $user->role_id = $access['role_id'];
+        $user->field_id = $access['field_id'] ?? null;
         $user->password = Hash::make($request->input('password'));
         $user->save();
 

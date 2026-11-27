@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Support\Access;
+
+use App\Models\RolePermission;
+use App\Models\User;
+use App\Models\UserPermission;
+use WeakMap;
+
+/**
+ * What one user can do: permission key => scope ("office", "group" or "all").
+ *
+ *   1. everything the user's role gives (role-wide grants, plus grants for the role
+ *      in the user's department); when two grants overlap the wider scope wins;
+ *   2. then the user's own exceptions: "deny" takes the permission away, "allow"
+ *      adds it (or changes its scope).
+ *
+ * Users in the System department can do everything, everywhere.
+ * Worked out once per user per request. See docs/access-control.md.
+ */
+final class Access
+{
+    public const OFFICE = 'office';
+    public const GROUP = 'group';
+    public const ALL = 'all';
+
+    /** Narrowest first. */
+    private const RANK = [self::OFFICE => 1, self::GROUP => 2, self::ALL => 3];
+
+    private static ?WeakMap $memo = null;
+
+    /** @param array<string, string> $grants */
+    private function __construct(private readonly array $grants, private readonly bool $superUser)
+    {
+    }
+
+    public static function for(User $user): self
+    {
+        self::$memo ??= new WeakMap();
+
+        return self::$memo[$user] ??= self::resolve($user);
+    }
+
+    /** Forget what was worked out (after a role, department or permission change). */
+    public static function flush(): void
+    {
+        self::$memo = null;
+    }
+
+    public static function isSuperUser(User $user): bool
+    {
+        return $user->department?->name === 'System';
+    }
+
+    private static function resolve(User $user): self
+    {
+        if (self::isSuperUser($user)) {
+            return new self([], true);
+        }
+
+        $grants = [];
+
+        if ($user->role_id) {
+            $rows = RolePermission::query()
+                ->join('permissions', 'permissions.id', '=', 'role_permission.permission_id')
+                ->where('role_permission.role_id', $user->role_id)
+                ->where(fn ($q) => $q->whereNull('role_permission.department_id')
+                    ->when($user->department_id, fn ($q) => $q->orWhere('role_permission.department_id', $user->department_id)))
+                ->get(['permissions.key', 'role_permission.scope']);
+
+            foreach ($rows as $row) {
+                $grants[$row->key] = self::wider($grants[$row->key] ?? null, $row->scope);
+            }
+        }
+
+        $own = UserPermission::query()
+            ->join('permissions', 'permissions.id', '=', 'user_permission.permission_id')
+            ->where('user_permission.user_id', $user->id)
+            ->get(['permissions.key', 'user_permission.effect', 'user_permission.scope']);
+
+        foreach ($own as $row) {
+            if ($row->effect === UserPermission::DENY) {
+                unset($grants[$row->key]);
+            } else {
+                // An allow without a scope keeps the role's scope, or the narrowest one.
+                $grants[$row->key] = self::normalise($row->scope ?? $grants[$row->key] ?? self::OFFICE);
+            }
+        }
+
+        ksort($grants);
+
+        return new self($grants, false);
+    }
+
+    public function allows(string $key): bool
+    {
+        return $this->superUser || isset($this->grants[$key]);
+    }
+
+    /** The scope of a permission, or null if the user does not have it. */
+    public function scope(string $key): ?string
+    {
+        if ($this->superUser) {
+            return self::ALL;
+        }
+
+        return $this->grants[$key] ?? null;
+    }
+
+    /** True if the user has the permission for at least this scope. */
+    public function allowsAt(string $key, string $scope): bool
+    {
+        $have = $this->scope($key);
+
+        return $have !== null && self::RANK[$have] >= self::RANK[self::normalise($scope)];
+    }
+
+    /**
+     * How the access screens summarise a module: "none", "view" (view and print only),
+     * "full" (every action except approvals) or "custom".
+     */
+    public function level(string $module): string
+    {
+        $actions = array_keys(config("modules.modules.$module.actions", []));
+        $have = array_values(array_filter($actions, fn ($a) => $this->allows("$module.$a")));
+        $nonApproval = array_values(array_filter($actions, fn ($a) => ! str_starts_with($a, 'approve_')));
+        $haveNonApproval = array_values(array_filter($have, fn ($a) => ! str_starts_with($a, 'approve_')));
+
+        return match (true) {
+            $haveNonApproval === [] => $have === [] ? 'none' : 'custom',
+            $haveNonApproval === $nonApproval => 'full',
+            $haveNonApproval === ['view', 'print'] => 'view',
+            default => 'custom',
+        };
+    }
+
+    public function isSuper(): bool
+    {
+        return $this->superUser;
+    }
+
+    /** @return array<string, string> key => scope (empty for super users: they have everything) */
+    public function grants(): array
+    {
+        return $this->grants;
+    }
+
+    public static function wider(?string $a, string $b): string
+    {
+        $b = self::normalise($b);
+        if ($a === null) {
+            return $b;
+        }
+
+        return self::RANK[$a] >= self::RANK[$b] ? $a : $b;
+    }
+
+    public static function normalise(?string $scope): string
+    {
+        return isset(self::RANK[$scope]) ? $scope : self::OFFICE;
+    }
+}
