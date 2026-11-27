@@ -52,7 +52,13 @@
 
         <div class="layout-container">
 
+            {{-- Read-only users (Directors, auditors) get the Executive menu everywhere: their dashboard
+                 and the reports they can open, instead of menus full of pages they would be refused. --}}
+            @if(Auth::check() && ($menuAccess = \App\Support\Access\Access::for(Auth::user())) && ! $menuAccess->isSuper() && $menuAccess->isReadOnly() && $menuAccess->reportModules())
+                @include('dashboards.nav.executive')
+            @else
             @yield('side_nav')
+            @endif
 
 
             <!-- Layout container -->

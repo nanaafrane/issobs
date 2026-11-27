@@ -81,11 +81,17 @@
             </div>
             @if($canSeeAll)
             <div class="d-flex flex-wrap gap-2">
+                @if(\App\Support\Access\Reach::route('money.transfers.create'))
                 <a href="{{ route('money.transfers.create') }}" class="btn btn-outline-primary"><i class="icon-base bx bx-transfer"></i> Fund / transfer</a>
+                @endif
+                @if(\App\Support\Access\Reach::route('money.payments.create'))
                 <a href="{{ route('money.payments.create') }}" class="btn btn-primary"><i class="icon-base bx bx-money-withdraw"></i> Make a payment</a>
+                @endif
+                @if(\App\Support\Access\Reach::route('banks.store'))
                 <button type="button" class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#addBankModal">
                     <i class="icon-base bx bx-plus"></i> Add account
                 </button>
+                @endif
             </div>
             @endif
         </div>
@@ -208,8 +214,10 @@
                                         </button>
                                         <div class="dropdown-menu dropdown-menu-end">
                                             <a class="dropdown-item" href="{{ route('banks.show', $bank) }}"><i class="icon-base bx bx-detail me-1"></i> Statement and details</a>
-                                            @if($bank->is_active !== false)
+                                            @if($bank->is_active !== false && \App\Support\Access\Reach::route('money.transfers.create'))
                                             <a class="dropdown-item" href="{{ route('money.transfers.create', ['to' => $bank->id]) }}"><i class="icon-base bx bx-transfer me-1"></i> Fund this account</a>
+                                            @endif
+                                            @if($bank->is_active !== false && \App\Support\Access\Reach::route('money.payments.create'))
                                             <a class="dropdown-item" href="{{ route('money.payments.create', ['bank' => $bank->id]) }}"><i class="icon-base bx bx-money-withdraw me-1"></i> Pay from this account</a>
                                             @endif
                                         </div>
@@ -262,13 +270,13 @@
                         <i class="bx bx-building-house"></i> <strong>Financing</strong> (borrowed money, not income or spending):
                         received from creditors <span class="bk-in bk-num">{{ $money($flow['financing']['received']) }}</span> ·
                         repaid <span class="bk-out bk-num">{{ $money($flow['financing']['repaid']) }}</span>.
-                        <a href="{{ route('creditors.index') }}">Creditors</a>
+                        @if(\App\Support\Access\Reach::route('creditors.index'))<a href="{{ route('creditors.index') }}">Creditors</a>@endif
                     </div>
                     @endif
                     @if($flow['internal'] > 0)
                     <div class="px-3 py-2 border-top small bk-muted">
                         <i class="bx bx-transfer"></i> {{ $flow['internal_count'] }} {{ Str::plural('move', $flow['internal_count']) }} between our own accounts ({{ $money($flow['internal']) }}), e.g. funding Main Cash — not money in or out of the business.
-                        <a href="{{ route('money.transfers') }}">See transfers</a>
+                        @if(\App\Support\Access\Reach::route('money.transfers'))<a href="{{ route('money.transfers') }}">See transfers</a>@endif
                     </div>
                     @endif
                 </div>
@@ -281,7 +289,7 @@
                             <span>Approved expenses not yet paid <span class="bk-muted">({{ $awaiting->count() }})</span></span>
                             <span class="bk-num fw-semibold">{{ number_format($awaiting->sum('amount'), 2) }}</span>
                         </div>
-                        @if($awaiting->isNotEmpty())
+                        @if($awaiting->isNotEmpty() && \App\Support\Access\Reach::route('money.payments.create'))
                             <a href="{{ route('money.payments.create', ['for' => 'expenses']) }}" class="btn btn-sm btn-outline-primary mb-3">Pay approved expenses</a>
                         @endif
                         <div class="d-flex justify-content-between mb-1">
@@ -289,12 +297,12 @@
                             <span class="bk-num fw-semibold">{{ number_format($uncleared->sum('amount'), 2) }}</span>
                         </div>
                         <div class="bk-muted mb-3">Your bank statement shows this much more than the books until these cheques are presented.
-                            @if($uncleared->isNotEmpty())<a href="{{ route('money.payments', ['status' => 'issued']) }}">List</a>@endif</div>
+                            @if($uncleared->isNotEmpty() && \App\Support\Access\Reach::route('money.payments'))<a href="{{ route('money.payments', ['status' => 'issued']) }}">List</a>@endif</div>
                         <div class="d-flex justify-content-between mb-1">
                             <span>Owed to creditors (loans) <span class="bk-muted">({{ $creditorsOwed['count'] }})</span></span>
                             <span class="bk-num fw-semibold">{{ number_format($creditorsOwed['amount'], 2) }}</span>
                         </div>
-                        <div class="bk-muted mb-3">Money borrowed, e.g. from the director, still to be paid back. <a href="{{ route('creditors.index') }}">Creditors</a></div>
+                        <div class="bk-muted mb-3">Money borrowed, e.g. from the director, still to be paid back. @if(\App\Support\Access\Reach::route('creditors.index'))<a href="{{ route('creditors.index') }}">Creditors</a>@endif</div>
                         @if($checks)
                             <div class="alert alert-warning py-2 mb-0">{{ count($checks) }} {{ Str::plural('account', count($checks)) }} with a balance that does not match its ledger — open its statement.</div>
                         @else

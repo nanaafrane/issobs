@@ -714,9 +714,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -840,9 +842,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -969,9 +973,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -1098,9 +1104,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -1227,9 +1235,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -1356,9 +1366,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -1485,9 +1497,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -2581,9 +2595,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -2707,9 +2723,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -2836,9 +2854,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -2965,9 +2985,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -3094,9 +3116,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -3223,9 +3247,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -3352,9 +3378,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -4454,9 +4482,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -4580,9 +4610,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -4709,9 +4741,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -4838,9 +4872,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -4967,9 +5003,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach
@@ -5096,9 +5134,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>   
                                 @endforeach
@@ -5225,9 +5265,11 @@
                                         <td><span class="badge bg-label-danger">{{$invoice->status}}</span></td>
                                         @endif
                                         <td>
+                                            @if(\App\Support\Access\Reach::url('/invoice/' . $invoice->id))
                                             <a href="{{url('invoice', $invoice->id)}}" class="btn btn-danger">
                                                 <i class="icon-base bx bx-bullseye text-primary me-2"></i>
                                             </a>
+                                            @endif
                                         </td>
                                 </tr>
                                 @endforeach

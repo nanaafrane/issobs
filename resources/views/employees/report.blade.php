@@ -37,9 +37,11 @@
             <div>
                 <h3 class="mb-1"><i class="bx bx-user"></i> Employees report · {{ $periodLabel }}</h3>
                 <div class="text-muted small">{{ $from->format('d M Y') }} – {{ $to->format('d M Y') }}, {{ $officeName }}. Same figures as
-                    <a href="{{ $movementsUrl }}">HR movements</a>: only approved movements count; active at start + recruits + re-instated ± transfers − terminated = active at end.</div>
+                    @if(\App\Support\Access\Reach::url($movementsUrl))<a href="{{ $movementsUrl }}">HR movements</a>@else HR movements @endif: only approved movements count; active at start + recruits + re-instated ± transfers − terminated = active at end.</div>
             </div>
+            @if(\App\Support\Access\Reach::url($movementsUrl))
             <a href="{{ $movementsUrl }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-list-ul"></i> See who (HR movements)</a>
+            @endif
         </div>
 
         <form method="GET" action="{{ url('employee-report') }}" class="row g-2 align-items-end mb-4" id="repFilter">

@@ -96,6 +96,13 @@ no other approvals, no lists of records, and no changes.
   `all_office_report_roles` (Finance Manager, Director), through `App\Support\Access\ReportScope`.
   This applies to the receipt report (with its per-office drill-down), salaries, employee
   movements, fleet and the cash book. Other roles keep the offices they had.
+* **Report drill-downs** (the pop-ups behind "By field office", client, collector, issuer,
+  reason, employee: `…Details` routes) and Outstanding invoices need `reports` **or** `view`,
+  like the report pages.
+* **No dead ends:** links and buttons on report pages that the user would be refused show as
+  plain text or are hidden (`App\Support\Access\Reach`, the same check the routes make).
+  Read-only users (Directors, auditors) get the Executive menu on every page: their dashboard and
+  their reports. Nothing changes for users whose checks are only logged.
 * Paying the subscription is unchanged: `config/subscription.php` `billing_roles` still
   includes Director.
 

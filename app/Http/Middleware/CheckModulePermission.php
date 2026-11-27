@@ -2,8 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\Access\Access;
-use App\Support\Access\RoutePermission;
+use App\Support\Access\Reach;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,35 +20,22 @@ class CheckModulePermission
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $mode = config('access.mode', 'log');
         $user = $request->user();
         $route = $request->route();
 
-        if ($mode === 'off' || ! $user || ! $route instanceof \Illuminate\Routing\Route) {
+        if (! $user || ! $route instanceof \Illuminate\Routing\Route) {
             return $next($request);
         }
 
-        $needs = RoutePermission::for($route);
-        if ($needs === null) {
+        $check = Reach::check($user, $route);
+        if ($check === null) {
             return $next($request);
         }
 
-        $access = Access::for($user);
-        foreach ($needs['actions'] as $action) {
-            if ($access->allows($needs['module'] . '.' . $action)) {
-                return $next($request);
-            }
-        }
+        $this->record($user->id, $check['needs']['key'], $route, $check['enforced']);
 
-        $enforced = $mode === 'enforce'
-            || in_array('*', config('access.enforce', []), true)
-            || in_array($needs['module'], config('access.enforce', []), true)
-            || in_array($user->role?->name, config('access.enforce_roles', []), true);
-
-        $this->record($user->id, $needs['key'], $route, $enforced);
-
-        if ($enforced) {
-            abort(403, 'You do not have access to this (' . str_replace('|', ' or ', $needs['key']) . ').');
+        if ($check['enforced']) {
+            abort(403, 'You do not have access to this (' . str_replace('|', ' or ', $check['needs']['key']) . ').');
         }
 
         return $next($request);

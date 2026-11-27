@@ -85,6 +85,7 @@ return [
         \App\Http\Controllers\BankController::class . '@show' => ['reports', 'view'],
         \App\Http\Controllers\CashBookController::class . '@index' => ['reports', 'view'],
         \App\Http\Controllers\CreditorController::class . '@show' => ['reports', 'view'],
+        \App\Http\Controllers\OutstandingInvoiceController::class . '@index' => ['reports', 'view'],
 
         // Pay lists: opened and decided (confirm / approve) by "Approve pay lists" too.
         \App\Http\Controllers\PayListController::class . '@show' => ['view', 'approve_ho'],

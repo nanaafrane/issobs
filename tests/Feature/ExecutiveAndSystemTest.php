@@ -171,6 +171,44 @@ class ExecutiveAndSystemTest extends TestCase
         }
     }
 
+    public function test_report_drill_downs_open_for_the_director(): void
+    {
+        foreach (['ReceiptController@fieldDetails', 'ReceiptController@clientDetails', 'ReceiptController@collectorDetails',
+            'InvoiceController@fieldDetails', 'InvoiceController@clientDetails', 'InvoiceController@issuerDetails',
+            'OvertimeController@fieldDetails', 'OvertimeController@reasonDetails', 'OvertimeController@clientDetails',
+            'OvertimeController@employeeDetails', 'OutstandingInvoiceController@index'] as $action) {
+            [$c] = explode('@', $action);
+            $module = ['Receipt' => 'receipts', 'Invoice' => 'invoices', 'Overtime' => 'overtime', 'OutstandingInvoice' => 'invoices'][str_replace('Controller', '', $c)];
+            $this->assertSame("$module.reports|$module.view", $this->needs($action), $action);
+        }
+
+        $field = \App\Models\Field::forceCreate(['name' => 'Tema']);
+        $director = $this->user('Administration', 'Director');
+        $this->actingAs($director)->getJson("/invoice/field/{$field->id}/details")->assertOk();
+        $this->actingAs($director)->getJson("/overtime/field/{$field->id}/details")->assertOk();
+        $this->assertNotSame(403, $this->actingAs($director)->getJson("/receipt/field/{$field->id}/details")->status());
+    }
+
+    public function test_links_a_user_would_be_refused_are_not_shown(): void
+    {
+        config(['access.mode' => 'log', 'access.enforce' => []]);
+        $director = $this->user('Administration', 'Director');
+        $fm = $this->user('Accounts', 'Finance Manager');
+        $officer = $this->user('Accounts', 'Officer');
+
+        $this->assertFalse(\App\Support\Access\Reach::route('money.payments.create', [], $director));
+        $this->assertTrue(\App\Support\Access\Reach::route('receipt.report', [], $director));
+        $this->assertTrue(\App\Support\Access\Reach::route('money.payments.create', [], $fm));
+        $this->assertTrue(\App\Support\Access\Reach::route('money.payments.create', [], $officer), 'log mode: others keep every link');
+
+        $this->actingAs($fm)->get('/banks')->assertOk()->assertSee('Make a payment');
+        $this->actingAs($director)->get('/banks')->assertOk()->assertDontSee('Make a payment')->assertDontSee('Fund / transfer');
+
+        // Read-only users get the Executive menu on every page: their reports, nothing they would be refused.
+        $this->actingAs($director)->get('/invoice-report')->assertOk()
+            ->assertSee('Executive dashboard')->assertSee('Receipt report')->assertDontSee(url('receipt/create'));
+    }
+
     /* ------------------------------------------------------------------
      | The Executive dashboard
      * ------------------------------------------------------------------ */

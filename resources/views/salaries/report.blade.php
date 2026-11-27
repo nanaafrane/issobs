@@ -60,7 +60,9 @@
                     <label class="form-label small mb-0" for="month">Month</label>
                     <input type="month" name="month" id="month" value="{{ $anchor->format('Y-m') }}" class="form-control form-control-sm" onchange="this.form.submit()">
                 </div>
+                @if(\App\Support\Access\Reach::route('salaries.salariesMonth'))
                 <a class="btn btn-sm btn-outline-secondary" href="{{ route('salaries.salariesMonth', ['month' => $to->format('Y-m')]) }}">Open {{ $to->format('F Y') }} salaries</a>
+                @endif
             </form>
         </div>
 

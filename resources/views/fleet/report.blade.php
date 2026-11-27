@@ -50,7 +50,7 @@
                 <tbody>
                 @foreach($report['rows'] as $r)
                     <tr>
-                        <td class="text-nowrap"><a href="{{ route('fleet.vehicles.show', ['vehicle' => $r['vehicle']->id, 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">{{ $r['vehicle']->reg_no }}</a> <span class="text-muted">{{ $r['vehicle']->name }}</span></td>
+                        <td class="text-nowrap">@if(\App\Support\Access\Reach::route('fleet.vehicles.show'))<a href="{{ route('fleet.vehicles.show', ['vehicle' => $r['vehicle']->id, 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">{{ $r['vehicle']->reg_no }}</a>@else{{ $r['vehicle']->reg_no }}@endif <span class="text-muted">{{ $r['vehicle']->name }}</span></td>
                         <td>{{ $r['vehicle']->field?->name }}</td>
                         <td class="fl-num">{{ $r['fills'] ?: '' }}</td>
                         <td class="fl-num">{{ $m($r['litres']) }}</td>

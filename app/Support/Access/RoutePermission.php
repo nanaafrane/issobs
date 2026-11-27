@@ -9,7 +9,7 @@ use Illuminate\Routing\Route;
  * the action from config/access.php "routes", or else from the method name and HTTP verb:
  *
  *   export / print / pdf / excel / poster / id cards / template  → print
- *   GET report / statement / dashboard… pages                    → reports or view
+ *   GET report / statement / dashboard… pages, …Details drill-downs → reports or view
  *   non-GET approve / decide / confirm / reject / aproval        → approve_branch or approve_ho
  *   non-GET void / reverse / cancel / undo / give back           → void or reverse, else edit
  *   terminate / reinstate                                        → terminate, else edit
@@ -109,7 +109,8 @@ final class RoutePermission
             }
         }
 
-        if ($isRead && $has('reports') && preg_match('/report|statement|^dashboard/', $m)) {
+        // Report pages, and the drill-downs their pop-ups load (…/field/{id}/details etc.).
+        if ($isRead && $has('reports') && preg_match('/report|statement|^dashboard|details$/', $m)) {
             return ['reports', 'view'];
         }
 
