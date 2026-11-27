@@ -57,6 +57,13 @@ Route::patch('staffPassword/{id}', [HomeController::class, 'staffPasswordReset']
 
 
 
+// Who can use which module and do what (System users, HR Manager). docs/access-control.md
+Route::get('access', [\App\Http\Controllers\AccessController::class, 'index'])->name('access.index');
+Route::get('access/roles/{role}', [\App\Http\Controllers\AccessController::class, 'role'])->name('access.role');
+Route::put('access/roles/{role}', [\App\Http\Controllers\AccessController::class, 'updateRole'])->name('access.role.update');
+Route::get('access/users/{user}', [\App\Http\Controllers\AccessController::class, 'user'])->name('access.user');
+Route::put('access/users/{user}', [\App\Http\Controllers\AccessController::class, 'updateUser'])->name('access.user.update');
+Route::delete('access/users/{user}', [\App\Http\Controllers\AccessController::class, 'resetUser'])->name('access.user.reset');
 Route::resource('departments', DepartmentController::class);
 Route::resource('role', RoleController::class);
 Route::resource('field', FieldController::class);

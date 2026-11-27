@@ -101,6 +101,14 @@
             <div class="text-truncate" data-i18n="depnroles">Department & Roles </div>
             </a>
         </li>
+        @can('manage-access')
+        <li class="menu-item">
+            <a href="{{ route('access.index') }}" class="menu-link">
+            <i class="menu-icon tf-icons bx bx-lock-open-alt"></i>
+            <div class="text-truncate">Access (modules &amp; actions)</div>
+            </a>
+        </li>
+        @endcan
 
         <li class="menu-item">
             <a href="{{url('field')}}" class="menu-link">
@@ -174,7 +182,11 @@
 
         <div class="row">
             <div class="col-12">
-                <h3 class="card-header text-dark"> <i class="icon-base bx bx-bxs-receipt"></i> Edit System User </h3>
+                <h3 class="card-header text-dark d-flex justify-content-between align-items-center"> <span><i class="icon-base bx bx-bxs-receipt"></i> Edit System User</span>
+                    @can('manage-access')
+                    <a href="{{ route('access.user', $user) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-lock-open-alt"></i> Modules &amp; actions</a>
+                    @endcan
+                </h3>
             </div>
         </div>
 

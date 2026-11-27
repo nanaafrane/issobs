@@ -149,6 +149,14 @@
                 <div class="text-truncate" data-i18n="depnroles">Department & Roles </div>
                 </a>
             </li>
+        @can('manage-access')
+        <li class="menu-item">
+            <a href="{{ route('access.index') }}" class="menu-link">
+            <i class="menu-icon tf-icons bx bx-lock-open-alt"></i>
+            <div class="text-truncate">Access (modules &amp; actions)</div>
+            </a>
+        </li>
+        @endcan
 
             <li class="menu-item">
                 <a href="{{url('field')}}" class="menu-link">
@@ -388,6 +396,9 @@
                                     </button>
                                     <div class="dropdown-menu">
                                         <a class="dropdown-item" href="role/{{$role?->id}}/edit"><i class="icon-base bx bx-edit-alt me-1"></i> Edit</a>
+                                        @can('manage-access')
+                                        <a class="dropdown-item" href="{{ route('access.role', $role) }}"><i class="icon-base bx bx-lock-open-alt me-1"></i> Permissions</a>
+                                        @endcan
 
                                     </div>
                                 </div>

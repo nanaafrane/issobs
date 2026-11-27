@@ -65,20 +65,7 @@ final class Access
             return new self([], true, $user->field_id ? (int) $user->field_id : null);
         }
 
-        $grants = [];
-
-        if ($user->role_id) {
-            $rows = RolePermission::query()
-                ->join('permissions', 'permissions.id', '=', 'role_permission.permission_id')
-                ->where('role_permission.role_id', $user->role_id)
-                ->where(fn ($q) => $q->whereNull('role_permission.department_id')
-                    ->when($user->department_id, fn ($q) => $q->orWhere('role_permission.department_id', $user->department_id)))
-                ->get(['permissions.key', 'role_permission.scope']);
-
-            foreach ($rows as $row) {
-                $grants[$row->key] = self::wider($grants[$row->key] ?? null, $row->scope);
-            }
-        }
+        $grants = self::roleGrants($user->role_id ? (int) $user->role_id : null, $user->department_id ? (int) $user->department_id : null);
 
         $own = UserPermission::query()
             ->join('permissions', 'permissions.id', '=', 'user_permission.permission_id')
@@ -97,6 +84,34 @@ final class Access
         ksort($grants);
 
         return new self($grants, false, $user->field_id ? (int) $user->field_id : null);
+    }
+
+    /**
+     * What a role gives someone in a department: role-wide grants plus that department's,
+     * the wider scope winning. key => scope.
+     *
+     * @return array<string, string>
+     */
+    public static function roleGrants(?int $roleId, ?int $departmentId): array
+    {
+        if (! $roleId) {
+            return [];
+        }
+
+        $rows = RolePermission::query()
+            ->join('permissions', 'permissions.id', '=', 'role_permission.permission_id')
+            ->where('role_permission.role_id', $roleId)
+            ->where(fn ($q) => $q->whereNull('role_permission.department_id')
+                ->when($departmentId, fn ($q) => $q->orWhere('role_permission.department_id', $departmentId)))
+            ->get(['permissions.key', 'role_permission.scope']);
+
+        $grants = [];
+        foreach ($rows as $row) {
+            $grants[$row->key] = self::wider($grants[$row->key] ?? null, $row->scope);
+        }
+        ksort($grants);
+
+        return $grants;
     }
 
     public function allows(string $key): bool
@@ -170,8 +185,17 @@ final class Access
      */
     public function level(string $module): string
     {
+        return self::levelOf($module, fn ($key) => $this->allows($key));
+    }
+
+    /**
+     * The same summary for any set of grants: pass key => scope, or a callable(key): bool.
+     */
+    public static function levelOf(string $module, array|callable $grants): string
+    {
+        $has = is_callable($grants) ? $grants : fn ($key) => isset($grants[$key]);
         $actions = array_keys(config("modules.modules.$module.actions", []));
-        $have = array_values(array_filter($actions, fn ($a) => $this->allows("$module.$a")));
+        $have = array_values(array_filter($actions, fn ($a) => $has("$module.$a")));
         $nonApproval = array_values(array_filter($actions, fn ($a) => ! str_starts_with($a, 'approve_')));
         $haveNonApproval = array_values(array_filter($have, fn ($a) => ! str_starts_with($a, 'approve_')));
 

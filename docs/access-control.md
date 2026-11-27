@@ -74,11 +74,38 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
    `config/modules.php` instead of the three copied side-nav partials), then controllers, then
    views, with feature tests for each module. Progress is `grep -rc hasRole app resources`
    going down to zero. `ApprovalInbox` moves to `*.approve_branch` / `*.approve_ho`.
-5. Screens: **Roles → Permissions** (a grid of modules against None / View & print / Full, with
-   approval ticks and scope) and **Users → Access** (the role's grid with this user's
-   exceptions highlighted, and "Reset to role"). Nobody can give more than they have, nobody
-   edits their own access, and every change goes to `permission_audits`.
+5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
 6. Remove `hasRole()` and `hasPermission()`.
+
+## The access screens (step 5)
+
+Open to System users, HR Managers, and anyone given `users.manage_access` (Gate
+`manage-access`). Links: "Access" in the staff, HR and Departments & Roles menus; "Permissions"
+next to each role on Departments & Roles; "Access" next to each user in the staff list; and
+"Modules & actions" on a user's edit page.
+
+| Page | |
+|---|---|
+| `/access` | **By role**: every role against every module (· none, View, Full, Custom, ✓✓ approves), with a link for each department that has extra permissions for the role. **By user**: what each person can actually do, with a count of their exceptions and a search box. |
+| `/access/roles/{role}` | The role's grid. "Applies to" switches between *everyone with this role* and *only in one department*. A department layer adds to the role-wide grants, which show ticked and locked (🔗). |
+| `/access/users/{user}` | What the person can do, with what the role gives shown on each row. Changes are saved as exceptions for that person only: rows that differ from the role are highlighted, additions are green, and removals are struck through. **Reset to role** removes every exception. |
+
+Each grid row is one module:
+* **Access**: None, View & print, Full (every action except approvals), or Custom (tick actions
+  one by one). Ticking any action also ticks View.
+* **Approvals**: ticked one by one (branch and head office).
+* **Offices**: own office, office group, or all offices. There is one scope per module.
+
+Rules (`App\Support\Access\AccessEditor`):
+* you can only give or take away permissions you hold yourself, at your own office scope or
+  narrower. Others are greyed out and stay exactly as they were. System users can change
+  everything;
+* nobody changes their own access or their own role's permissions (except System users);
+* System-department users can do everything, so there is nothing to set for them;
+* every save is written to `permission_audits` and shown under **Recent changes**.
+
+So an HR Manager can only hand out what an HR Manager has. To let HR assign finance modules,
+a System user gives the HR Manager role (or one HR person) those modules first.
 
 ## Route checks (step 3)
 
@@ -161,4 +188,5 @@ nothing reads these grants, so they cannot lock anyone out.
 Each module's profile is confirmed, and corrected if needed, when that module is switched over
 in step 4: the module's tests must show the same people can do the same things before and after.
 
-Tests: `tests/Feature/AccessControlTest.php`, `tests/Feature/RoutePermissionTest.php`.
+Tests: `tests/Feature/AccessControlTest.php`, `tests/Feature/RoutePermissionTest.php`,
+`tests/Feature/AccessScreensTest.php`.

@@ -40,6 +40,9 @@ class AppServiceProvider extends ServiceProvider
         // Managers see staff and priorities, never pay.
         Gate::define('view-salaries', fn ($user) => ! $user->hasRole(['Manager']));
 
+        // The access screens (/access): System users, HR Manager, or users.manage_access.
+        Gate::define('manage-access', fn ($user) => \App\Policies\UserPolicy::canManageStaff($user));
+
         // One Gate per module permission: @can('receipts.create'), Gate::allows('payroll.pay').
         // Pass a record (or an office id) to check its office too:
         // @can('receipts.approve_branch', $receipt). See docs/access-control.md.
