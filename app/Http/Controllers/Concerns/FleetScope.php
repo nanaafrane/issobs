@@ -30,6 +30,7 @@ trait FleetScope
         $user = Auth::user();
 
         return ($user?->hasRole(BankController::VIEW_ROLES) ?? false)
+            || \App\Support\Access\ReportScope::seesAllOffices($user)
             || ($user?->department?->name === 'Operations' && ($user?->hasRole(['Manager']) ?? false));
     }
 

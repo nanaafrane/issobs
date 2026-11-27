@@ -437,6 +437,7 @@ class EmployeeMovementsReport
     public static function scopeFor(\App\Models\User $user): array
     {
         $all = $user->hasRole(['Invoice', 'Finance Manager', 'Director', 'Internal Auditor'])
+            || \App\Support\Access\ReportScope::seesAllOffices($user)
             || ($user->hasRole(['Manager']) && ($user->hasPermission('HR') || $user->hasPermission('Administration')));
         $ids = $all ? Field::orderBy('name')->pluck('id')->map(fn ($id) => (int) $id)->all()
             : Field::managedIds($user->field_id ? (int) $user->field_id : null);

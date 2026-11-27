@@ -100,8 +100,8 @@ class ReceiptController extends Controller
     {
         $user = Auth::user();
 
-        if ($user?->hasRole(['Finance Manager'])) {
-            return null;
+        if (\App\Support\Access\ReportScope::seesAllOffices($user)) {
+            return null; // every office, with the per-office drill-down
         }
 
         return $user?->field_id === 3 ? [3, 7] : array_filter([$user?->field_id]);

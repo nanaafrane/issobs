@@ -92,6 +92,10 @@ no other approvals, no lists of records, and no changes.
   through `App\Support\Access\HeadOffice`. Pay lists still use `App\Support\PayList` (Finance
   Manager, Director). Bank deposits and corrections are Invoice / Finance Manager only.
 * Declining receipts (`receiptChannels`) had no check at all; it now needs a head-office approver.
+* **Reports cover every office** for System users and the roles in `config/access.php`
+  `all_office_report_roles` (Finance Manager, Director), through `App\Support\Access\ReportScope`.
+  This applies to the receipt report (with its per-office drill-down), salaries, employee
+  movements, fleet and the cash book. Other roles keep the offices they had.
 * Paying the subscription is unchanged: `config/subscription.php` `billing_roles` still
   includes Director.
 

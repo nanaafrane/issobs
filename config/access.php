@@ -38,6 +38,12 @@ return [
     'head_office_approvers' => ['Finance Manager'],
 
     /*
+     | Roles that see every office in the reports, with the per-office breakdowns
+     | (App\Support\Access\ReportScope). System users always do.
+     */
+    'all_office_report_roles' => ['Finance Manager', 'Director'],
+
+    /*
      | Routes whose permission the naming rules get wrong (see `php artisan access:routes`).
      | "Controller@method" => action, a list of actions (any one is enough), or null for
      | "no module check" (a lookup shared by other modules' forms, for example).

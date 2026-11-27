@@ -123,6 +123,54 @@ class ExecutiveAndSystemTest extends TestCase
         $this->assertSame('approved', DB::table('receipts')->where('id', $id)->value('bran_status'));
     }
 
+    public function test_director_and_system_users_see_every_office_in_the_reports(): void
+    {
+        $accra = \App\Models\Field::forceCreate(['name' => 'Accra']);
+        $tema = \App\Models\Field::forceCreate(['name' => 'Tema']);
+        $make = function (string $dept, string $role) use ($accra) {
+            $u = $this->user($dept, $role);
+            $u->forceFill(['field_id' => $accra->id])->save();
+
+            return $u->fresh();
+        };
+        $director = $make('Administration', 'Director');
+        $system = $make('System', 'Administrator');
+        $fm = $make('Accounts', 'Finance Manager');
+        $invoice = $make('Accounts', 'Invoice');
+
+        // Receipt report: every office (with the per-office drill-down), like the Finance Manager.
+        $receiptScope = function (User $u) {
+            $this->actingAs($u);
+            $m = new \ReflectionMethod(\App\Http\Controllers\ReceiptController::class, 'reportAllowedFieldIds');
+
+            return $m->invoke(app(\App\Http\Controllers\ReceiptController::class));
+        };
+        $this->assertNull($receiptScope($director), 'Director: all offices');
+        $this->assertNull($receiptScope($system), 'System: all offices');
+        $this->assertNull($receiptScope($fm));
+        $this->assertSame([$accra->id], array_values($receiptScope($invoice)), 'others: unchanged, own office');
+
+        // Employee report and the dashboards' office lists.
+        $this->assertTrue(\App\Support\EmployeeMovementsReport::scopeFor($director)[0]);
+        $this->assertTrue(\App\Support\EmployeeMovementsReport::scopeFor($system)[0]);
+        $this->assertNull(DashboardContext::allowedFieldIds($director, DashboardContext::ACCOUNTS));
+        $this->assertNull(DashboardContext::allowedFieldIds($director, DashboardContext::EXECUTIVE));
+
+        // Every report the Executive dashboard links to opens (SQLite cannot run the MySQL-only
+        // receipt and salary report queries, so those are only checked for "not refused").
+        foreach ([$director, $system] as $u) {
+            Access::flush();
+            $ctx = DashboardContext::fromRequest(request(), $u, DashboardContext::EXECUTIVE);
+            foreach (\App\Support\Dashboards\ExecutiveDashboard::reportTiles($ctx, Access::for($u)) as $tile) {
+                foreach ($tile['links'] as [$label, $url]) {
+                    $status = $this->actingAs($u)->get($url)->status();
+                    $this->assertNotSame(403, $status, "{$u->role->name}: $label refused");
+                    $this->assertNotSame(404, $status, "{$u->role->name}: $label not found");
+                }
+            }
+        }
+    }
+
     /* ------------------------------------------------------------------
      | The Executive dashboard
      * ------------------------------------------------------------------ */
