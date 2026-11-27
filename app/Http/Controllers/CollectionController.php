@@ -8,6 +8,8 @@ use App\Http\Requests\UpdateCollectionRequest;
 
 class CollectionController extends Controller
 {
+    use \App\Http\Controllers\Concerns\OfficeGroups;
+
 
     /**
      * Create a new controller instance.
@@ -20,43 +22,16 @@ class CollectionController extends Controller
     }
 
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
-        //
-       $collections = Collection::all();
-       $clientsCount = count($collections);
+        $collections = Collection::all();
+        $clientsCount = count($collections);
 
-
-       $accra = Collection::where('field_id', 1)->get();
-       $accraTotal = $accra->sum('total_amount');
-       $accraCount = count($accra);
-
-        $botwe = Collection::where('field_id', 2)->get();
-        $botweTotal = $botwe->sum('total_amount');
-        $botweCount = count($botwe);
-
-        $tema = Collection::where('field_id', 3)->get();
-        $temaTotal = $tema->sum('total_amount');
-        $temaCount = count($tema);
-
-        $takoradi = Collection::where('field_id', 4)->get();
-        $takoradiTotal = $takoradi->sum('total_amount');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Collection::where('field_id', 5)->get();
-        $koforiduaTotal = $koforidua->sum('total_amount');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Collection::where('field_id', 6)->get();
-        $kumasiTotal = $kumasi->sum('total_amount');
-        $kumasiCount = count($kumasi);
-
-
-       return view('collections.index', compact('collections', 'accra', 'botwe', 'tema', 'takoradi', 'koforidua', 'kumasi', 'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
-
+        // A card per office (every office, App\Support\Offices) and the user's own offices.
+        return view('collections.index', compact('collections', 'clientsCount') + $this->officeGroups($collections, [
+            'total' => fn ($rows) => $rows->sum('total_amount'),
+            'count' => fn ($rows) => $rows->count(),
+        ], 'field_id'));
     }
 
     /**

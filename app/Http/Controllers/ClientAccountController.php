@@ -100,7 +100,7 @@ class ClientAccountController extends Controller
             return null;
         }
 
-        return $user?->field_id == 3 ? [3, 7] : array_values(array_filter([(int) $user?->field_id]));
+        return \App\Support\Offices::idsFor($user);
     }
 
     private function authorizeClient(Client $client): void

@@ -20,6 +20,7 @@
         </div><br>
 
         <div class="row">
+            @foreach($offices as $office)
             <div class="col-lg-2">
                 <div style="background: #cbfcffff;" class="card h-100">
                     <div class="card-body">
@@ -31,107 +32,13 @@
                                     class="rounded" />
                             </div>
                         </div>
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3"><strong>&#x20B5;{{$accraTotal}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$accraCount}}</strong> </small>
+                        <p class="mb-1"><strong> {{ $office->label }} </strong> </p>
+                        <h4 class="card-title mb-3"><strong>&#x20B5;{{$office->total}} </strong> </h4>
+                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$office->count}}</strong> </small>
                     </div>
                 </div>
             </div>
-
-            <div class="col-lg-2">
-                <div style="background: #cbfcffff;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> BOTWE </strong></p>
-                        <h4 class="card-title mb-3"><strong>&#x20B5;{{$botweTotal}}</strong> </h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$botweCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div style="background: #cbfcffff;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> TEMA </strong></p>
-                        <h4 class="card-title mb-3"><strong>&#x20B5;{{$temaTotal}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$temaCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-
-            <div class="col-lg-2">
-                <div style="background: #cbfcffff;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1">TAKORADI</p>
-                        <h4 class="card-title mb-3">&#x20B5; {{$takoradiTotal}}</h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : {{$takoradiCount}} </small>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-2">
-                <div style="background: #cbfcffff;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"> <strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3">&#x20B5;{{$koforiduaTotal}}</h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$koforiduaCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div style="background: #cbfcffff;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
-                        <h4 class="card-title mb-3">&#x20B5;{{$kumasiTotal}}</h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$kumasiCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
+            @endforeach
 
         </div><br><br>
 

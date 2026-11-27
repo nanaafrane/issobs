@@ -66,8 +66,9 @@
         </div>
 
         <div class="row">
+            @foreach($officeCards as $office)
             <div class="col-lg-2">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="1" role="button" tabindex="0" title="Show employees in Accra">
+                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="{{ $office->id }}" role="button" tabindex="0" title="Show employees in {{ $office->name }}">
                     <div class="card-body">
                         <div class="card-title d-flex align-items-start justify-content-between mb-4">
                             <div class="avatar flex-shrink-0">
@@ -77,232 +78,21 @@
                                     class="rounded" />
                             </div>
                         </div>
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="1" data-status="Active" role="button" tabindex="0" title="Active in Accra"><strong> {{ $employeeAccraActive }}  </strong> </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="1" data-status="Terminated" role="button" tabindex="0" title="Terminated in Accra"> TERMINATED : {{ $employeeAccraTerminated }} </small>  <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeAccraActive + $employeeAccraTerminated }} </small> 
+                        <p class="mb-1"><strong> {{ $office->label }} </strong> </p>
+                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="{{ $office->id }}" data-status="Active" role="button" tabindex="0" title="Active in {{ $office->name }}"><strong> {{ $office->employeeActive }}  </strong> </h4>
+                        <small class="fw-medium emp-chip js-emp-chip" data-field="{{ $office->id }}" data-status="Terminated" role="button" tabindex="0" title="Terminated in {{ $office->name }}"> TERMINATED : {{ $office->employeeTerminated }} </small>  <br> <hr>
+                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $office->employeeActive + $office->employeeTerminated }} </small> 
 
                     </div>
                 </div>
             </div>
-
-            <div class="col-lg-2">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="2" role="button" tabindex="0" title="Show employees in Botwe">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> BOTWE </strong></p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="2" data-status="Active" role="button" tabindex="0" title="Active in Botwe"><strong> {{ $employeeBotweActive }} </strong> </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="2" data-status="Terminated" role="button" tabindex="0" title="Terminated in Botwe"> TERMINATED : {{ $employeeBotweTerminated }} </small>  <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeBotweActive + $employeeBotweTerminated }} </small>
-
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="7" role="button" tabindex="0" title="Show employees in Shaihills">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> SHAIHILLS </strong></p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="7" data-status="Active" role="button" tabindex="0" title="Active in Shaihills"><strong> {{ $employeeShyhillsActive }} </strong> </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="7" data-status="Terminated" role="button" tabindex="0" title="Terminated in Shaihills"> TERMINATED : {{ $employeeShyhillsTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeShyhillsActive + $employeeShyhillsTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-2">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="3" role="button" tabindex="0" title="Show employees in Tema">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> TEMA </strong></p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="3" data-status="Active" role="button" tabindex="0" title="Active in Tema"><strong> {{ $employeeTemaActive }} </strong> </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="3" data-status="Terminated" role="button" tabindex="0" title="Terminated in Tema"> TERMINATED : {{ $employeeTemaTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeTemaActive + $employeeTemaTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-
-
-
-            <div class="col-lg-2">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="4" role="button" tabindex="0" title="Show employees in Takoradi">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1">TAKORADI</p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="4" data-status="Active" role="button" tabindex="0" title="Active in Takoradi"> {{ $employeeTakoradiActive }} </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="4" data-status="Terminated" role="button" tabindex="0" title="Terminated in Takoradi"> TERMINATED : {{ $employeeTakoradiTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeTakoradiActive + $employeeTakoradiTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-2">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="5" role="button" tabindex="0" title="Show employees in Koforidua">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"> <strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="5" data-status="Active" role="button" tabindex="0" title="Active in Koforidua"> {{ $employeeKoforiduaActive }} </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="5" data-status="Terminated" role="button" tabindex="0" title="Terminated in Koforidua"> TERMINATED : {{ $employeeKoforiduaTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeKoforiduaActive + $employeeKoforiduaTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2 m-3">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="6" role="button" tabindex="0" title="Show employees in Kumasi">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="6" data-status="Active" role="button" tabindex="0" title="Active in Kumasi"> {{ $employeeKumasiActive }} </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="6" data-status="Terminated" role="button" tabindex="0" title="Terminated in Kumasi"> TERMINATED : {{ $employeeKumasiTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeKumasiActive + $employeeKumasiTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
+            @endforeach
 
         </div> <br>
-        @elseif(Auth::user()->field?->name == 'Accra')
-      
+        @elseif(isset($mine))
         <div class="row">
             <div class="col-xxl-12 mb-6 order-0">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="1" role="button" tabindex="0" title="Show employees in Accra">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="1" data-status="Active" role="button" tabindex="0" title="Active in Accra"><strong> {{ $employeeAccraActive }}  </strong> </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="1" data-status="Terminated" role="button" tabindex="0" title="Terminated in Accra"> TERMINATED : {{ $employeeAccraTerminated }} </small>  <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeAccraActive + $employeeAccraTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-        @if(Auth::user()->field?->name == 'Botwe')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div class="card h-100">
-                    <div class="card-body bg-dark text-white">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> BOTWE </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong> {{ $employeeBotweActive }} </strong> </h4>
-                        <small class="fw-medium"> TERMINATED : {{ $employeeBotweTerminated }} </small>  <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeBotweActive + $employeeBotweTerminated }} </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-          @if(Auth::user()->field?->name == 'Tema')
-        <div class="row">
-            <div class="col-xxl-6 mb-6">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="7" role="button" tabindex="0" title="Show employees in Shaihills">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> SHAIHILLS </strong></p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="7" data-status="Active" role="button" tabindex="0" title="Active in Shaihills"><strong> {{ $employeeShyhillsActive }} </strong> </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="7" data-status="Terminated" role="button" tabindex="0" title="Terminated in Shaihills"> TERMINATED : {{ $employeeShyhillsTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeShyhillsActive + $employeeShyhillsTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-xxl-6 mb-6 order-0">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="3" role="button" tabindex="0" title="Show employees in Tema">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> TEMA </strong></p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="3" data-status="Active" role="button" tabindex="0" title="Active in Tema"><strong> {{ $employeeTemaActive }} </strong> </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="3" data-status="Terminated" role="button" tabindex="0" title="Terminated in Tema"> TERMINATED : {{ $employeeTemaTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeTemaActive + $employeeTemaTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Takoradi')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="4" role="button" tabindex="0" title="Show employees in Takoradi">
+                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="{{ $mine->id }}" role="button" tabindex="0" title="Show employees in {{ $mine->name }}">
                     <div class="card-body">
                         <div class="card-title d-flex align-items-start justify-content-between mb-4">
                             <div class="avatar flex-shrink-0">
@@ -312,58 +102,10 @@
                             </div>
 
                         </div>
-                        <p class="mb-1">TAKORADI</p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="4" data-status="Active" role="button" tabindex="0" title="Active in Takoradi"> {{ $employeeTakoradiActive }} </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="4" data-status="Terminated" role="button" tabindex="0" title="Terminated in Takoradi"> TERMINATED : {{ $employeeTakoradiTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeTakoradiActive + $employeeTakoradiTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Koforidua')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="5" role="button" tabindex="0" title="Show employees in Koforidua">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"> <strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="5" data-status="Active" role="button" tabindex="0" title="Active in Koforidua"> {{ $employeeKoforiduaActive }} </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="5" data-status="Terminated" role="button" tabindex="0" title="Terminated in Koforidua"> TERMINATED : {{ $employeeKoforiduaTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeKoforiduaActive + $employeeKoforiduaTerminated }} </small> 
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Kumasi')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="6" role="button" tabindex="0" title="Show employees in Kumasi">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
-                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="6" data-status="Active" role="button" tabindex="0" title="Active in Kumasi"> {{ $employeeKumasiActive }} </h4>
-                        <small class="fw-medium emp-chip js-emp-chip" data-field="6" data-status="Terminated" role="button" tabindex="0" title="Terminated in Kumasi"> TERMINATED : {{ $employeeKumasiTerminated }} </small> <br> <hr>
-                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $employeeKumasiActive + $employeeKumasiTerminated }} </small> 
+                        <p class="mb-1">{{ $mine->label }}</p>
+                        <h4 class="card-title mb-3 text-white emp-chip js-emp-chip" data-field="{{ $mine->id }}" data-status="Active" role="button" tabindex="0" title="Active in {{ $mine->name }}"> {{ $mine->employeeActive }} </h4>
+                        <small class="fw-medium emp-chip js-emp-chip" data-field="{{ $mine->id }}" data-status="Terminated" role="button" tabindex="0" title="Terminated in {{ $mine->name }}"> TERMINATED : {{ $mine->employeeTerminated }} </small> <br> <hr>
+                        <small class="fw-medium"> TOTAL EMPLOYEES : {{ $mine->employeeActive + $mine->employeeTerminated }} </small> 
                     </div>
                 </div>
             </div>

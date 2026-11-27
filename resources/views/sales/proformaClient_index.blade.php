@@ -67,32 +67,10 @@
                             <td> {{$client->phone_number}}, {{$client->phone_number1}} </td>
                             <td> {{$client->business_name}} </td>
                             <td>
-                                @if($client->field->name == 'Accra')
-                                <span class="badge bg-label-danger">{{$client->field->name}} </span>
-                                @endif
-
-                                @if($client->field->name == 'Botwe')
-                                <span class="badge bg-label-secondary">{{$client->field->name}} </span>
-                                @endif
-
-                                @if($client->field->name == 'Tema')
-                                <span class="badge bg-label-info">{{$client->field->name}} </span>
-                                @endif
-
-                                @if($client->field->name == 'ShaiHills')
-                                <span class="badge bg-label-info">{{$client->field->name}} </span>
-                                @endif
-
-                                @if($client->field->name == 'Takoradi')
-                                <span class="badge bg-label-warning ">{{$client->field->name}} </span>
-                                @endif
-
-                                @if($client->field->name == 'Koforidua')
-                                <span class="badge bg-label-success">{{$client->field->name}} </span>
-                                @endif
-
-                                @if($client->field->name == 'Kumasi')
-                                <span class="badge bg-label-primary">{{$client->field->name}} </span>
+                                {{-- One colour per office, by id, so any new office gets one too. --}}
+                                @if($client->field)
+                                @php $officeColours = ['danger', 'secondary', 'info', 'warning', 'success', 'primary', 'dark']; @endphp
+                                <span class="badge bg-label-{{ $officeColours[($client->field->id - 1) % count($officeColours)] }}">{{ $client->field->name }} </span>
                                 @endif
 
                             </td>

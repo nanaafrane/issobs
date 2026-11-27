@@ -53,10 +53,9 @@ class Field extends Model
     }
 
     /**
-     * Field offices run by a user of this office: the office itself and its
-     * sub-offices (Tema runs Tema and Shai Hills). Tema (id 3) always includes
-     * Shai Hills (id 7), the rule the employee forms already use, in case the
-     * sub-office link was never set on this database.
+     * Field offices run by a user of this office: the office itself and its sub-offices
+     * (Tema runs Tema and Shai Hills). Sub-offices are set on the office page (parent office);
+     * nothing here knows any office by id, so new offices work the same way.
      *
      * @return int[]
      */
@@ -65,10 +64,8 @@ class Field extends Model
         if (! $fieldId) {
             return [];
         }
+
         $ids = array_merge([$fieldId], static::where('parent_field_id', $fieldId)->pluck('id')->map(fn ($id) => (int) $id)->all());
-        if ($fieldId === 3) {
-            $ids[] = 7;
-        }
 
         return array_values(array_unique($ids));
     }

@@ -124,7 +124,8 @@ class EmployeeController extends Controller
                 ->sum('total');
         };
 
-        $offices = ['Accra' => 1, 'Botwe' => 2, 'Tema' => 3, 'Takoradi' => 4, 'Koforidua' => 5, 'Kumasi' => 6, 'Shyhills' => 7];
+        // Every office (App\Support\Offices): name => id for the page's script, and a card each.
+        $offices = \App\Support\Offices::ordered()->pluck('id', 'name')->map(fn ($id) => (int) $id)->all();
 
         $data = [
             'activeEmployees'     => $count('Active'),
@@ -140,9 +141,24 @@ class EmployeeController extends Controller
         $data['payEarlyCount'] = (int) ($priorityCounts[PayPriority::PRIORITY] ?? 0);
         $data['offices'] = $offices;
 
-        foreach ($offices as $name => $fieldId) {
-            $data["employee{$name}Active"]     = $count('Active', $fieldId);
-            $data["employee{$name}Terminated"] = $count('Terminated', $fieldId);
+        $data['officeCards'] = \App\Support\Offices::split([])->map(function ($office) use ($count) {
+            $office->employeeActive = $count('Active', $office->id);
+            $office->employeeTerminated = $count('Terminated', $office->id);
+
+            return $office;
+        });
+
+        // The user's own office and its sub-offices, for users outside head office.
+        $user = Auth::user();
+        $ids = \App\Support\Offices::idsFor($user);
+        if ($user && $user->field_id) {
+            $data['mine'] = (object) [
+                'id' => (int) $user->field_id,
+                'name' => $user->field?->name,
+                'label' => mb_strtoupper((string) $user->field?->name),
+                'employeeActive' => array_sum(array_map(fn ($id) => $count('Active', $id), $ids)),
+                'employeeTerminated' => array_sum(array_map(fn ($id) => $count('Terminated', $id), $ids)),
+            ];
         }
 
         return view('employees.index', $data);
@@ -259,7 +275,7 @@ class EmployeeController extends Controller
             ->whereIn('employees.status', ['Active', 'Terminated']);
  
         if (! $this->employeeCanViewAll()) {
-            $fieldIds = $user?->field_id === 3 ? [3, 7] : array_filter([$user?->field_id]);
+            $fieldIds = \App\Support\Offices::idsFor($user);
             $fieldIds ? $query->whereIn('employees.field_id', $fieldIds) : $query->whereRaw('1 = 0');
         }
  
@@ -548,26 +564,14 @@ class EmployeeController extends Controller
             }
 
 
-        foreach($fieldsAll as $field )
-        {
-            if( $user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager') )
-            {
-                $clients = Client::where('status', 'Active')->where('ho_status', 'approved')->get();
-                $fields = $fieldsAll;
-                break;
-            }
-            if($user->field_id == '3')
-            {
-                $clients = Client::whereIn('id', ['3','7'])->where('status', 'Active')->where('ho_status', 'approved')->get();
-                $fields = $fieldsAll->whereIn('id', ['3','7'])->values();
-                break;
-            }
-            if($field->name == $user->field?->name)
-            {
-                $clients = Client::where('field_id', $field->id)->where('status', 'Active')->where('ho_status', 'approved')->get();
-                $fields[] = $field;
-            }
-        }
+        // Offices and clients a new / moved employee can be put in: every office for head office,
+        // else the user's office and its sub-offices (App\Support\Offices). The old Tema rule
+        // loaded clients number 3 and 7 instead of the clients OF offices 3 and 7.
+        $headOffice = $user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager');
+        $officeIds = $headOffice ? null : \App\Support\Offices::idsFor($user);
+        $clients = Client::where('status', 'Active')->where('ho_status', 'approved')
+            ->when($officeIds !== null, fn ($q) => $q->whereIn('field_id', $officeIds ?: [0]))->get();
+        $fields = $officeIds === null ? $fieldsAll : $fieldsAll->whereIn('id', $officeIds)->values();
 
 
         return view('employees.create', compact('Departments', 'Roles', 'clients', 'banks', 'fields', 'assign_staff'));
@@ -789,26 +793,14 @@ class EmployeeController extends Controller
 
 
 
-        foreach($fieldsAll as $field )
-        {
-            if( $user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager') )
-            {
-                $clients = Client::where('status', 'Active')->where('ho_status', 'approved')->get();
-                $Fields = $fieldsAll;
-                break;
-            }
-            if($user->field_id == '3')
-            {
-                $clients = Client::whereIn('id', ['3','7'])->where('status', 'Active')->where('ho_status', 'approved')->get();
-                $Fields = $fieldsAll->whereIn('id', ['3','7'])->values();
-                break;
-            }
-            if($field->name == $user->field?->name)
-            {
-                $clients = Client::where('field_id', $field->id)->where('status', 'Active')->where('ho_status', 'approved')->get();
-                $Fields[] = $field;
-            }
-        }
+        // Offices and clients a new / moved employee can be put in: every office for head office,
+        // else the user's office and its sub-offices (App\Support\Offices). The old Tema rule
+        // loaded clients number 3 and 7 instead of the clients OF offices 3 and 7.
+        $headOffice = $user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager');
+        $officeIds = $headOffice ? null : \App\Support\Offices::idsFor($user);
+        $clients = Client::where('status', 'Active')->where('ho_status', 'approved')
+            ->when($officeIds !== null, fn ($q) => $q->whereIn('field_id', $officeIds ?: [0]))->get();
+        $Fields = $officeIds === null ? $fieldsAll : $fieldsAll->whereIn('id', $officeIds)->values();
 
         return view('employees.edit', compact('employee', 'Departments', 'Roles', 'Fields', 'clients', 'banks', 'channels', 'assign_staff'));
     }
@@ -1192,16 +1184,15 @@ class EmployeeController extends Controller
 
         $inField = fn (array $ids) => $pendingEmployees->filter(fn ($e) => in_array((int) $e->field_id, $ids, true))->values();
 
-        $employeeAccra = $inField([1]);
-        $employeeBotwe = $inField([2]);
-        $employeeTema = $inField([3])->count();
-        $employeeTakoradi = $inField([4]);
-        $employeeKoforidua = $inField([5]);
-        $employeeKumasi = $inField([6]);
-        $employeeShyhills = $inField([7])->count();
-        $Tema = $inField([3, 7]);                       // Tema also sees Shai Hills
+        // A card per office (every office, App\Support\Offices) with its pending staff.
+        $pendingOffices = \App\Support\Offices::split($pendingEmployees, 'field_id')->map(function ($office) {
+            $office->employee = $office->rows;
+
+            return $office;
+        });
         // Pending staff with no (or an unknown) field office: counted in the total, so shown too.
-        $employeeNoOffice = $pendingEmployees->reject(fn ($e) => in_array((int) $e->field_id, [1, 2, 3, 4, 5, 6, 7], true))->values();
+        $knownOffices = \App\Models\Field::pluck('id')->map(fn ($id) => (int) $id)->all();
+        $employeeNoOffice = $pendingEmployees->reject(fn ($e) => in_array((int) $e->field_id, $knownOffices, true))->values();
 
         // Head office sees every office; a field office sees its own office and its
         // sub-offices (a Tema officer also sees Shai Hills), one card each.
@@ -1217,8 +1208,7 @@ class EmployeeController extends Controller
         $pendingMoves = \App\Models\EmployeeMovement::whereIn('employee_id', $visiblePending->pluck('id')->all() ?: [0])
             ->where('status', 'pending')->orderBy('id')->get()->keyBy('employee_id');
 
-        return view('employees.pending', compact('pendingMoves', 'Tema', 'pendingEmployees', 'employeeAccra', 'employeeBotwe', 'employeeTema', 'employeeTakoradi',
-            'employeeKoforidua', 'employeeKumasi', 'employeeShyhills', 'employeeNoOffice', 'visiblePending', 'officeCards'));
+        return view('employees.pending', compact('pendingMoves', 'pendingEmployees', 'pendingOffices', 'employeeNoOffice', 'visiblePending', 'officeCards'));
     }
 
 

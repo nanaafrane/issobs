@@ -377,146 +377,36 @@
         <div class="row g-6">
             <div class="col-xl-12">
                 <div class="nav-align-top">
+                    {{-- One tab per office the user may see (every office for head office, else theirs and
+                         its sub-offices): App\Support\Offices, so new offices appear automatically. --}}
                     <ul class="nav nav-pills mb-4 nav-fill" role="tablist">
-
-                        @if(Auth::user()->field?->name == 'Accra' || Auth::user()->hasRole(['Finance Manager', 'Invoice']) )
+                        @foreach($offices as $office)
                         <li class="nav-item mb-1 mb-sm-0">
                             <button
                                 type="button"
-                                class="nav-link active"
+                                class="nav-link {{ $loop->first ? 'active' : '' }}"
                                 role="tab"
                                 data-bs-toggle="tab"
-                                data-bs-target="#navs-pills-justified-accra"
-                                aria-controls="navs-pills-justified-accra"
-                                aria-selected="true">
+                                data-bs-target="#navs-pills-justified-office-{{ $office->id }}"
+                                aria-controls="navs-pills-justified-office-{{ $office->id }}"
+                                aria-selected="{{ $loop->first ? 'true' : 'false' }}">
                                 <span class="d-none d-sm-inline-flex align-items-center">
-                                    <i class="icon-base bx bx-home icon-sm me-1_5"></i>Accra
-                                    <span class="badge rounded-pill bg-danger ms-1_5">{{$count_accraTransactions}}</span>
+                                    <i class="icon-base bx bx-home icon-sm me-1_5"></i>{{ $office->name }}
+                                    <span class="badge rounded-pill bg-danger ms-1_5">{{ $office->count }}</span>
                                 </span>
                                 <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
                             </button>
                         </li>
-                        @endif
-
-                        @if(Auth::user()->field?->name == 'Botwe' || Auth::user()->hasRole(['Finance Manager', 'Invoice']) )
-                        <li class="nav-item">
-                            <button
-                                type="button"
-                                class="nav-link"
-                                role="tab"
-                                data-bs-toggle="tab"
-                                data-bs-target="#navs-pills-justified-botwe"
-                                aria-controls="navs-pills-justified-botwe"
-                                aria-selected="false">
-                                <span class="d-none d-sm-inline-flex align-items-center"><i class="icon-base bx bx-home icon-sm me-1_5"></i>Botwe
-                                    <span class="badge rounded-pill bg-danger ms-1_5">{{$count_botweTransactions}}</span>
-                                </span>
-                                <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                            </button>
-                        </li>
-                        @endif
-
-                        @if(Auth::user()->field?->name == 'Tema' || Auth::user()->hasRole(['Finance Manager', 'Invoice']) )
-                        <li class="nav-item mb-1 mb-sm-0">
-                            <button
-                                type="button"
-                                class="nav-link"
-                                role="tab"
-                                data-bs-toggle="tab"
-                                data-bs-target="#navs-pills-justified-shyhills"
-                                aria-controls="navs-pills-justified-shyhills"
-                                aria-selected="false">
-                                <span class="d-none d-sm-inline-flex align-items-center"><i class="icon-base bx bx-home icon-sm me-1_5"></i>ShaiHills
-                                    <span class="badge rounded-pill bg-danger ms-1_5">{{$count_shyhillsTransactions}}</span>
-                                </span>
-                                <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                            </button>
-                        </li>
-                        @endif
-
-                        @if(Auth::user()->field?->name == 'Tema' || Auth::user()->hasRole(['Finance Manager', 'Invoice']) )
-                        <li class="nav-item mb-1 mb-sm-0">
-                            <button
-                                type="button"
-                                class="nav-link"
-                                role="tab"
-                                data-bs-toggle="tab"
-                                data-bs-target="#navs-pills-justified-tema"
-                                aria-controls="navs-pills-justified-tema"
-                                aria-selected="false">
-                                <span class="d-none d-sm-inline-flex align-items-center"><i class="icon-base bx bx-home icon-sm me-1_5"></i>Tema
-                                    <span class="badge rounded-pill bg-danger ms-1_5">{{$count_temaTransactions}}</span>
-                                </span>
-                                <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                            </button>
-                        </li>
-                        @endif
-
-                        @if(Auth::user()->field?->name == 'Takoradi' || Auth::user()->hasRole(['Finance Manager','Invoice' ]) )
-                        <li class="nav-item">
-                            <button
-                                type="button"
-                                class="nav-link"
-                                role="tab"
-                                data-bs-toggle="tab"
-                                data-bs-target="#navs-pills-justified-takoradi"
-                                aria-controls="navs-pills-justified-takoradi"
-                                aria-selected="false">
-                                <span class="d-none d-sm-inline-flex align-items-center"><i class="icon-base bx bx-home icon-sm me-1_5"></i>Takoradi
-                                    <span class="badge rounded-pill bg-danger ms-1_5">{{$count_takoradiTransactions}}</span>
-                                </span>
-                                <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                            </button>
-                        </li>
-                        @endif
-
-                        @if(Auth::user()->field?->name == 'Koforidua' || Auth::user()->hasRole(['Finance Manager','Invoice']) )
-                        <li class="nav-item">
-                            <button
-                                type="button"
-                                class="nav-link"
-                                role="tab"
-                                data-bs-toggle="tab"
-                                data-bs-target="#navs-pills-justified-koforidua"
-                                aria-controls="navs-pills-justified-koforidua"
-                                aria-selected="false">
-                                <span class="d-none d-sm-inline-flex align-items-center"><i class="icon-base bx bx-home icon-sm me-1_5"></i>Koforidua
-                                    <span class="badge rounded-pill bg-danger ms-1_5">{{$count_koforiduaTransactions}}</span>
-                                </span>
-                                <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                            </button>
-                        </li>
-                        @endif
-
-                        @if(Auth::user()->field?->name == 'Kumasi' || Auth::user()->hasRole(['Finance Manager', 'Invoice']))
-                        <li class="nav-item">
-                            <button
-                                type="button"
-                                class="nav-link"
-                                role="tab"
-                                data-bs-toggle="tab"
-                                data-bs-target="#navs-pills-justified-kumasi"
-                                aria-controls="navs-pills-justified-kumasi"
-                                aria-selected="false">
-                                <span class="d-none d-sm-inline-flex align-items-center"><i class="icon-base bx bx-home icon-sm me-1_5"></i>Kumasi
-                                    <span class="badge rounded-pill bg-danger ms-1_5">{{$count_kumasiTransactions}}</span>
-                                </span>
-                                <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                            </button>
-                        </li>
-                        @endif
-
+                        @endforeach
                     </ul>
 
-
                     <div class="tab-content">
-                        @if(Auth::user()->field?->name == 'Accra')
-                        <div class="tab-pane fade show active" id="navs-pills-justified-accra" role="tabpanel">
+                        @foreach($offices as $office)
+                        <div class="tab-pane fade {{ $loop->first ? 'show active' : '' }}" id="navs-pills-justified-office-{{ $office->id }}" role="tabpanel">
                             <div class="table-responsive">
-                                <table id="myTableiAccra" class="display">
+                                <table class="display office-transactions">
                                     <thead>
                                         <tr>
-                                            <!-- <th>#</th> -->
                                             <th>Invoice No.</th>
                                             <th>Receipt No.</th>
                                             <th>Client Name</th>
@@ -529,289 +419,28 @@
                                         </tr>
                                     </thead>
                                     <tbody class="table-border-bottom-0">
-                                        @foreach($accraTransactions as $accra)
-
+                                        @foreach($office->rows as $transaction)
                                         <tr>
-                                            <td> FWSSi{{$accra->invoice_id}} </td>
-                                            <td> FWSSR{{$accra->receipt_id}} </td>
-                                            <td> {{$accra->client->name}} </td>
-                                            <td> {{$accra->client->business_name}} </td>
-                                            <td> GH&#8373; {{$accra->invoice_amount}} </td>
-                                            <td> GH&#8373;{{$accra->receipt_amount}} </td>
-                                            <td> {{$accra->created_at->diffForHumans()}} </td>
-                                            <td> {{$accra->balance}} </td>
-                                            @if($accra->status == 'completed')
-                                            <td> <span class="badge bg-label-success"> {{$accra->status}} </span> </td>
+                                            <td> FWSSi{{$transaction->invoice_id}} </td>
+                                            <td> FWSSR{{$transaction->receipt_id}} </td>
+                                            <td> {{$transaction->client?->name}} </td>
+                                            <td> {{$transaction->client?->business_name}} </td>
+                                            <td> GH&#8373; {{$transaction->invoice_amount}} </td>
+                                            <td> GH&#8373;{{$transaction->receipt_amount}} </td>
+                                            <td> {{$transaction->created_at?->diffForHumans()}} </td>
+                                            <td> {{$transaction->balance}} </td>
+                                            @if($transaction->status == 'completed')
+                                            <td> <span class="badge bg-label-success"> {{$transaction->status}} </span> </td>
                                             @else
-                                            <td> <span class="badge bg-label-danger"> {{$accra->status}} </span> </td>
-                                            @endif
-                                        </tr>
-
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        @endif
-
-
-                        <div class="tab-pane fade" id="navs-pills-justified-botwe" role="tabpanel">
-
-                            <div class="table-responsive text-nowrap">
-                                <table id="myTableiBotwe" class="display">
-                                    <thead>
-                                        <tr>
-                                            <!-- <th>#</th> -->
-                                            <th>Invoice No.</th>
-                                            <th>Receipt No.</th>
-                                            <th>Client Name</th>
-                                            <th>Business Name </th>
-                                            <th>Invoice Amount </th>
-                                            <th>Receipt Amount</th>
-                                            <th>Date</th>
-                                            <th>Balance</th>
-                                            <th> Status </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="table-border-bottom-0">
-
-                                        @foreach($botweTransactions as $botwe)
-                                        <tr>
-                                            <td> FWSSi{{$botwe->invoice_id}} </td>
-                                            <td> FWSSR{{$botwe->receipt_id}} </td>
-                                            <td> {{$botwe->client->name}} </td>
-                                            <td> {{$botwe->client->business_name}} </td>
-                                            <td> GH&#8373; {{$botwe->invoice_amount}} </td>
-                                            <td> GH&#8373;{{$botwe->receipt_amount}} </td>
-                                            <td> {{$botwe->created_at->diffForHumans()}} </td>
-                                            <td> {{$botwe->balance}} </td>
-                                            @if($botwe->status == 'completed')
-                                            <td> <span class="badge bg-label-success"> {{$botwe->status}} </span> </td>
-                                            @else
-                                            <td> <span class="badge bg-label-danger"> {{$botwe->status}} </span> </td>
-                                            @endif
-                                        </tr>
-                                        @endforeach
-
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <div class="tab-pane fade" id="navs-pills-justified-shyhills" role="tabpanel">
-                            <div class="table-responsive text-nowrap">
-                                <table id="myTableiShyhills" class="display">
-                                    <thead>
-                                        <tr>
-                                            <!-- <th>#</th> -->
-                                            <th>Invoice No.</th>
-                                            <th>Receipt No.</th>
-                                            <th>Client Name</th>
-                                            <th>Business Name </th>
-                                            <th>Invoice Amount </th>
-                                            <th>Receipt Amount</th>
-                                            <th> Date </th>
-                                            <th>Balance</th>
-                                            <th> Status </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="table-border-bottom-0">
-                                        @foreach($shyhillsTransactions as $shyhills)
-                                        <tr>
-                                            <td> FWSSi{{$shyhills->invoice_id}} </td>
-                                            <td> FWSSR{{$shyhills->receipt_id}} </td>
-                                            <td> {{$shyhills->client->name}} </td>
-                                            <td> {{$shyhills->client->business_name}} </td>
-                                            <td> GH&#8373; {{$shyhills->invoice_amount}} </td>
-                                            <td> GH&#8373;{{$shyhills->receipt_amount}} </td>
-                                            <td> {{$shyhills->created_at->diffForHumans()}} </td>
-                                            <td> {{$shyhills->balance}} </td>
-                                            @if($shyhills->status == 'completed')
-                                            <td> <span class="badge bg-label-success"> {{$shyhills->status}} </span> </td>
-                                            @else
-                                            <td> <span class="badge bg-label-danger"> {{$shyhills->status}} </span> </td>
+                                            <td> <span class="badge bg-label-danger"> {{$transaction->status}} </span> </td>
                                             @endif
                                         </tr>
                                         @endforeach
                                     </tbody>
                                 </table>
                             </div>
-
                         </div>
-
-                        <div class="tab-pane fade" id="navs-pills-justified-tema" role="tabpanel">
-                            <div class="table-responsive text-nowrap">
-                                <table id="myTableiTema" class="display">
-                                    <thead>
-                                        <tr>
-                                            <!-- <th>#</th> -->
-                                            <th>Invoice No.</th>
-                                            <th>Receipt No.</th>
-                                            <th>Client Name</th>
-                                            <th>Business Name </th>
-                                            <th>Invoice Amount </th>
-                                            <th>Receipt Amount</th>
-                                            <th> Date </th>
-                                            <th>Balance</th>
-                                            <th> Status </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="table-border-bottom-0">
-                                        @foreach($temaTransactions as $tema)
-                                        <tr>
-                                            <td> FWSSi{{$tema->invoice_id}} </td>
-                                            <td> FWSSR{{$tema->receipt_id}} </td>
-                                            <td> {{$tema->client->name}} </td>
-                                            <td> {{$tema->client->business_name}} </td>
-                                            <td> GH&#8373; {{$tema->invoice_amount}} </td>
-                                            <td> GH&#8373;{{$tema->receipt_amount}} </td>
-                                            <td> {{$tema->created_at->diffForHumans()}} </td>
-                                            <td> {{$tema->balance}} </td>
-                                            @if($tema->status == 'completed')
-                                            <td> <span class="badge bg-label-success"> {{$tema->status}} </span> </td>
-                                            @else
-                                            <td> <span class="badge bg-label-danger"> {{$tema->status}} </span> </td>
-                                            @endif
-                                        </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-
-                        </div>
-
-                        <div class="tab-pane fade" id="navs-pills-justified-takoradi" role="tabpanel">
-                            <div class="table-responsive text-nowrap">
-                                <table id="myTableiTakoradi" class="display">
-                                    <thead>
-                                        <tr>
-                                            <!-- <th>#</th> -->
-                                            <th>Invoice No.</th>
-                                            <th>Receipt No.</th>
-                                            <th>Client Name</th>
-                                            <th>Business Name </th>
-                                            <th>Invoice Amount </th>
-                                            <th>Receipt Amount</th>
-                                            <th>Date</th>
-                                            <th>Balance</th>
-                                            <th> Status </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="table-border-bottom-0">
-
-                                        @foreach($takoradiTransactions as $takoradi)
-                                        <tr>
-                                            <td> FWSSi{{$takoradi->invoice_id}} </td>
-                                            <td> FWSSR{{$takoradi->receipt_id}} </td>
-                                            <td> {{$takoradi->client->name}} </td>
-                                            <td> {{$takoradi->client->business_name}} </td>
-                                            <td> GH&#8373; {{$takoradi->invoice_amount}} </td>
-                                            <td> GH&#8373;{{$takoradi->receipt_amount}} </td>
-                                            <td> {{$takoradi->created_at->diffForHumans()}} </td>
-                                            <td> {{$takoradi->balance}} </td>
-                                            @if($takoradi->status == 'completed')
-                                            <td> <span class="badge bg-label-success"> {{$takoradi->status}} </span> </td>
-                                            @else
-                                            <td> <span class="badge bg-label-danger"> {{$takoradi->status}} </span> </td>
-                                            @endif
-                                        </tr>
-                                        @endforeach
-
-                                    </tbody>
-                                </table>
-                            </div>
-
-                        </div>
-
-                        <div class="tab-pane fade" id="navs-pills-justified-koforidua" role="tabpanel">
-
-                            <div class="table-responsive text-nowrap">
-                                <table id="myTableiKoforidua" class="display">
-                                    <thead>
-                                        <tr>
-                                            <!-- <th>#</th> -->
-                                            <th>Invoice No.</th>
-                                            <th>Receipt No.</th>
-                                            <th>Client Name</th>
-                                            <th>Business Name </th>
-                                            <th>Invoice Amount </th>
-                                            <th>Receipt Amount</th>
-                                            <th>Date</th>
-                                            <th>Balance</th>
-                                            <th> Status </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="table-border-bottom-0">
-
-                                        @foreach($koforiduaTransactions as $koforidua)
-                                        <tr>
-                                            <td> FWSSi{{$koforidua->invoice_id}} </td>
-                                            <td> FWSSR{{$koforidua->receipt_id}} </td>
-                                            <td> {{$koforidua->client->name}} </td>
-                                            <td> {{$koforidua->client->business_name}} </td>
-                                            <td> GH&#8373; {{$koforidua->invoice_amount}} </td>
-                                            <td> GH&#8373;{{$koforidua->receipt_amount}} </td>
-                                            <td> {{$koforidua->created_at->diffForHumans()}} </td>
-                                            <td> {{$koforidua->balance}} </td>
-                                            @if($koforidua->status == 'completed')
-                                            <td> <span class="badge bg-label-success"> {{$koforidua->status}} </span> </td>
-                                            @else
-                                            <td> <span class="badge bg-label-danger"> {{$koforidua->status}} </span> </td>
-                                            @endif
-                                        </tr>
-                                        @endforeach
-
-                                    </tbody>
-                                </table>
-                            </div>
-
-                        </div>
-
-                        <div class="tab-pane fade" id="navs-pills-justified-kumasi" role="tabpanel">
-
-                            <div class="table-responsive text-nowrap">
-                                <table id="myTableiKumasi" class="display">
-                                    <thead>
-                                        <tr>
-                                            <!-- <th>#</th> -->
-                                            <th>Invoice No.</th>
-                                            <th>Receipt No.</th>
-                                            <th>Client Name</th>
-                                            <th>Business Name </th>
-                                            <th>Invoice Amount </th>
-                                            <th>Receipt Amount</th>
-                                            <th>Date</th>
-                                            <th>Balance</th>
-                                            <th> Status </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="table-border-bottom-0">
-
-                                        @foreach($kumasiTransactions as $kumasi)
-                                        <tr>
-                                            <td> FWSSi{{$kumasi->invoice_id}} </td>
-                                            <td> FWSSR{{$kumasi->receipt_id}} </td>
-                                            <td> {{$kumasi->client->name}} </td>
-                                            <td> {{$kumasi->client->business_name}} </td>
-                                            <td> GH&#8373; {{$kumasi->invoice_amount}} </td>
-                                            <td> GH&#8373;{{$kumasi->receipt_amount}} </td>
-                                            <td> {{$kumasi->created_at->diffForHumans()}} </td>
-                                            <td> {{$kumasi->balance}} </td>
-                                            @if($kumasi->status == 'completed')
-                                            <td> <span class="badge bg-label-success"> {{$kumasi->status}} </span> </td>
-                                            @else
-                                            <td> <span class="badge bg-label-danger"> {{$kumasi->status}} </span> </td>
-                                            @endif
-                                        </tr>
-                                        @endforeach
-
-                                    </tbody>
-                                </table>
-                            </div>
-
-                        </div>
-
-
+                        @endforeach
                     </div>
                 </div>
             </div>
@@ -825,13 +454,7 @@
 
     <script src="{{asset('vendor/js/datatables.js')}}"></script>
     <script>
-        let myTableiAccra = new DataTable('#myTableiAccra');
-        let myTableiBotwe = new DataTable('#myTableiBotwe');
-        let myTableiShyhills = new DataTable('#myTableiShyhills');
-        let myTableiTema = new DataTable('#myTableiTema');
-        let myTableiTakoradi = new DataTable('#myTableiTakoradi');
-        let myTableiKoforidua = new DataTable('#myTableiKoforidua');
-        let myTableiKumasi = new DataTable('#myTableiKumasi');
+        document.querySelectorAll('table.office-transactions').forEach(function (t) { new DataTable(t); });
     </script>
     @endsection
 </x-sales-dashboard>

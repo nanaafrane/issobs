@@ -33,6 +33,7 @@
             </div>
         @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
         <!-- <div class="row">
+            @foreach($offices as $office)
             <div class="col-lg-2">
                 <div style="background: #152356; color: white;" class="card h-100">
                     <div class="card-body">
@@ -44,128 +45,16 @@
                                     class="rounded" />
                             </div>
                         </div>
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5;  {{ number_format( $accra->sum('total') - $accra->sum('dAmount') ,2)  }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$accra->count()}} </strong> </small>
+                        <p class="mb-1"><strong> {{ $office->label }} </strong> </p>
+                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5;  {{ number_format( $office->rows->sum('total') - $office->rows->sum('dAmount') ,2)  }} </strong> </h4>
+                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$office->rows->count()}} </strong> </small>
                     </div>
                 </div>
             </div>
-
-            <div class="col-lg-2">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> BOTWE </strong></p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $botwe->sum('total') - $botwe->sum('dAmount') ,2)  }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$botwe->count()}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> TEMA </strong></p>
-                        <h4 class="card-title mb-3 text-white"> <strong>&#x20B5;  {{ number_format( $tema->sum('total') - $tema->sum('dAmount') ,2)  }}  </strong> </h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$tema->count()}}  </strong> </small>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-2">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> SHAIHILLS </strong></p>
-                        <h4 class="card-title mb-3 text-white"> <strong>&#x20B5; {{ number_format( $shaihills->sum('total') - $shaihills->sum('dAmount') ,2)  }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$shaihills->count()}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-
-            <div class="col-lg-2">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1">TAKORADI</p>
-                        <h4 class="card-title mb-3 text-white"> <strong> &#x20B5; {{ number_format( $takoradi->sum('total') - $takoradi->sum('dAmount') ,2)  }} </strong></h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : {{$takoradi->count()}} </small>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-2">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"> <strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $koforidua->sum('total') - $koforidua->sum('dAmount') ,2)  }} </strong></h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$koforidua->count()}}  </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2 m-3">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $kumasi->sum('total') - $kumasi->sum('dAmount') ,2)  }} </strong></h4>
-                        <small class="fw-medium"> TOTAL RECEIPTS : <strong> {{$kumasi->count()}} </strong> </small>
-                    </div>
-                </div>
-            </div>
+            @endforeach
 
         </div> -->
-        @elseif(Auth::user()->field?->name == 'Accra')
+        @elseif(isset($mine))
         <!-- <div class="row">
             <div class="col-xxl-12 mb-6 order-0">
                 <div style="background: #152356; color: white;" class="card h-100">
@@ -178,120 +67,7 @@
                                     class="rounded" />
                             </div>
                         </div>
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $receipts->sum('total') - $receipts->sum('dAmount') ,2) }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL PAYMENTS : <strong> {{ $receipts->count()}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div> -->
-        @endif
-
-        @if(Auth::user()->field?->name == 'Botwe')
-        <!-- <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> BOTWE </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $receipts->sum('total') - $receipts->sum('dAmount') ,2) }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL PAYMENTS : <strong> {{ $receipts->count()}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div> -->
-        @endif
-
-        @if(Auth::user()->field?->name == 'Tema')
-        <!-- <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> TEMA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $receipts->sum('total') - $receipts->sum('dAmount') ,2) }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL PAYMENTS : <strong> {{ $receipts->count()}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div> -->
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Takoradi')
-        <!-- <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> TAKORADI </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $receipts->sum('total') - $receipts->sum('dAmount') ,2) }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL PAYMENTS : <strong> {{ $receipts->count()}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div> -->
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Koforidua')
-        <!-- <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $receipts->sum('total') - $receipts->sum('dAmount') ,2) }} </strong> </h4>
-                        <small class="fw-medium"> TOTAL PAYMENTS : <strong> {{ $receipts->count()}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div> -->
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Kumasi')
-        <!-- <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: #152356; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/wallet-info.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
+                        <p class="mb-1"><strong> {{ $mine->label }} </strong> </p>
                         <h4 class="card-title mb-3 text-white"><strong>&#x20B5; {{ number_format( $receipts->sum('total') - $receipts->sum('dAmount') ,2) }} </strong> </h4>
                         <small class="fw-medium"> TOTAL PAYMENTS : <strong> {{ $receipts->count()}}</strong> </small>
                     </div>

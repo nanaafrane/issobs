@@ -51,9 +51,6 @@ class SalaryController extends Controller
     {
         $this->middleware('auth');
     }
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
         // KPI cards: ONE grouped query instead of loading every employee + 7 count queries.
@@ -63,17 +60,16 @@ class SalaryController extends Controller
             ->selectRaw('field_id, COUNT(*) as cnt')->groupBy('field_id')
             ->pluck('cnt', 'field_id');
 
-        $employeeAccra = (int) ($activeByField[1] ?? 0);
-        $employeeBotwe = (int) ($activeByField[2] ?? 0);
-        $employeeTema = (int) ($activeByField[3] ?? 0);
-        $employeeTakoradi = (int) ($activeByField[4] ?? 0);
-        $employeeKoforidua = (int) ($activeByField[5] ?? 0);
-        $employeeKumasi = (int) ($activeByField[6] ?? 0);
-        $employeeShyhills = (int) ($activeByField[7] ?? 0);
+        // A card per office (every office, App\Support\Offices): active employees.
+        $offices = \App\Support\Offices::split([])->map(function ($office) use ($activeByField) {
+            $office->employee = (int) ($activeByField[$office->id] ?? 0);
+
+            return $office;
+        });
 
         $fields = Field::orderBy('name')->get(['id', 'name']);
 
-        return view('salaries.index', compact('employeeAccra', 'employeeBotwe', 'employeeTema', 'employeeTakoradi', 'employeeKoforidua', 'employeeKumasi', 'employeeShyhills', 'fields'));
+        return view('salaries.index', compact('offices', 'fields'));
     }
 
     /* ------------------------------------------------------------------
@@ -322,47 +318,20 @@ class SalaryController extends Controller
     }
 
 
-    /**
-     * Show the view for creating a new resource.
-     */
-    public function CreateSalaries (Request $request)
+    public function CreateSalaries(Request $request)
     {
-        // dd($request->all());
-         $month = Carbon::parse($request->month);
-        // dd($month);
+        $month = Carbon::parse($request->month);
+        $salaries = Salary::whereIn('payment_status', ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
 
-        $salaries =  Salary::whereIn('payment_status', ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesAccra =  Salary::where('field_id', 1)->whereIn('payment_status',  ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesAccraSum = $salariesAccra->sum('cost_to_company');
-        $salariesAccraCount = $salariesAccra->count();
-        // dd( $salariesAccra->sum('cost_to_company'));
+        // A card per office (every office, App\Support\Offices): cost to company and count.
+        $offices = \App\Support\Offices::split($salaries, 'field_id')->map(function ($office) {
+            $office->salariesSum = $office->rows->sum('cost_to_company');
+            $office->salariesCount = $office->rows->count();
 
-        $salariesBotwe =  Salary::where('field_id', 2)->whereIn('payment_status',  ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesBotweSum = $salariesBotwe->sum('cost_to_company');
-        $salariesBotweCount = $salariesBotwe->count();
+            return $office;
+        });
 
-        $salariesTema =  Salary::where('field_id', 3)->whereIn('payment_status',  ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesTemaSum = $salariesTema->sum('cost_to_company');
-        $salariesTemaCount = $salariesTema->count();
-
-        $salariesTakoradi =  Salary::where('field_id', 4)->whereIn('payment_status',  ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesTakoradiSum = $salariesTakoradi->sum('cost_to_company');
-        $salariesTakoradiCount = $salariesTakoradi->count();
-
-        $salariesKoforidua =  Salary::where('field_id', 5)->whereIn('payment_status',  ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesKoforiduaSum = $salariesKoforidua->sum('cost_to_company');
-        $salariesKoforiduaCount = $salariesKoforidua->count();  
-
-        $salariesKumasi =  Salary::where('field_id', 6)->whereIn('payment_status',  ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesKumasiSum = $salariesKumasi->sum('cost_to_company');
-        $salariesKumasiCount = $salariesKumasi->count();    
-
-        $salariesShyhills =  Salary::where('field_id', 7)->whereIn('payment_status',  ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
-        $salariesShyhillsSum = $salariesShyhills->sum('cost_to_company');
-        $salariesShyhillsCount = $salariesShyhills->count();    
-        // // dd($salaries->paymentInfo());
-        return view('salaries.create', compact('salaries', 'salariesAccraSum', 'salariesAccraCount', 'salariesBotweSum', 'salariesBotweCount', 'salariesTemaSum', 'salariesTemaCount', 'salariesTakoradiSum', 'salariesTakoradiCount', 'salariesKoforiduaSum', 'salariesKoforiduaCount', 'salariesKumasiSum', 'salariesKumasiCount', 'salariesShyhillsSum', 'salariesShyhillsCount', 'month'));
-
+        return view('salaries.create', compact('salaries', 'offices', 'month'));
     }
 
     /**
@@ -1281,125 +1250,37 @@ class SalaryController extends Controller
     }
 
 
-        /**
-     * get all invoices and salaries for incoming month request.
-     */
     public function InvToParollMonth(InvoiceToPayrollSearchRequest $request)
     {
-        // dd($request->all()); 
-
-        // get invoices for incoming month
         $month = Carbon::parse($request->month)->format('F, Y');
-        // $invoices = Invoice::where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
+        $invoiceMonth = Carbon::parse($request->month)->format('Y-m-d');
+        $salaryMonth = Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s');
+
         $invoices = Invoice::select('client_id', DB::raw('SUM(total) as total_invoice'))
-                            ->groupBy('client_id')
-                            ->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-
+            ->groupBy('client_id')->where('invoice_month', $invoiceMonth)->get();
         $invoicesTotal = $invoices->sum('total_invoice');
-        // $invoicesCount = $invoices->count();
-        // dd( $invoices);
 
-        // foreach($invoices as $invoice)
-        //     {
-        //         echo $invoice . "<br>";
-        //     }
-        $Accrainvoices = Invoice::whereRelation('client', 'field_id', '1')->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-        $AccrainvoicesTotal = $Accrainvoices->sum('total');
-        $AccrainvoicesCount = $Accrainvoices->count();
-        // dd($Accrainvoices->count(), $Accrainvoices->sum('total'));
-
-        $Botweinvoices = Invoice::whereRelation('client', 'field_id', '2')->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-        $BotweinvoicesTotal = $Botweinvoices->sum('total');
-        $BotweinvoicesCount = $Botweinvoices->count();
-
-        $Temainvoices = Invoice::whereRelation('client', 'field_id', '3')->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-        $TemainvoicesTotal = $Temainvoices->sum('total');
-        $TemainvoicesCount = $Temainvoices->count();
-
-        $Takoradinvoces = Invoice::whereRelation('client', 'field_id', '4')->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-        $TakoradinvocesTotal = $Takoradinvoces->sum('total');
-        $TakoradinvocesCount = $Takoradinvoces->count();
-        $Koforiduainvoices = Invoice::whereRelation('client', 'field_id', '5')->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-        $KoforiduainvoicesTotal = $Koforiduainvoices->sum('total');
-        $KoforiduainvoicesCount = $Koforiduainvoices->count();  
-
-        $Kumasinvoices = Invoice::whereRelation('client', 'field_id', '6')->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-        $KumasinvoicesTotal = $Kumasinvoices->sum('total');             
-        $KumasinvoicesCount = $Kumasinvoices->count();
-
-        $Shyhillsinvoices = Invoice::whereRelation('client', 'field_id', '7')->where('invoice_month', Carbon::parse($request->month)->format('Y-m-d'))->get();
-        $ShyhillsinvoicesTotal = $Shyhillsinvoices->sum('total');             
-        $ShyhillsinvoicesCount = $Shyhillsinvoices->count();    
-
-
-
-        // get salaries for incoming month
         $salaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))
-                            ->groupBy('client_id')
-                            ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                            ->get();
+            ->groupBy('client_id')->where('salary_month', $salaryMonth)->get();
         $salariesTotal = $salaries->sum('total_salary');
 
-        $Accrasalaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))
-                        ->groupBy('client_id')
-                        ->where('field_id', 1)
-                        ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                        ->get();
-        // dd( $Accrasalaries);
-        $AccrasalariesTotal = $Accrasalaries->sum('total_salary');
-        $AccrasalariesCount = $Accrasalaries->count();
+        // Per office (every office, App\Support\Offices): invoices of the month by the client's
+        // office; salaries by the salary's office, counted per client as before.
+        $monthInvoices = Invoice::with('client')->where('invoice_month', $invoiceMonth)->get();
+        $salaryByOffice = Salary::select('field_id', 'client_id', DB::raw('SUM(cost_to_company) as total_salary'))
+            ->where('salary_month', $salaryMonth)->groupBy('field_id', 'client_id')->get()->groupBy('field_id');
 
-        $Botwesalaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))   
-                        ->groupBy('client_id')
-                        ->where('field_id', 2)
-                        ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                        ->get();    
-        $BotwesalariesTotal = $Botwesalaries->sum('total_salary');
-        $BotwesalariesCount = $Botwesalaries->count();
+        $offices = \App\Support\Offices::split($monthInvoices, 'client.field_id')->map(function ($office) use ($salaryByOffice) {
+            $office->invoicesTotal = $office->rows->sum('total');
+            $office->invoicesCount = $office->rows->count();
+            $perClient = $salaryByOffice->get($office->id, collect());
+            $office->salariesTotal = $perClient->sum('total_salary');
+            $office->salariesCount = $perClient->count();
 
-        $Temasalaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))   
-                        ->groupBy('client_id')
-                        ->where('field_id', 3)
-                        ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                        ->get();
-        $TemasalariesTotal = $Temasalaries->sum('total_salary');
-        $TemasalariesCount = $Temasalaries->count();
+            return $office;
+        });
 
-        $Takoradisalaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))   
-                        ->groupBy('client_id')
-                        ->where('field_id', 4)
-                        ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                        ->get();
-        $TakoradisalariesTotal = $Takoradisalaries->sum('total_salary');
-        $TakoradisalariesCount = $Takoradisalaries->count();
-
-
-        $Koforiduasalaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))   
-                        ->groupBy('client_id')
-                        ->where('field_id', 5)
-                        ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                        ->get();
-        $KoforiduasalariesTotal = $Koforiduasalaries->sum('total_salary');
-        $KoforiduasalariesCount = $Koforiduasalaries->count();
-
-        $Kumasalaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))   
-                        ->groupBy('client_id')
-                        ->where('field_id', 6)
-                        ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                        ->get();
-        $KumasalariesTotal = $Kumasalaries->sum('total_salary');
-        $KumasalariesCount = $Kumasalaries->count();
-
-        $Shyhillssalaries = Salary::select('client_id', DB::raw('SUM(cost_to_company) as total_salary'))   
-                        ->groupBy('client_id')
-                        ->where('field_id', 7)
-                        ->where('salary_month', Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s'))
-                        ->get();
-        $ShyhillssalariesTotal = $Shyhillssalaries->sum('total_salary');
-        $ShyhillssalariesCount = $Shyhillssalaries->count();  
-      
-        // dd($salaries);
-        return view('salaries.invpayrollview', compact('month', 'invoices', 'AccrainvoicesTotal', 'AccrainvoicesCount', 'BotweinvoicesTotal', 'BotweinvoicesCount', 'TemainvoicesTotal', 'TemainvoicesCount', 'TakoradinvocesTotal', 'TakoradinvocesCount', 'KoforiduainvoicesTotal', 'KoforiduainvoicesCount', 'KumasinvoicesTotal', 'KumasinvoicesCount', 'ShyhillsinvoicesTotal', 'ShyhillsinvoicesCount',  'salaries',  'invoicesTotal', 'salariesTotal', 'AccrasalariesTotal', 'AccrasalariesCount', 'BotwesalariesTotal', 'BotwesalariesCount', 'TemasalariesTotal', 'TemasalariesCount', 'TakoradisalariesTotal', 'TakoradisalariesCount', 'KoforiduasalariesTotal', 'KoforiduasalariesCount', 'KumasalariesTotal', 'KumasalariesCount', 'ShyhillssalariesTotal', 'ShyhillssalariesCount'));
+        return view('salaries.invpayrollview', compact('month', 'invoices', 'invoicesTotal', 'salaries', 'salariesTotal', 'offices'));
     }
 
 

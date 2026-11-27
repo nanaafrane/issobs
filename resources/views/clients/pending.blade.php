@@ -43,90 +43,20 @@
 
             <div class="col-12">
                 <div class="row">
+                    @foreach(\App\Support\Offices::split([]) as $office)
                     <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
                         <div class="card bg-dark shadow-sm">
                             <div class="card-body text-center p-8">
-                                <h6 class="mb-2 text-white fw-bold">ACCRA</h6>
+                                <h6 class="mb-2 text-white fw-bold">{{ $office->label }}</h6>
                                 <div class="mb-2">
-                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', '1')->count() }}</span>
+                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', $office->id)->count() }}</span>
                                     <span class="badge bg-white text-dark">{{ 0 }}</span>
                                 </div>
                                 <small class="text-white text-muted d-block">CLIENTS - GUARDS</small>
                             </div> 
                         </div>
                     </div>
-                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                        <div class="card bg-dark shadow-sm ">
-                            <div class="card-body text-center p-8">
-                                <h6 class="mb-2 text-white fw-bold">BOTWE</h6>
-                                <div class="mb-2">
-                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', '2')->count() }}</span>
-                                    <span class="badge bg-white text-dark">{{ 0 }}</span>
-                                </div>
-                                <small class="text-white text-muted d-block">CLIENTS - GUARDS</small>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                        <div class="card bg-dark shadow-sm ">
-                            <div class="card-body text-center p-8">
-                                <h6 class="mb-2 text-white fw-bold">TEMA</h6>
-                                <div class="mb-2">
-                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', '3')->count() }}</span>
-                                    <span class="badge bg-white text-dark">{{ 0 }}</span>
-                                </div>
-                                <small class="text-white text-muted d-block">CLIENTS - GUARDS</small>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                        <div class="card bg-dark shadow-sm ">
-                            <div class="card-body text-center p-8">
-                                <h6 class="mb-2 text-white fw-bold">SHAIHILLS</h6>
-                                <div class="mb-2">
-                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', '7')->count() }}</span>
-                                    <span class="badge bg-white text-dark">{{ 0 }}</span>
-                                </div>
-                                <small class="text-white text-muted d-block">CLIENTS - GUARDS </small>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                        <div class="card bg-dark shadow-sm ">
-                            <div class="card-body text-center p-8">
-                                <h6 class="mb-2 text-white fw-bold">TAKORADI</h6>
-                                <div class="mb-2">
-                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', '4')->count() }}</span>
-                                    <span class="badge bg-white text-dark">{{ 0 }}</span>
-                                </div>
-                                <small class="text-white text-muted d-block">CLIENTS - GUARDS</small>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                        <div class="card bg-dark shadow-sm ">
-                            <div class="card-body text-center p-8">
-                                <h6 class="mb-2 text-white fw-bold">KOFORIDUA</h6>
-                                <div class="mb-2">
-                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', '5')->count() }}</span>
-                                    <span class="badge bg-white text-dark">{{ 0 }}</span>
-                                </div>
-                                <small class="text-white text-muted d-block">CLIENTS - GUARDS</small>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                        <div class="card bg-dark shadow-sm ">
-                            <div class="card-body text-center p-8">
-                                <h6 class="mb-2 text-white fw-bold">KUMASI</h6>
-                                <div class="mb-2">
-                                    <span class="badge bg-white text-dark">{{ $clients->where('field_id', '6')->count() }}</span>
-                                    <span class="badge bg-white text-dark">{{ 0 }}</span>
-                                </div>
-                                <small class="text-white text-muted d-block">CLIENTS - GUARDS</small>
-                            </div>
-                        </div>
-                    </div>
+                    @endforeach
                 </div>
             </div>
 

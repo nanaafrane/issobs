@@ -35,6 +35,8 @@ use function Symfony\Component\Clock\now;
 
 class ReceiptController extends Controller
 {
+    use \App\Http\Controllers\Concerns\OfficeGroups;
+
     use SearchesDates;
 
 
@@ -104,7 +106,7 @@ class ReceiptController extends Controller
             return null; // every office, with the per-office drill-down
         }
 
-        return $user?->field_id === 3 ? [3, 7] : array_filter([$user?->field_id]);
+        return \App\Support\Offices::idsFor($user);
     }
 
 
@@ -179,82 +181,18 @@ class ReceiptController extends Controller
     }
 
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
-        //
         $user = Auth::user();
 
-        if($user->role->name == 'Finance Manager' || $user->role->name == 'Invoice' )
-        {
-            $accra = null;
-            $botwe = null;
-            $tema = null;
-            $shaihills = null;
-            $takoradi = null;
-            $koforidua = null;
-            $kumasi = null;
+        // Head office: every approved receipt. Everyone else: their office and its sub-offices
+        // (App\Support\Offices; this used to be one branch per office name).
+        $receipts = Receipt::with('client')->where('ho_status', 'approved')
+            ->when(! $user->hasRole(['Finance Manager', 'Invoice']),
+                fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->get();
 
-            $receipts = Receipt::where('ho_status', 'approved')->get();
-            $accra = Receipt::whereRelation('client', 'field_id', '1')->where('ho_status', 'approved')->get();
-            $botwe = Receipt::whereRelation('client', 'field_id', '2')->where('ho_status', 'approved')->get();
-
-            $tema = Receipt::whereRelation('client', 'field_id', '3')->where('ho_status', 'approved')->get();
-            $shaihills = Receipt::whereRelation('client', 'field_id', '7')->where('ho_status', 'approved')->get();
-            // $temashai = $tema->concat($shaihills);
-            $takoradi = Receipt::whereRelation('client', 'field_id', '4')->where('ho_status', 'approved')->get();
-            $koforidua = Receipt::whereRelation('client', 'field_id', '5')->where('ho_status', 'approved')->get();
-            $kumasi = Receipt::whereRelation('client', 'field_id', '6')->where('ho_status', 'approved')->get();
-            // foreach
-            // if($user->feild->name == 'Accra')
-            // {
-
-            // }
-
-
-
-            return view('sales.receipt_list', compact('receipts', 'accra', 'botwe', 'tema', 'shaihills', 'takoradi', 'koforidua', 'kumasi'));
-        }
-
-        if($user->field?->name == 'Accra' )
-        {
-            $receipts = Receipt::whereRelation('client', 'field_id', '1')->where('ho_status', 'approved')->get();
-        }
-
-        if ($user->field?->name == 'Botwe')
-        {
-            $receipts = Receipt::whereRelation('client', 'field_id', '2')->where('ho_status', 'approved')->get();
-        }
-
-        if ($user->field?->name == 'Tema')
-        {
-            // $receipts = [];
-            $receiptsTema = Receipt::whereRelation('client', 'field_id', '3')->where('ho_status', 'approved')->get();
-             $receipts1 =  collect($receiptsTema) ;
-            $receiptsShaihills = Receipt::whereRelation('client', 'field_id', '7')->where('ho_status', 'approved')->get();
-            $receipts2 = collect($receiptsShaihills) ;
-            $receipts = $receiptsTema->concat($receipts2);
-            // dd($receipts, $receipts1, $receipts2);
-        }
-
-        if ($user->field?->name == 'Takoradi')
-        {
-            $receipts = Receipt::whereRelation('client', 'field_id', '4')->where('ho_status', 'approved')->get();
-        }
-
-        if ($user->field?->name == 'Koforidua')
-        {
-            $receipts = Receipt::whereRelation('client', 'field_id', '5')->where('ho_status', 'approved')->get();
-        }
-
-        if ($user->field?->name == 'Kumasi')
-        {
-            $receipts = Receipt::whereRelation('client', 'field_id', '6')->where('ho_status', 'approved')->get();
-        }
-
-        return view('sales.receipt_list', compact('receipts'));
+        return view('sales.receipt_list', compact('receipts') + $this->officeTotals($receipts, 'total'));
     }
 
 
@@ -349,7 +287,7 @@ class ReceiptController extends Controller
  
         // Same office access rules as index(), including Tema's shared access to Shaihills.
         if (! $user?->hasRole(['Finance Manager', 'Invoice'])) {
-            $fieldIds = $user?->field_id === 3 ? [3, 7] : array_filter([$user?->field_id]);
+            $fieldIds = \App\Support\Offices::idsFor($user);
             $fieldIds ? $query->whereIn('clients.field_id', $fieldIds) : $query->whereRaw('1 = 0');
         }
  
@@ -572,152 +510,20 @@ class ReceiptController extends Controller
     }
 
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        //
         $user = Auth::user();
-        // dd($user->field?->name);
 
-        if ($user->role->name == 'Finance Manager' || $user->role->name == 'Invoice')
-        {
-            $invoices = Invoice::where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            return view('sales.receipt_create', compact('invoices'));
-        }
+        // Unpaid / part-paid invoices: all of them for head office, else those of the user's
+        // office and its sub-offices (App\Support\Offices; this used to be one branch per
+        // office name, so users of any other office got an empty page).
+        $invoices = Invoice::with('client')
+            ->whereIn('status', ['unpaid', 'uncompleted'])
+            ->when(! $user->hasRole(['Finance Manager', 'Invoice']),
+                fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->get();
 
-
-        if ($user->field?->name == 'Accra')
-        {
-
-            $invoicesAccra = Invoice::whereRelation('client', 'field_id', '1')->where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            // dd($invoicesAccra);
-            $invoices = [];
-
-            foreach($invoicesAccra as $accra)
-                {
-                    if($accra->client->field_id == '1')
-                    {
-                        $invoices[] = $accra;
-                    }
-                }
-            // dd($invoices);
-
-            return view('sales.receipt_create', compact('invoices'));
-            
-            // return "Accra";
-        }
-
-        if ($user->field?->name == 'Botwe')
-        {
-            $invoicesBotwe = Invoice::whereRelation('client', 'field_id', '2')->where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            // dd($invoicesBotwe);
-            $invoices = [];
-
-            foreach($invoicesBotwe as $botwe)
-                {
-                    if($botwe->client->field_id == '2')
-                    {
-                        $invoices[] = $botwe;
-                    }
-                }
-
-            return view('sales.receipt_create', compact('invoices'));
-           
-            // return "Botwe";
-
-        }
-
-        if ($user->field?->name == 'Tema')
-        {
-            $invoicesTema = Invoice::whereRelation('client', 'field_id', '3')->where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            $invoicesShaihills = Invoice::whereRelation('client', 'field_id', '7')->where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            // dd($invoicesTema);
-            $invoices = [];
-
-            foreach($invoicesTema as $tema)
-                {
-                    if($tema->client->field_id == '3')
-                    {
-                        $invoices[] = $tema;
-                    }
-                }
-            foreach($invoicesShaihills as $shai)
-                {
-                    if($shai->client->field_id == '7')
-                    {
-                        $invoices[] = $shai;
-                    }
-                }
-            
-            return view('sales.receipt_create', compact('invoices'));
-       
-        }
-
-        if ($user->field?->name == 'Takoradi')
-        {
-            $invoicesTakoradi = Invoice::whereRelation('client', 'field_id', '4')->where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            // dd($invoicesTakoradi);
-           
-            $invoices = [];
-
-            foreach($invoicesTakoradi as $takoradi)
-                {
-                    if($takoradi->client->field_id == '4')
-                    {
-                        $invoices[] = $takoradi;
-                    }
-                }
-
-            return view('sales.receipt_create', compact('invoices'));
-       
-            // return "Takoradi";
-       
-        }
-
-        if ($user->field?->name == 'Koforidua')
-        {
-            $invoicesKoforidua = Invoice::whereRelation('client', 'field_id', '5')->where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            // dd($invoicesKoforidua);
-            
-            $invoices = [];
-
-            foreach($invoicesKoforidua as $koforidua)
-                {
-                    if($koforidua->client->field_id == '5')
-                    {
-                        $invoices[] = $koforidua;
-                    }
-                }
-
-            return view('sales.receipt_create', compact('invoices'));
-           
-            // return "Koforidua";
-        
-        }
-
-        if ($user->field?->name == 'Kumasi')
-        {
-            $invoicesKumasi = Invoice::whereRelation('client', 'field_id', '6')->where('status', 'unpaid')->orwhere('status', 'uncompleted')->get();
-            // dd($invoicesKumasi);
-            $invoices = [];
-
-            foreach($invoicesKumasi as $kumasi)
-                {
-                    if($kumasi->client->field_id == '6')
-                    {
-                        $invoices[] = $kumasi;
-                    }
-                }
-            return view('sales.receipt_create', compact('invoices'));
-           
-            // return "Kumasi";
-        
-        }
-
-        // return view('sales.receipt_create', compact('invoices'));
-
+        return view('sales.receipt_create', compact('invoices'));
     }
 
 
@@ -886,7 +692,7 @@ class ReceiptController extends Controller
         if (! $clientId || $user?->hasRole(['Finance Manager', 'Invoice'])) {
             return;
         }
-        $fieldIds = $user?->field_id == 3 ? [3, 7] : array_filter([$user?->field_id]);
+        $fieldIds = \App\Support\Offices::idsFor($user);
         abort_unless(\App\Models\Client::whereKey($clientId)->whereIn('field_id', $fieldIds ?: [0])->exists(), 403);
     }
 
@@ -922,7 +728,7 @@ class ReceiptController extends Controller
         if ($user?->hasRole(['Finance Manager', 'Invoice'])) {
             return;
         }
-        $fieldIds = $user?->field_id == 3 ? [3, 7] : array_filter([$user?->field_id]);
+        $fieldIds = \App\Support\Offices::idsFor($user);
         abort_unless(\App\Models\Client::whereKey($receipt->client_id)->whereIn('field_id', $fieldIds ?: [0])->exists(), 403);
     }
 
@@ -972,426 +778,117 @@ class ReceiptController extends Controller
     // Search all receipts for a given month
     public function receiptSearch(InvoiceToPayrollSearchRequest $request)
     {
-       $month = Carbon::parse($request->month);
-        // dd($month);
-         $reportReceipt =  Receipt::whereMonth('receipt_month', $month->month)->get();
-         $reportReceiptCount = count($reportReceipt);
-         $reportReceiptTotal = $reportReceipt->sum('total');
-        // dd($reportReceipt);
+        $month = Carbon::parse($request->month);
+        $reportReceipt = Receipt::with(['client.field', 'invoice', 'user'])->whereMonth('receipt_month', $month->month)->get();
+        $reportReceiptCount = count($reportReceipt);
+        $reportReceiptTotal = $reportReceipt->sum('total');
 
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->whereMonth('receipt_month', $month->month)->get();
-        $accraTotal = $accra->sum('total');
-        $accraCount = count($accra);
-
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->whereMonth('receipt_month', $month->month)->get();
-        $botweTotal = $botwe->sum('total');
-        $botweCount = count($botwe);
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->whereMonth('receipt_month', $month->month)->get();
-        $temaTotal = $tema->sum('total');
-        $temaCount = count($tema);
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->whereMonth('receipt_month', $month->month)->get();
-        $takoradiTotal = $takoradi->sum('total');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->whereMonth('receipt_month', $month->month)->get();
-        $koforiduaTotal = $koforidua->sum('total');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->whereMonth('receipt_month', $month->month)->get();
-        $kumasiTotal = $kumasi->sum('total');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Receipt::whereRelation('client', 'field_id', 7)->whereMonth('receipt_month', $month->month)->get();
-        $shyhillsTotal = $shyhills->sum('total');
-        $shyhillsCount = count($shyhills);
-
-        return view('sales.receipt_dashboard_search', compact('reportReceipt', 'reportReceiptCount', 'month','reportReceiptTotal','accra', 'botwe', 'tema', 'shyhills','takoradi', 'koforidua', 'kumasi' ,'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'shyhillsTotal', 'shyhillsCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
+        return view('sales.receipt_dashboard_search', compact('reportReceipt', 'reportReceiptCount', 'month', 'reportReceiptTotal')
+            + $this->officeTotals($reportReceipt, 'total'));
     }
 
         // Search all receipts for a given month
     public function receiptListSearch(InvoiceToPayrollSearchRequest $request)
     {
-       $month = Carbon::parse($request->month);
-        // dd($month);
-         $receipts =  Receipt::whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-         $reportReceiptCount = count($receipts);
-         $reportReceiptTotal = $receipts->sum('total');
-        // dd($reportReceipt);
+        $month = Carbon::parse($request->month);
+        $receipts = Receipt::with('client')->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
+        $reportReceiptCount = count($receipts);
+        $reportReceiptTotal = $receipts->sum('total');
 
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-        $accraTotal = $accra->sum('total');
-        $accraCount = count($accra);
-
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-        $botweTotal = $botwe->sum('total');
-        $botweCount = count($botwe);
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-        $temaTotal = $tema->sum('total');
-        $temaCount = count($tema);
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-        $takoradiTotal = $takoradi->sum('total');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-        $koforiduaTotal = $koforidua->sum('total');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-        $kumasiTotal = $kumasi->sum('total');
-        $kumasiCount = count($kumasi);
-
-        $shaihills = Receipt::whereRelation('client', 'field_id', 7)->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
-        $shaihillsTotal = $shaihills->sum('total');
-        $shaihillsCount = count($shaihills);
-
-        return view('sales.receipt_list', compact('receipts', 'accra', 'botwe', 'tema', 'shaihills', 'takoradi', 'koforidua', 'kumasi'));
-
+        return view('sales.receipt_list', compact('receipts', 'reportReceiptCount', 'reportReceiptTotal', 'month')
+            + $this->officeTotals($receipts, 'total'));
     }
 
 
             // Search all receipts for a given month
     public function receiptPendingSearch(InvoiceToPayrollSearchRequest $request)
     {
+        $month = Carbon::parse($request->month);
+        $user = Auth::user();
+        $headOffice = $user->hasRole(['Finance Manager', 'Invoice', 'Director']);
 
-        $accra = null;
-        $botwe = null;
-        $tema = null;
-        $shaihills = null;
-        $takoradi = null;
-        $koforidua = null;
-        $kumasi = null;
+        $receipts = Receipt::with('client')->whereMonth('receipt_month', $month->month)
+            ->where(fn ($q) => $q->where('ho_status', '!=', 'approved')->orWhereNull('ho_status'))
+            ->when(! $headOffice, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->get();
 
-       $month = Carbon::parse($request->month);
-        // dd($month);
-         $receipts =  Receipt::whereMonth('receipt_month', $month->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-
-        $receiptsAccra = Receipt::whereRelation('client', 'field_id', 1)->whereMonth('receipt_month', $month->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-        $accraR = [];
-
-            foreach($receiptsAccra as $accra)
-                {
-                    if($accra->client->field_id == '1')
-                    {
-                        $accraR[] = $accra;
-                    }
-                }
-            $accra = collect($accraR);
-
-        $botweReceipt = Receipt::where('receipt_month', $request->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-           dd($botweReceipt);
-        $botweR = [];
-            foreach($botweReceipt as $botwe)
-                {
-                    if($botwe->client->field_id == '2')
-                    {
-                        $botweR[] = $botwe;
-                    }
-                }
-            $botwe = collect($botweR);
-        // dd($botwe);
-        $temaReceipt = Receipt::whereRelation('client', 'field_id', 3)->whereMonth('receipt_month', $month->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $temaR = [];
-            foreach($temaReceipt as $tema)
-                {
-                    if($tema->client->field_id == '3')
-                    {
-                        $temaR[] = $tema;
-                    }
-                }
-            $tema = collect($temaR);
-
-        $takoradiReceipt = Receipt::whereRelation('client', 'field_id', 4)->whereMonth('receipt_month', $month->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $takoradiR = [];
-            foreach($takoradiReceipt as $takoradi)
-                {
-                    if($takoradi->client->field_id == '4')
-                    {
-                        $takoradiR[] = $takoradi;
-                    }
-                }
-            $takoradi = collect($takoradiR);
-
-        $koforiduaReceipt = Receipt::whereRelation('client', 'field_id', 5)->whereMonth('receipt_month', $month->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $koforiduaR = [];
-            foreach($koforiduaReceipt as $koforidua)
-                {
-                    if($koforidua->client->field_id == '5')
-                    {
-                        $koforiduaR[] = $koforidua;
-                    }
-                }
-            $koforidua = collect($koforiduaR);
-
-        $kumasiReceipt = Receipt::whereRelation('client', 'field_id', 6)->whereMonth('receipt_month', $month->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $kumasiR = [];
-            foreach($kumasiReceipt as $kumasi)
-                {
-                    if($kumasi->client->field_id == '6')
-                    {
-                        $kumasiR[] = $kumasi;
-                    }
-                }
-            $kumasi = collect($kumasiR);
-
-        $shaihillsReceipt = Receipt::whereRelation('client', 'field_id', 7)->whereMonth('receipt_month', $month->month)->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $shaihillsR = [];
-            foreach($shaihillsReceipt as $shaihills)
-                {
-                    if($shaihills->client->field_id == '7')
-                    {
-                        $shaihillsR[] = $shaihills;
-                    }
-                }
-            $shaihills = collect($shaihillsR);
-
-        return view('sales.receipt_pending', compact('receipts', 'accra', 'botwe', 'tema', 'shaihills', 'takoradi', 'koforidua', 'kumasi', 'month'));
-
+        return view('sales.receipt_pending', compact('receipts', 'month') + $this->officeTotals($receipts, 'total'));
     }
 
 
 
+    /**
+     * A payment-mode page (cash, cheque, MoMo, transfer): every receipt paid that way, a
+     * card per office (total of that payment column and count) for head office, and the
+     * user's own offices for everyone else. Any number of offices (App\Support\Offices).
+     */
+    private function paymentModeView(string $view, string $column, string $listVar)
+    {
+        $all = Receipt::with(['client.field', 'invoice', 'user'])->where($column, '>', 0.00)->get();
+
+        return view($view, [$listVar => $all] + $this->officeTotals($all, $column));
+    }
+
+    /**
+     * $offices (one per office: rows, total of $sumColumn, count) and, for users outside head
+     * office, $mine (their office and sub-offices together, labelled with their office).
+     */
+    private function officeTotals($receipts, string $sumColumn): array
+    {
+        return $this->officeGroups($receipts, [
+            'total' => fn ($rows) => $rows->sum($sumColumn),
+            'count' => fn ($rows) => $rows->count(),
+        ]);
+    }
+
     public function dashboardCashPayment()
     {
-        $cashReceipt =  Receipt::where('cash_amount', '>', 0.00)->get();
-        // dd($cashReceipt);
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->where('cash_amount', '>', 0.00)->get();
-        $accraTotal = $accra->sum('cash_amount');
-        $accraCount = count($accra);
-
-        // dd($accraTotal, $accraCount);
-
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->where('cash_amount', '>', 0.00)->get();
-        $botweTotal = $botwe->sum('total');
-        $botweCount = count($botwe);
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->where('cash_amount', '>', 0.00)->get();
-        $temaTotal = $tema->sum('total');
-        $temaCount = count($tema);
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->where('cash_amount', '>', 0.00)->get();
-        $takoradiTotal = $takoradi->sum('total');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->where('cash_amount', '>', 0.00)->get();
-        $koforiduaTotal = $koforidua->sum('total');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->where('cash_amount', '>', 0.00)->get();
-        $kumasiTotal = $kumasi->sum('total');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Receipt::whereRelation('client', 'field_id', 7)->where('cash_amount', '>', 0.00)->get();
-        $shyhillsTotal = $shyhills->sum('total');
-        $shyhillsCount = count($shyhills);
-
-        return view('sales.receipt_Cash', compact('cashReceipt', 'accra', 'botwe', 'tema', 'shyhills', 'takoradi', 'koforidua', 'kumasi' ,'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'shyhillsTotal', 'shyhillsCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
+        return $this->paymentModeView('sales.receipt_Cash', 'cash_amount', 'cashReceipt');
     }
 
 
     public function dashboardTransferPayment()
     {
-
-        $transferReceipt =  Receipt::where('transfer_amount', '>', 0.00)->get();
-        // dd($cashReceipt);
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->where('transfer_amount', '>', 0.00)->get();
-        $accraTotal = $accra->sum('transfer_amount');
-        $accraCount = count($accra);
-
-        // dd($accraTotal, $accraCount);
-
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->where('transfer_amount', '>', 0.00)->get();
-        $botweTotal = $botwe->sum('transfer_amount');
-        $botweCount = count($botwe);
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->where('transfer_amount', '>', 0.00)->get();
-        $temaTotal = $tema->sum('transfer_amount');
-        $temaCount = count($tema);
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->where('transfer_amount', '>', 0.00)->get();
-        $takoradiTotal = $takoradi->sum('transfer_amount');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->where('transfer_amount', '>', 0.00)->get();
-        $koforiduaTotal = $koforidua->sum('transfer_amount');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->where('transfer_amount', '>', 0.00)->get();
-        $kumasiTotal = $kumasi->sum('transfer_amount');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Receipt::whereRelation('client', 'field_id', 7)->where('transfer_amount', '>', 0.00)->get();
-        $shyhillsTotal = $shyhills->sum('transfer_amount');
-        $shyhillsCount = count($shyhills);
-
-        return view('sales.receipt_Transfer', compact('transferReceipt', 'accra', 'botwe', 'tema', 'shyhills', 'takoradi', 'koforidua', 'kumasi', 'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'shyhillsTotal', 'shyhillsCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
-
+        return $this->paymentModeView('sales.receipt_Transfer', 'transfer_amount', 'transferReceipt');
     }
 
 
     public function dashboardChequePayment()
     {
-        $chequeReceipt =  Receipt::where('cheque_amount', '>', 0.00)->get();
-        // dd($cashReceipt);
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->where('cheque_amount', '>', 0.00)->get();
-        $accraTotal = $accra->sum('cheque_amount');
-        $accraCount = count($accra);
-
-        // dd($accraTotal, $accraCount);
-
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->where('cheque_amount', '>', 0.00)->get();
-        $botweTotal = $botwe->sum('cheque_amount');
-        $botweCount = count($botwe);
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->where('cheque_amount', '>', 0.00)->get();
-        $temaTotal = $tema->sum('cheque_amount');
-        $temaCount = count($tema);
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->where('cheque_amount', '>', 0.00)->get();
-        $takoradiTotal = $takoradi->sum('cheque_amount');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->where('cheque_amount', '>', 0.00)->get();
-        $koforiduaTotal = $koforidua->sum('cheque_amount');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->where('cheque_amount', '>', 0.00)->get();
-        $kumasiTotal = $kumasi->sum('cheque_amount');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Receipt::whereRelation('client', 'field_id', 7)->where('cheque_amount', '>', 0.00)->get();
-        $shyhillsTotal = $shyhills->sum('cheque_amount');
-        $shyhillsCount = count($shyhills);
-
-        return view('sales.receipt_Cheque', compact('chequeReceipt', 'accra', 'botwe', 'tema', 'shyhills', 'takoradi', 'koforidua', 'kumasi', 'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'shyhillsTotal', 'shyhillsCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
+        return $this->paymentModeView('sales.receipt_Cheque', 'cheque_amount', 'chequeReceipt');
     }
 
 
     public function dashboardMoMoPayment()
     {
-        $momoReceipt =  Receipt::where('momo_amount', '>', 0.00)->get();
-        // dd($cashReceipt);
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->where('momo_amount', '>', 0.00)->get();
-        $accraTotal = $accra->sum('momo_amount');
-        $accraCount = count($accra);
-
-        // dd($accraTotal, $accraCount);
-
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->where('momo_amount', '>', 0.00)->get();
-        $botweTotal = $botwe->sum('momo_amount');
-        $botweCount = count($botwe);
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->where('momo_amount', '>', 0.00)->get();
-        $temaTotal = $tema->sum('momo_amount');
-        $temaCount = count($tema);
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->where('momo_amount', '>', 0.00)->get();
-        $takoradiTotal = $takoradi->sum('momo_amount');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->where('momo_amount', '>', 0.00)->get();
-        $koforiduaTotal = $koforidua->sum('momo_amount');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->where('momo_amount', '>', 0.00)->get();
-        $kumasiTotal = $kumasi->sum('momo_amount');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Receipt::whereRelation('client', 'field_id', 7)->where('momo_amount', '>', 0.00)->get();
-        $shyhillsTotal = $shyhills->sum('momo_amount');
-        $shyhillsCount = count($shyhills);
-
-        
-
-        return view('sales.receipt_MoMo', compact('momoReceipt', 'accra', 'botwe', 'tema', 'shyhills', 'takoradi', 'koforidua', 'kumasi', 'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'shyhillsTotal', 'shyhillsCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
+        return $this->paymentModeView('sales.receipt_MoMo', 'momo_amount', 'momoReceipt');
     }
 
 
     public function dashboardWHTPayment()
     {
+        $whtAmountReceipt = Receipt::with(['client.field', 'invoice', 'user'])->where('amount_received', '>', 0.00)->get();
 
-        $whtAmountReceipt =  Receipt::where('amount_received', '>', 0.00)->get();
-        // dd($cashReceipt);
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->where('amount_received', '>', 0.00)->get();
-        $accraAmountReceived = $accra->sum('amount_received');
-        $accraWHTAmount = $accra->sum('wht_amount');
-
-
-        // dd($accraTotal, $accraCount);
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->where('amount_received', '>', 0.00)->get();
-        $botweAmountReceived = $botwe->sum('amount_received');
-        $botweWHTAmount = $botwe->sum('wht_amount');
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->where('amount_received', '>', 0.00)->get();
-        $temaAmountReceived = $tema->sum('amount_received');
-        $temaWHTAmount = $tema->sum('wht_amount');
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->where('amount_received', '>', 0.00)->get();
-        $takoradiAmountReceived = $takoradi->sum('amount_received');
-        $takoradiWHTAmount = $takoradi->sum('wht_amount');
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->where('amount_received', '>', 0.00)->get();
-        $koforiduaAmountReceived = $koforidua->sum('amount_received');
-        $koforiduaWHTAmount = $koforidua->sum('wht_amount');
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->where('amount_received', '>', 0.00)->get();
-        $kumasiAmountReceived = $kumasi->sum('amount_received');
-        $kumasiWHTAmount = $kumasi->sum('wht_amount');
-
-        $shyhills = Receipt::whereRelation('client', 'field_id', 7)->where('amount_received', '>', 0.00)->get();
-        $shyhillsAmountReceived = $shyhills->sum('amount_received');
-        $shyhillsWHTAmount = $shyhills->sum('wht_amount');
-
-        return view('sales.receipt_whtAmount', compact('whtAmountReceipt', 'accra', 'botwe', 'tema', 'shyhills', 'takoradi', 'koforidua', 'kumasi', 'accraAmountReceived', 'accraWHTAmount', 'botweAmountReceived', 'botweWHTAmount', 'temaAmountReceived', 'temaWHTAmount', 'shyhillsAmountReceived', 'shyhillsWHTAmount', 'takoradiAmountReceived', 'takoradiWHTAmount', 'koforiduaAmountReceived', 'koforiduaWHTAmount', 'kumasiAmountReceived', 'kumasiWHTAmount'));
+        return view('sales.receipt_whtAmount', compact('whtAmountReceipt') + $this->officeGroups($whtAmountReceipt, [
+            'amountReceived' => fn ($rows) => $rows->sum('amount_received'),
+            'wHTAmount' => fn ($rows) => $rows->sum('wht_amount'),
+        ]));
     }
 
     // Search for receipts with WHT payments deducted
     public function searchReceiptsWHTPayment(InvoiceToPayrollSearchRequest $request)
     {
-         $month = Carbon::parse($request->month);
+        $month = Carbon::parse($request->month);
+        $whtAmountReceipt = Receipt::with(['client.field', 'invoice', 'user'])->where('amount_received', '>', 0.00)
+            ->whereMonth('receipt_month', $month->month)->get();
+        $whtAmountReceiptWHTamount = $whtAmountReceipt->sum('wht_amount');
+        $whtAmountReceiptAmountReceived = $whtAmountReceipt->sum('amount_received');
 
-        // dd($month->month);
-
-         $whtAmountReceipt =  Receipt::where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        //  $whtAmountReceipt =  Receipt::where('amount_received', '>', 0.00)->where('receipt_month', $month)->get();
-        // dd($whtAmountReceipt);
-
-         $whtAmountReceiptWHTamount = $whtAmountReceipt->sum('wht_amount');
-         $whtAmountReceiptAmountReceived = $whtAmountReceipt->sum('amount_received');
-
-        $accra = Receipt::whereRelation('client', 'field_id', 1)->where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        $accraAmountReceived = $accra->sum('amount_received');
-        $accraWHTAmount = $accra->sum('wht_amount');
-
-        $botwe = Receipt::whereRelation('client', 'field_id', 2)->where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        $botweAmountReceived = $botwe->sum('amount_received');
-        $botweWHTAmount = $botwe->sum('wht_amount');
-
-        $tema = Receipt::whereRelation('client', 'field_id', 3)->where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        $temaAmountReceived = $tema->sum('amount_received');
-        $temaWHTAmount = $tema->sum('wht_amount');
-
-        $takoradi = Receipt::whereRelation('client', 'field_id', 4)->where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        $takoradiAmountReceived = $takoradi->sum('amount_received');
-        $takoradiWHTAmount = $takoradi->sum('wht_amount');
-
-        $koforidua = Receipt::whereRelation('client', 'field_id', 5)->where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        $koforiduaAmountReceived = $koforidua->sum('amount_received');
-        $koforiduaWHTAmount = $koforidua->sum('wht_amount');    
-
-        $kumasi = Receipt::whereRelation('client', 'field_id', 6)->where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        $kumasiAmountReceived = $kumasi->sum('amount_received');
-        $kumasiWHTAmount = $kumasi->sum('wht_amount');
-
-        $shyhills = Receipt::whereRelation('client', 'field_id', 7)->where('amount_received', '>', 0.00)->whereMonth('receipt_month', $month->month)->get();
-        $shyhillsAmountReceived = $shyhills->sum('amount_received');
-        $shyhillsWHTAmount = $shyhills->sum('wht_amount');
-
-
-        return view('sales.receipt_whtAmount', compact('whtAmountReceipt', 'month','whtAmountReceiptWHTamount', 'accra', 'botwe', 'tema', 'shyhills', 'takoradi', 'koforidua', 'kumasi', 'whtAmountReceiptAmountReceived', 'accraAmountReceived', 'accraWHTAmount', 'botweAmountReceived', 'botweWHTAmount', 'temaAmountReceived', 'temaWHTAmount', 'shyhillsAmountReceived', 'shyhillsWHTAmount', 'takoradiAmountReceived', 'takoradiWHTAmount', 'koforiduaAmountReceived', 'koforiduaWHTAmount', 'kumasiAmountReceived', 'kumasiWHTAmount'));
+        return view('sales.receipt_whtAmount', compact('whtAmountReceipt', 'month', 'whtAmountReceiptWHTamount', 'whtAmountReceiptAmountReceived')
+            + $this->officeGroups($whtAmountReceipt, [
+                'amountReceived' => fn ($rows) => $rows->sum('amount_received'),
+                'wHTAmount' => fn ($rows) => $rows->sum('wht_amount'),
+            ]));
     }
 
 
@@ -1432,239 +929,18 @@ class ReceiptController extends Controller
 
     public function PendingReceipts()
     {
-        // dd($pendingReceipts);
-
-        // return view('sales.receipt_pending', compact('pendingReceipts'));   
-
         $user = Auth::user();
+        $headOffice = $user->hasRole(['Finance Manager', 'Invoice', 'Director']);
 
-        if($user->role->name == 'Finance Manager' || $user->role->name == 'Invoice' || $user->role->name == 'Director' )
-        {
-            // $receipts = Receipt::all();
-            $accra = null;
-            $botwe = null;
-            $tema = null;
-            $shaihills = null;
-            $takoradi = null;
-            $koforidua = null;
-            $kumasi = null;
+        // Not yet approved by head office. Head office sees every office; everyone else their
+        // office and its sub-offices (App\Support\Offices; this used to be one branch per office
+        // name, and its ungrouped orWhere pulled in every office's receipts).
+        $receipts = Receipt::with('client')
+            ->where(fn ($q) => $q->where('ho_status', '!=', 'approved')->orWhereNull('ho_status'))
+            ->when(! $headOffice, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->get();
 
-            $receiptsAccra = Receipt::whereRelation('client', 'field_id', '1')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $accraR = [];
-
-            foreach($receiptsAccra as $accra)
-                {
-                    if($accra->client->field_id == '1')
-                    {
-                        $accraR[] = $accra;
-                    }
-                }
-            $accra = collect($accraR);
-
-            $botweReceipt = Receipt::whereRelation('client', 'field_id', '2')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $botweR = [];
-            foreach($botweReceipt as $botwe)
-                {
-                    if($botwe->client->field_id == '2')
-                    {
-                        $botweR[] = $botwe;
-                    }
-                }
-            $botwe = collect($botweR);
-            
-            $temaReceipt = Receipt::whereRelation('client', 'field_id', '3')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-
-            $temaR = [];
-            foreach($temaReceipt as $tema)
-                {
-                    if($tema->client->field_id == '3')
-                    {
-                        $temaR[] = $tema;
-                    }
-                }
-            $tema = collect($temaR);
-
-            $shaihillsReceipt = Receipt::whereRelation('client', 'field_id', '7')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-               
-            $shaihillsR = [];
-            foreach($shaihillsReceipt as $shaihills)
-                {
-                    if($shaihills->client->field_id == '7')
-                    {
-                        $shaihillsR[] = $shaihills;
-                    }
-                }
-            $shaihills = collect($shaihillsR);
-
-            $takoradiReceipt = Receipt::whereRelation('client', 'field_id', '4')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $takoradiR = [];
-            foreach($takoradiReceipt as $takoradi)
-                {
-                    if($takoradi->client->field_id == '4')
-                    {
-                        $takoradiR[] = $takoradi;
-                    }
-                }
-            $takoradi = collect($takoradiR);
-            
-            $koforiduaReceipt = Receipt::whereRelation('client', 'field_id', '5')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $koforiduaR = [];
-            foreach($koforiduaReceipt as $koforidua)
-                {
-                    if($koforidua->client->field_id == '5')
-                    {
-                        $koforiduaR[] = $koforidua;
-                    }
-                }
-            $koforidua = collect($koforiduaR);
-
-            $kumasiReceipt = Receipt::whereRelation('client', 'field_id', '6')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $kumasiR = [];
-            foreach($kumasiReceipt as $kumasi)
-                {
-                    if($kumasi->client->field_id == '6')
-                    {
-                        $kumasiR[] = $kumasi;
-                    }
-                }
-            $kumasi = collect($kumasiR);
-
-            $receipt = Receipt::where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            $receipts = collect($receipt);
-            return view('sales.receipt_pending', compact('receipts', 'accra', 'botwe', 'tema', 'shaihills', 'takoradi','koforidua', 'kumasi'));
-        }
-
-        if($user->field?->name == 'Accra' )
-        {
-            $receiptsAccra = Receipt::whereRelation('client', 'field_id', '1')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-        
-            $receipt = [];
-
-            foreach($receiptsAccra as $accra)
-                {
-                    if($accra->client->field_id == '1')
-                    {
-                        $receipt[] = $accra;
-                    }
-                }
-            $receipts = collect($receipt);
-            
-            return view('sales.receipt_pending', compact('receipts'));
-
-        }
-
-        if ($user->field?->name == 'Botwe')
-        {
-            $receiptsBotwe = Receipt::whereRelation('client', 'field_id', '2')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-        
-            $receipt = [];
-
-            foreach($receiptsBotwe as $botwe)
-                {
-                    if($botwe->client->field_id == '2')
-                    {
-                        $receipt[] = $botwe;
-                    }
-                }
-            $receipts = collect($receipt);
-            
-            return view('sales.receipt_pending', compact('receipts'));
-
-        }
-
-        if ($user->field?->name == 'Tema')
-        {
-            $receipt = [];
-            $receiptsTema = Receipt::whereRelation('client', 'field_id', '3')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            //  $receipts1 =  collect($receiptsTema) ;
-            foreach($receiptsTema as $tema)
-                {
-                    if($tema->client->field_id == '3')
-                    {
-                        $receipt[] = $tema;
-                    }
-                }
-
-            // dd($receipt);
-            
-            $receiptsShaihills = Receipt::whereRelation('client', 'field_id', '7')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-            // $receipts2 = collect($receiptsShaihills) ;
-            // $receipt = $receiptsTema->concat($receiptsShaihills);
-            // dd($receipt);
-
-            foreach($receiptsShaihills as $shai)
-                {
-                    if($shai->client->field_id == '7')
-                    {
-                        $receipt[] = $shai;
-                    }
-                }
-            $receipts = collect($receipt);
-            // dd($receipts);
-
-            return view('sales.receipt_pending', compact('receipts'));
-            
-
-        }
-
-        if ($user->field?->name == 'Takoradi')
-        {
-            $receiptsTakoradi = Receipt::whereRelation('client', 'field_id', '4')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-        
-            $receipt = [];
-
-            foreach($receiptsTakoradi as $takoradi)
-                {
-                    if($takoradi->client->field_id == '4')
-                    {
-                        $receipt[] = $takoradi;
-                    }
-                }
-            $receipts = collect($receipt);
-            
-            return view('sales.receipt_pending', compact('receipts'));
-
-        }
-
-        if ($user->field?->name == 'Koforidua')
-        {
-            $receiptsKoforidua = Receipt::whereRelation('client', 'field_id', '5')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-        
-            $receipt = [];
-
-            foreach($receiptsKoforidua as $koforidua)
-                {
-                    if($koforidua->client->field_id == '5')
-                    {
-                        $receipt[] = $koforidua;
-                    }
-                }
-            $receipts = collect($receipt);
-            
-            return view('sales.receipt_pending', compact('receipts'));
-
-        }
-
-        if ($user->field?->name == 'Kumasi')
-        {
-            $receiptsKumasi = Receipt::whereRelation('client', 'field_id', '6')->where('ho_status', '!=' , 'approved')->orwhere('ho_status', null)->get();
-       
-            $receipt = [];
-
-            foreach($receiptsKumasi as $kumasi)
-                {
-                    if($kumasi->client->field_id == '6')
-                    {
-                        $receipt[] = $kumasi;
-                    }
-                }
-            $receipts = collect($receipt);
-            
-            return view('sales.receipt_pending', compact('receipts'));
-        }
-
-        // return view('sales.receipt_pending', compact('receipts'));
-
+        return view('sales.receipt_pending', compact('receipts') + $this->officeTotals($receipts, 'total'));
     }
 
     public function receiptChannels(Request $request)

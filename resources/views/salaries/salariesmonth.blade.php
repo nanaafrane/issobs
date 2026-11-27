@@ -2128,132 +2128,33 @@
             <div class="col-lg-6">
                     <div class="nav-align-top">
                         <ul class="nav nav-pills mb-4 nav-fill" role="tablist">
+                                @foreach(\App\Support\Offices::split([]) as $office)
                                 <li class="nav-item mb-1 mb-sm-0">
                                     <button
                                         type="button"
-                                        class="nav-link active"
+                                        class="nav-link {{ $loop->first ? 'active' : '' }}"
                                         role="tab"
                                         data-bs-toggle="tab"
-                                        data-bs-target="#navs-pills-justified-accrasummary"
-                                        aria-controls="navs-pills-justified-accrasummary"
-                                        aria-selected="false">
+                                        data-bs-target="#navs-pills-justified-office-{{ $office->id }}-summary"
+                                        aria-controls="navs-pills-justified-office-{{ $office->id }}-summary"
+                                        aria-selected="{{ $loop->first ? 'true' : 'false' }}">
                                         <span class="d-none d-sm-inline-flex align-items-center">
-                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>ACCRA
-                                            <span class="badge rounded-pill bg-danger ms-1_5">  </span>
-                                        </span>
-                                        <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                                    </button>
-                                </li>  
-                                
-                                <li class="nav-item mb-1 mb-sm-0">
-                                    <button
-                                        type="button"
-                                        class="nav-link"
-                                        role="tab"
-                                        data-bs-toggle="tab"
-                                        data-bs-target="#navs-pills-justified-botwesummary"
-                                        aria-controls="navs-pills-justified-botwesummary"
-                                        aria-selected="false">
-                                        <span class="d-none d-sm-inline-flex align-items-center">
-                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>BOTWE
+                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>{{ $office->label }}
                                             <span class="badge rounded-pill bg-danger ms-1_5">  </span>
                                         </span>
                                         <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
                                     </button>
                                 </li>
-                                
-                                <li class="nav-item mb-1 mb-sm-0">
-                                    <button
-                                        type="button"
-                                        class="nav-link"
-                                        role="tab"
-                                        data-bs-toggle="tab"
-                                        data-bs-target="#navs-pills-justified-temasummary"
-                                        aria-controls="navs-pills-justified-temasummary"
-                                        aria-selected="false">
-                                        <span class="d-none d-sm-inline-flex align-items-center">
-                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>TEMA
-                                            <span class="badge rounded-pill bg-danger ms-1_5">  </span>
-                                        </span>
-                                        <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                                    </button>
-                                </li>
-                                
-                                
-                                <li class="nav-item mb-1 mb-sm-0">
-                                    <button
-                                        type="button"
-                                        class="nav-link"
-                                        role="tab"
-                                        data-bs-toggle="tab"
-                                        data-bs-target="#navs-pills-justified-shyhillssummary"
-                                        aria-controls="navs-pills-justified-shyhillssummary"
-                                        aria-selected="false">
-                                        <span class="d-none d-sm-inline-flex align-items-center">
-                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>SHAIHILLS
-                                            <span class="badge rounded-pill bg-danger ms-1_5">  </span>
-                                        </span>
-                                        <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                                    </button>
-                                </li> 
-
-                                <li class="nav-item mb-1 mb-sm-0">
-                                    <button
-                                        type="button"
-                                        class="nav-link"
-                                        role="tab"
-                                        data-bs-toggle="tab"
-                                        data-bs-target="#navs-pills-justified-takoradisummary"
-                                        aria-controls="navs-pills-justified-takoradisummary"
-                                        aria-selected="false">
-                                        <span class="d-none d-sm-inline-flex align-items-center">
-                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>TAKORADI
-                                            <span class="badge rounded-pill bg-danger ms-1_5">  </span>
-                                        </span>
-                                        <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                                    </button>
-                                </li> 
-
-                                <li class="nav-item mb-1 mb-sm-0">
-                                    <button
-                                        type="button"
-                                        class="nav-link"
-                                        role="tab"
-                                        data-bs-toggle="tab"
-                                        data-bs-target="#navs-pills-justified-koforiduasummary"
-                                        aria-controls="navs-pills-justified-koforiduasummary"
-                                        aria-selected="false">
-                                        <span class="d-none d-sm-inline-flex align-items-center">
-                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>KOFORIDUA
-                                            <span class="badge rounded-pill bg-danger ms-1_5">  </span>
-                                        </span>
-                                        <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                                    </button>
-                                </li> 
-
-                                <li class="nav-item mb-1 mb-sm-0">
-                                    <button
-                                        type="button"
-                                        class="nav-link"
-                                        role="tab"
-                                        data-bs-toggle="tab"
-                                        data-bs-target="#navs-pills-justified-kumasisummary"
-                                        aria-controls="navs-pills-justified-kumasisummary"
-                                        aria-selected="false">
-                                        <span class="d-none d-sm-inline-flex align-items-center">
-                                            <i class="icon-base bx bx-home icon-sm me-1_5"></i>KUMASI
-                                            <span class="badge rounded-pill bg-danger ms-1_5">  </span>
-                                        </span>
-                                        <i class="icon-base bx bx-home icon-sm d-sm-none"></i>
-                                    </button>
-                                </li> 
+                                @endforeach 
 
                         </ul>
 
                         <div class="tab-content">
                     
-                            <div class="tab-pane fade show active" id="navs-pills-justified-accrasummary" role="tabpanel">
-                                <!-- ACCRA -->
+                            @foreach(\App\Support\Offices::split([]) as $office)
+                            <div class="tab-pane fade" id="navs-pills-justified-office-{{ $office->id }}-summary" role="tabpanel">  
+
+                                <!-- {{ $office->label }} -->
                                 <div class="row">
                                     <div class="col h-100" >
                                         <div  class="card h-100 bg-dark text-white">
@@ -2265,168 +2166,32 @@
                                                             alt="chart success"
                                                             class="rounded" />
                                                     </div>
-                                                    <h3 class="card-title text-white"> <strong> ACCRA </strong>  </h3>
+                                                    <h3 class="card-title text-white"> <strong> {{ $office->label }} </strong>  </h3>
                                                 </div>
                                                 <div class="row">
                                                     <div class="col">
                                                         <!-- TOTAL -->
                                                         <p class="mb-1"><strong>  TOTAL SALARY </strong> </p>
-                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 1)->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-white"><strong> NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 1)->count() }} </strong> </h6> 
+                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', $office->id)->sum('net_salary'), 2) }} </strong> </h4> 
+                                                        <h6 class="card-title text-white"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', $office->id)->count() }} </strong> </h6> 
                                                         <br> <hr style="margin-top: -8px;"> <br>
                                                     
                                                         <!-- PAID -->
                                                         <p class="mb-1"><strong>  TOTAL  PAID </strong> </p>
-                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 1)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-info"><strong> NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 1)->where('payment_status', 'approved')->count() }} </strong> </h6> 
+                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
+                                                        <h6 class="card-title text-info"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', $office->id)->where('payment_status', 'approved')->count() }} </strong> </h6> 
                                                         <br> <hr style="margin-top: -8px;"> <br>
                                                     
                                                         <!-- OUTSTANDING -->
                                                         <p class="mb-0"><strong>  TOTAL  OUTSTANDING </strong> </p>
-                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 1)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-danger"><strong>  NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 1)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: 210px;"> <br>
-                                                   
-                                                          <!--  MOMO TOP UPS -->
-                                                        <p class="mb-0"><strong>  TOTAL  MOMO TOP UPS </strong> </p>
-                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', 1)->sum('top_up_amount'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', 1)->count() }} </strong> </h6> 
-                                                        <!-- <br> <hr style="margin-top: -8px;"> <br> -->
-                                                   
-                                                    </div>
-
-                                                    <div class="col ">
-                                                        <!-- TOTAL -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK AMOUNT  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO AMOUNT  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>     
-                                                        
-                                                        <!-- PAID -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO PAID  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>  
-
-                                                        <!-- OUTSTANDING -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK OUTSTD'N  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
-                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
-                                                                </div> 
-                                                                <div>  
-                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
-                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
-                                                                </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
-                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
-                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', 1)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                        </div> 
-                                                        <hr> <br> 
-                                                        <!-- MOMO TOP UPS -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-info">PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-danger">OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', 1)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', 1)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 1)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 1)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <!-- <hr> <br>   -->
-                                                    
-                                                    </div>
-
-
-
-
-
-                                                </div>
-                                                
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                           
-                            </div>
-
-                            <div class="tab-pane fade" id="navs-pills-justified-botwesummary" role="tabpanel">  
-
-                                <!-- BOTWE -->
-                                <div class="row">
-                                    <div class="col h-100" >
-                                        <div  class="card h-100 bg-dark text-white">
-                                            <div class="card-body">
-                                                <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                                                    <div class="avatar flex-shrink-0">
-                                                        <img
-                                                            src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                                            alt="chart success"
-                                                            class="rounded" />
-                                                    </div>
-                                                    <h3 class="card-title text-white"> <strong> BOTWE </strong>  </h3>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col">
-                                                        <!-- TOTAL -->
-                                                        <p class="mb-1"><strong>  TOTAL SALARY </strong> </p>
-                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 2)->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-white"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 2)->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- PAID -->
-                                                        <p class="mb-1"><strong>  TOTAL  PAID </strong> </p>
-                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 2)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-info"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 2)->where('payment_status', 'approved')->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- OUTSTANDING -->
-                                                        <p class="mb-0"><strong>  TOTAL  OUTSTANDING </strong> </p>
-                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 2)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-danger"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 2)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
+                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', $office->id)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
+                                                        <h6 class="card-title text-danger"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', $office->id)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
                                                         <br> <hr style="margin-top: 200px;"> <br>
                                                    
                                                         <!--  MOMO TOP UPS -->
                                                         <p class="mb-0"><strong>  TOTAL  MOMO TOP UPS </strong> </p>
-                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', 2)->sum('top_up_amount'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', 2)->count() }} </strong> </h6> 
+                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', $office->id)->sum('top_up_amount'), 2) }} </strong> </h4> 
+                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', $office->id)->count() }} </strong> </h6> 
                                                         <!-- <br> <hr style="margin-top: -8px;"> <br> -->
                                                     </div>
 
@@ -2438,13 +2203,13 @@
                                                         </div>
 
                                                         <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
+                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
+                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
                                                         </div>
                                                     
                                                         <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
+                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
+                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
                                                         </div> 
                                                         <hr> <br>     
                                                         
@@ -2455,13 +2220,13 @@
                                                         </div>
 
                                                         <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
+                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
+                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
                                                         </div>
                                                     
                                                         <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
+                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
+                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
                                                         </div> 
                                                         <hr> <br>  
 
@@ -2472,21 +2237,21 @@
                                                         </div>
 
                                                         <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
-                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
+                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
+                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
                                                                 </div> 
                                                                 <div>  
-                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
-                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
+                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
+                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
                                                                 </div>   
                                                         </div>
                                                     
                                                         <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
-                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
+                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
+                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
                                                                 </div>  
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
-                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', 2)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
+                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
+                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', $office->id)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
                                                                 </div>  
                                                         </div> 
                                                         <hr> <br> 
@@ -2497,13 +2262,13 @@
                                                         </div>
 
                                                         <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', 2)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', 2)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
+                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', $office->id)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
+                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', $office->id)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
                                                         </div>
                                                     
                                                         <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 2)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 2)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
+                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', $office->id)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
+                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', $office->id)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
                                                         </div> 
                                                         <!-- <hr> <br>   -->
                                                     </div>
@@ -2516,660 +2281,7 @@
                                 <br>
 
                             </div>
-
-                            <div class="tab-pane fade" id="navs-pills-justified-temasummary" role="tabpanel">  
-
-                                <!-- TEMA -->
-                                <div class="row">
-                                    <div class="col h-100" >
-                                        <div  class="card h-100 bg-dark text-white">
-                                            <div class="card-body">
-                                                <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                                                    <div class="avatar flex-shrink-0">
-                                                        <img
-                                                            src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                                            alt="chart success"
-                                                            class="rounded" />
-                                                    </div>
-                                                    <h3 class="card-title text-white"> <strong> TEMA </strong>  </h3>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col">
-                                                        <!-- TOTAL -->
-                                                        <p class="mb-1"><strong>  TOTAL SALARY </strong> </p>
-                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 3)->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-white"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 3)->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- PAID -->
-                                                        <p class="mb-1"><strong>  TOTAL  PAID </strong> </p>
-                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 3)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-info"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 3)->where('payment_status', 'approved')->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- OUTSTANDING -->
-                                                        <p class="mb-0"><strong>  TOTAL  OUTSTANDING </strong> </p>
-                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 3)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-danger"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 3)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: 200px;"> <br>
-                                                    
-                                                        <!--  MOMO TOP UPS -->
-                                                        <p class="mb-0"><strong>  TOTAL  MOMO TOP UPS </strong> </p>
-                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', 3)->sum('top_up_amount'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', 3)->count() }} </strong> </h6> 
-                                                        <!-- <br> <hr style="margin-top: -8px;"> <br> -->
-                                                    </div>
-
-                                                    <div class="col ">
-                                                        <!-- TOTAL -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK AMOUNT  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO AMOUNT  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>     
-                                                        
-                                                        <!-- PAID -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO PAID  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>  
-
-                                                        <!-- OUTSTANDING -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK OUTSTD'N  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
-                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
-                                                                </div> 
-                                                                <div>  
-                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
-                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
-                                                                </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
-                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
-                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', 3)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                        </div> 
-                                                        <hr> <br> 
-                                                          <!-- MOMO TOP UPS -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-info">PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-danger">OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', 3)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', 3)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 3)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 3)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <!-- <hr> <br>   -->
-                                                    </div>
-                                                </div>
-                                                
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <br>
-
-                            </div>
-
-
-                            <div class="tab-pane fade" id="navs-pills-justified-shyhillssummary" role="tabpanel">  
-
-                                <!-- SHHILLS -->
-                                <div class="row">
-                                    <div class="col h-100" >
-                                        <div  class="card h-100 bg-dark text-white">
-                                            <div class="card-body">
-                                                <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                                                    <div class="avatar flex-shrink-0">
-                                                        <img
-                                                            src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                                            alt="chart success"
-                                                            class="rounded" />
-                                                    </div>
-                                                    <h3 class="card-title text-white"> <strong> SHAIHILLS </strong>  </h3>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col">
-                                                        <!-- TOTAL -->
-                                                        <p class="mb-1"><strong>  TOTAL SALARY </strong> </p>
-                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 7)->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-white"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 7)->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- PAID -->
-                                                        <p class="mb-1"><strong>  TOTAL  PAID </strong> </p>
-                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 7)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-info"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 7)->where('payment_status', 'approved')->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- OUTSTANDING -->
-                                                        <p class="mb-0"><strong>  TOTAL  OUTSTANDING </strong> </p>
-                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 7)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-danger"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 7)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: 200px;"> <br>
-
-                                                        <!--  MOMO TOP UPS -->
-                                                        <p class="mb-0"><strong>  TOTAL  MOMO TOP UPS </strong> </p>
-                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', 7)->sum('top_up_amount'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', 7)->count() }} </strong> </h6> 
-                                                        <!-- <br> <hr style="margin-top: -8px;"> <br> -->
-                                                    </div>
-
-                                                    <div class="col ">
-                                                        <!-- TOTAL -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK AMOUNT  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO AMOUNT  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>     
-                                                        
-                                                        <!-- PAID -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO PAID  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>  
-
-                                                        <!-- OUTSTANDING -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK OUTSTD'N  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
-                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
-                                                                </div> 
-                                                                <div>  
-                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
-                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
-                                                                </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
-                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
-                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', 7)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                        </div> 
-                                                        <hr> <br> 
-                                                          <!-- MOMO TOP UPS -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-info">PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-danger">OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', 7)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', 7)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 7)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 7)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <!-- <hr> <br>   -->
-                                                    </div>
-                                                </div>
-                                                
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <br>
-
-                            </div>
-
-
-                            <div class="tab-pane fade" id="navs-pills-justified-takoradisummary" role="tabpanel">  
-
-                                <!-- TAKORADI -->
-                                <div class="row">
-                                    <div class="col h-100" >
-                                        <div  class="card h-100 bg-dark text-white">
-                                            <div class="card-body">
-                                                <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                                                    <div class="avatar flex-shrink-0">
-                                                        <img
-                                                            src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                                            alt="chart success"
-                                                            class="rounded" />
-                                                    </div>
-                                                    <h3 class="card-title text-white"> <strong> TAKORADI </strong>  </h3>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col">
-                                                        <!-- TOTAL -->
-                                                        <p class="mb-1"><strong>  TOTAL SALARY </strong> </p>
-                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 4)->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-white"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 4)->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- PAID -->
-                                                        <p class="mb-1"><strong>  TOTAL  PAID </strong> </p>
-                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 4)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-info"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 4)->where('payment_status', 'approved')->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- OUTSTANDING -->
-                                                        <p class="mb-0"><strong>  TOTAL  OUTSTANDING </strong> </p>
-                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 4)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-danger"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 4)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: 200px;"> <br>
-
-                                                        <!--  MOMO TOP UPS -->
-                                                        <p class="mb-0"><strong>  TOTAL  MOMO TOP UPS </strong> </p>
-                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', 4)->sum('top_up_amount'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', 4)->count() }} </strong> </h6> 
-                                                        <!-- <br> <hr style="margin-top: -8px;"> <br> -->
-                                                    </div>
-
-                                                    <div class="col ">
-                                                        <!-- TOTAL -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK AMOUNT  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO AMOUNT  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>     
-                                                        
-                                                        <!-- PAID -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO PAID  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>  
-
-                                                        <!-- OUTSTANDING -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK OUTSTD'N  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
-                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
-                                                                </div> 
-                                                                <div>  
-                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
-                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
-                                                                </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
-                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
-                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', 4)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                        </div> 
-                                                        <hr> <br> 
-                                                          <!-- MOMO TOP UPS -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-info">PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-danger">OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', 4)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', 4)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 4)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 4)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <!-- <hr> <br>   -->
-                                                    </div>
-                                                </div>
-                                                
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <br>
-
-                            </div>
-
-
-                            <div class="tab-pane fade" id="navs-pills-justified-koforiduasummary" role="tabpanel">  
-
-                                <!-- KOFORIDUA -->
-                                <div class="row">
-                                    <div class="col h-100" >
-                                        <div  class="card h-100 bg-dark text-white">
-                                            <div class="card-body">
-                                                <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                                                    <div class="avatar flex-shrink-0">
-                                                        <img
-                                                            src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                                            alt="chart success"
-                                                            class="rounded" />
-                                                    </div>
-                                                    <h3 class="card-title text-white"> <strong> KOFORIDUA </strong>  </h3>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col">
-                                                        <!-- TOTAL -->
-                                                        <p class="mb-1"><strong>  TOTAL SALARY </strong> </p>
-                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 5)->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-white"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 5)->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- PAID -->
-                                                        <p class="mb-1"><strong>  TOTAL  PAID </strong> </p>
-                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 5)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-info"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 5)->where('payment_status', 'approved')->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- OUTSTANDING -->
-                                                        <p class="mb-0"><strong>  TOTAL  OUTSTANDING </strong> </p>
-                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 5)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-danger"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 5)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: 200px;"> <br>
-
-                                                        <!--  MOMO TOP UPS -->
-                                                        <p class="mb-0"><strong>  TOTAL  MOMO TOP UPS </strong> </p>
-                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', 5)->sum('top_up_amount'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', 5)->count() }} </strong> </h6> 
-                                                        <!-- <br> <hr style="margin-top: -8px;"> <br> -->
-                                                    </div>
-
-                                                    <div class="col ">
-                                                        <!-- TOTAL -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK AMOUNT  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO AMOUNT  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>     
-                                                        
-                                                        <!-- PAID -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO PAID  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>  
-
-                                                        <!-- OUTSTANDING -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK OUTSTD'N  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
-                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
-                                                                </div> 
-                                                                <div>  
-                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
-                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
-                                                                </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
-                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
-                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', 5)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                        </div> 
-                                                        <hr> <br> 
-                                                      <!-- MOMO TOP UPS -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-info">PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-danger">OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', 5)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', 5)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 5)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 5)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <!-- <hr> <br>   -->
-                                                    </div>
-                                                </div>
-                                                
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <br>
-
-                            </div>
-
-
-                            <div class="tab-pane fade" id="navs-pills-justified-kumasisummary" role="tabpanel">  
-
-                                <!-- KUMASI -->
-                                <div class="row">
-                                    <div class="col h-100" >
-                                        <div  class="card h-100 bg-dark text-white">
-                                            <div class="card-body">
-                                                <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                                                    <div class="avatar flex-shrink-0">
-                                                        <img
-                                                            src="{{ asset('img/icons/unicons/paypal.png') }}"
-                                                            alt="chart success"
-                                                            class="rounded" />
-                                                    </div>
-                                                    <h3 class="card-title text-white"> <strong> KUMASI </strong>  </h3>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col">
-                                                        <!-- TOTAL -->
-                                                        <p class="mb-1"><strong>  TOTAL SALARY </strong> </p>
-                                                        <h4 class="card-title text-white"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 6)->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-white"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 6)->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- PAID -->
-                                                        <p class="mb-1"><strong>  TOTAL  PAID </strong> </p>
-                                                        <h4 class="card-title text-info"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 6)->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-info"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 6)->where('payment_status', 'approved')->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: -8px;"> <br>
-                                                    
-                                                        <!-- OUTSTANDING -->
-                                                        <p class="mb-0"><strong>  TOTAL  OUTSTANDING </strong> </p>
-                                                        <h4 class="card-title text-danger"><strong> &#x20B5;  {{ number_format($salariesMaster->where('field_id', 6)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-danger"><strong> &#x20B5; NUMBER OF EMPLOYEES : {{ $salariesMaster->where('field_id', 6)->whereIn('payment_status', ['pending', 'hold', 'rejected'])->count() }} </strong> </h6> 
-                                                        <br> <hr style="margin-top: 200px;"> <br>
-
-                                                        <!--  MOMO TOP UPS -->
-                                                        <p class="mb-0"><strong>  TOTAL  MOMO TOP UPS </strong> </p>
-                                                        <h4 class="card-title text-primary"><strong> &#x20B5;  {{ number_format($topUpSalaries->where('field_id', 5)->sum('top_up_amount'), 2) }} </strong> </h4> 
-                                                        <h6 class="card-title text-primary"><strong>  NUMBER OF EMPLOYEES : {{ $topUpSalaries->where('field_id', 5)->count() }} </strong> </h6> 
-                                                        <!-- <br> <hr style="margin-top: -8px;"> <br> -->
-                                                    </div>
-
-                                                    <div class="col ">
-                                                        <!-- TOTAL -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK AMOUNT  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO AMOUNT  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>     
-                                                        
-                                                        <!-- PAID -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO PAID  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-info"><strong> {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->where('payment_status', 'approved')->sum('net_salary'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-info"><strong>  {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->where('payment_status', 'approved')->sum('net_salary'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-info"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->where('payment_status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <hr> <br>  
-
-                                                        <!-- OUTSTANDING -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-success">BANK OUTSTD'N  </strong>  </div>   | 
-                                                                <div> <strong class="text-warning">MOMO OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-danger"><strong> {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }}  </strong> </h4> <p> PENDING <br>{{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->where('payment_status', 'pending')->sum('net_salary'), 2) }}  </p> 
-                                                                    <p>  HOLD <br> {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>
-                                                                </div> 
-                                                                <div>  
-                                                                    <h4 class="card-title text-danger"><strong>  {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->sum('net_salary'), 2) }} </strong> </h4> <p>  PENDING <br>{{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->where('payment_status', 'pending')->sum('net_salary'), 2) }}    </p> 
-                                                                    <p>   HOLD <br> {{ number_format($salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->sum('net_salary'), 2) }} </p>  
-                                                                </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->whereIn('payment_status', ['pending','hold','rejected'])->count() }} </strong> </h6>  PENDING  <br>  {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->where('payment_status', 'pending')->count() }}
-                                                                    <p>HOLD <br> {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Bank')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                                <div> <h6 class="card-title text-danger"><strong>  N0 of Emp' : {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'pending', 'rejected'])->count() }} </strong> </h6>  PENDING <br>  {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->where('payment_status', 'pending')->count() }}
-                                                                    <p> HOLD <br> {{ $salariesMaster->where('field_id', 6)->where('payment_type', 'Cash')->whereIn('payment_status', ['hold', 'rejected'])->count() }} </p>
-                                                                </div>  
-                                                        </div> 
-                                                        <hr> <br> 
-                                                     <!-- MOMO TOP UPS -->
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <strong class="text-info">PAID  </strong>  </div>   | 
-                                                                <div> <strong class="text-danger">OUTSTD'N  </strong> </div>
-                                                        </div>
-
-                                                        <div class="d-flex justify-content-between">
-                                                                <div>  <h4 class="card-title text-white"><strong> {{ number_format($topUpSalaries->where('field_id', 6)->where('status', 'approved')->sum('top_up_amount'), 2) }}  </strong> </h4>   </div> 
-                                                                <div>  <h4 class="card-title text-white"><strong>  {{ number_format($topUpSalaries->where('field_id', 6)->where('status', 'saved')->sum('top_up_amount'), 2) }} </strong> </h4>  </div>   
-                                                        </div>
-                                                    
-                                                        <div class="d-flex justify-content-between">
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 6)->where('status', 'approved')->count() }} </strong> </h6>   </div>  
-                                                                <div> <h6 class="card-title text-white"><strong>  N0 of Emp' : {{ $topUpSalaries->where('field_id', 6)->where('status', 'saved')->count() }} </strong> </h6>   </div>  
-                                                        </div> 
-                                                        <!-- <hr> <br>   -->
-                                                    </div>
-                                                </div>
-                                                
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <br>
-
-                            </div>
+                            @endforeach
 
                         </div>
                    

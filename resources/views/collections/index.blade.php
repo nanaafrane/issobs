@@ -130,6 +130,7 @@
 
         @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
         <div class="row">
+            @foreach($offices as $office)
             <div class="col-lg-2">
                 <div style="background: crimson; color: white;" class="card h-100">
                     <div class="card-body">
@@ -141,110 +142,16 @@
                                     class="rounded" />
                             </div>
                         </div>
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;{{number_format($accraTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$accraCount}}</strong> </small>
+                        <p class="mb-1"><strong> {{ $office->label }} </strong> </p>
+                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;{{number_format($office->total, 2)}} </strong> </h4>
+                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$office->count}}</strong> </small>
                     </div>
                 </div>
             </div>
-
-            <div class="col-lg-2">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> BOTWE </strong></p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;{{number_format($botweTotal, 2)}}</strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$botweCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> TEMA </strong></p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;{{number_format($temaTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$temaCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-
-            <div class="col-lg-2">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1">TAKORADI</p>
-                        <h4 class="card-title mb-3 text-white">GH&#x20B5; {{number_format($takoradiTotal, 2)}}</h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : {{$takoradiCount}} </small>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-2">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"> <strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3 text-white">GH&#x20B5;{{number_format($koforiduaTotal, 2)}}</h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$koforiduaCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    class="rounded" />
-                            </div>
-
-                        </div>
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
-                        <h4 class="card-title mb-3 text-white">GH&#x20B5;{{number_format($kumasiTotal, 2)}}</h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$kumasiCount}} </strong> </small>
-                    </div>
-                </div>
-            </div>
+            @endforeach
 
         </div>
-        @elseif(Auth::user()->field?->name == 'Accra')
+        @elseif(isset($mine))
         <div class="row">
             <div class="col-xxl-12 mb-6 order-0">
                 <div style="background: crimson; color: white;" class="card h-100">
@@ -257,122 +164,9 @@
                                     class="rounded" />
                             </div>
                         </div>
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;{{number_format($accraTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$accraCount}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-        @if(Auth::user()->field?->name == 'Botwe')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> BOTWE </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;{{number_format($botweTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$botweCount}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-        @if(Auth::user()->field?->name == 'Tema')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> TEMA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;;{{number_format($temaTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$temaCount}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Takoradi')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> TAKORADI </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;;{{number_format($takoradiTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$takoradiCount}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Koforidua')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;;{{number_format($koforiduaTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$koforiduaCount}}</strong> </small>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
-
-
-        @if(Auth::user()->field?->name == 'Kumasi')
-        <div class="row">
-            <div class="col-xxl-12 mb-6 order-0">
-                <div style="background: crimson; color: white;" class="card h-100">
-                    <div class="card-body">
-                        <div class="card-title d-flex align-items-start justify-content-between mb-4">
-                            <div class="avatar flex-shrink-0">
-                                <img
-                                    src="img/icons/unicons/paypal.png"
-                                    alt="chart success"
-                                    class="rounded" />
-                            </div>
-                        </div>
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;;{{number_format($kumasiTotal, 2)}} </strong> </h4>
-                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$kumasiCount}}</strong> </small>
+                        <p class="mb-1"><strong> {{ $mine->label }} </strong> </p>
+                        <h4 class="card-title mb-3 text-white"><strong>GH&#x20B5;;{{number_format($mine->total, 2)}} </strong> </h4>
+                        <small class="fw-medium"> TOTAL COLLECTIONS : <strong> {{$mine->count}}</strong> </small>
                     </div>
                 </div>
             </div>
@@ -424,138 +218,8 @@
                             <td> {{$collection->field?->name}} </td>
                         </tr>
                         @endforeach
-                        @elseif(Auth::user()->field?->name == 'Accra')
-                        @foreach($accra as $collection)
-                        <tr>
-                            <td> {{$collection->id}}</td>
-                            <td> {{$collection->created_at->diffForHumans()}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cash_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->momo_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cheque_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->transfer_amount, 2)}}</td>
-
-                            @if($collection->status == 'Deposited')
-                            <td><span class="badge bg-label-success">{{$collection->status}}</span></td>
-                            @else
-                            <td><span class="badge bg-label-danger">{{$collection->status}}</span></td>
-                            @endif
-
-                            <td> {{$collection->expenses_id}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->expenses_amount, 2)}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->total_amount, 2)}}</td>
-                            <td> {{$collection->created_at->format('l F d, Y, H:i A')}}</td>
-                            <td> {{$collection->field?->name}} </td>
-                        </tr>
-                        @endforeach
-                        @endif
-
-
-                        @if(Auth::user()->field?->name == 'Botwe')
-                        @foreach($botwe as $collection)
-                        <tr>
-                            <td> {{$collection->id}}</td>
-                            <td> {{$collection->created_at->diffForHumans()}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cash_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->momo_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cheque_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->transfer_amount, 2)}}</td>
-
-                            @if($collection->status == 'Deposited')
-                            <td><span class="badge bg-label-success">{{$collection->status}}</span></td>
-                            @else
-                            <td><span class="badge bg-label-danger">{{$collection->status}}</span></td>
-                            @endif
-
-                            <td> {{$collection->expenses_id}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->expenses_amount, 2)}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->total_amount, 2)}}</td>
-                            <td> {{$collection->created_at->format('l F d, Y, H:i A')}}</td>
-                            <td> {{$collection->field?->name}} </td>
-                        </tr>
-                        @endforeach
-                        @endif
-
-
-                        @if(Auth::user()->field?->name == 'Tema')
-                        @foreach($tema as $collection)
-                        <tr>
-                            <td> {{$collection->id}}</td>
-                            <td> {{$collection->created_at->diffForHumans()}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cash_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->momo_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cheque_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->transfer_amount, 2)}}</td>
-
-                            @if($collection->status == 'Deposited')
-                            <td><span class="badge bg-label-success">{{$collection->status}}</span></td>
-                            @else
-                            <td><span class="badge bg-label-danger">{{$collection->status}}</span></td>
-                            @endif
-
-                            <td> {{$collection->expenses_id}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->expenses_amount, 2)}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->total_amount, 2)}}</td>
-                            <td> {{$collection->created_at->format('l F d, Y, H:i A')}}</td>
-                            <td> {{$collection->field?->name}} </td>
-                        </tr>
-                        @endforeach
-                        @endif
-
-
-                        @if(Auth::user()->field?->name == 'Takoradi')
-                        @foreach($takoradi as $collection)
-                        <tr>
-                            <td> {{$collection->id}}</td>
-                            <td> {{$collection->created_at->diffForHumans()}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cash_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->momo_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cheque_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->transfer_amount, 2)}}</td>
-
-                            @if($collection->status == 'Deposited')
-                            <td><span class="badge bg-label-success">{{$collection->status}}</span></td>
-                            @else
-                            <td><span class="badge bg-label-danger">{{$collection->status}}</span></td>
-                            @endif
-
-                            <td> {{$collection->expenses_id}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->expenses_amount, 2)}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->total_amount, 2)}}</td>
-                            <td> {{$collection->created_at->format('l F d, Y, H:i A')}}</td>
-                            <td> {{$collection->field?->name}} </td>
-                        </tr>
-                        @endforeach
-                        @endif
-
-
-                        @if(Auth::user()->field?->name == 'Koforidua')
-                        @foreach($koforidua as $collection)
-                        <tr>
-                            <td> {{$collection->id}}</td>
-                            <td> {{$collection->created_at->diffForHumans()}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cash_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->momo_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->cheque_amount, 2)}}</td>
-                            <td>GH&#x20B5; {{number_format($collection->transfer_amount, 2)}}</td>
-
-                            @if($collection->status == 'Deposited')
-                            <td><span class="badge bg-label-success">{{$collection->status}}</span></td>
-                            @else
-                            <td><span class="badge bg-label-danger">{{$collection->status}}</span></td>
-                            @endif
-
-                            <td> {{$collection->expenses_id}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->expenses_amount, 2)}} </td>
-                            <td>GH&#x20B5; {{number_format($collection->total_amount, 2)}}</td>
-                            <td> {{$collection->created_at->format('l F d, Y, H:i A')}}</td>
-                            <td> {{$collection->field?->name}} </td>
-                        </tr>
-                        @endforeach
-                        @endif
-
-
-                        @if(Auth::user()->field?->name == 'Kumasi')
-                        @foreach($kumasi as $collection)
+                        @elseif(isset($mine))
+                        @foreach($mine->rows as $collection)
                         <tr>
                             <td> {{$collection->id}}</td>
                             <td> {{$collection->created_at->diffForHumans()}}</td>

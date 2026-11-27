@@ -26,6 +26,8 @@ use Carbon\Carbon;
 
 class InvoiceController extends Controller
 {
+    use \App\Http\Controllers\Concerns\OfficeGroups;
+
 
     use SearchesDates;
 
@@ -570,69 +572,20 @@ class InvoiceController extends Controller
         return view('sales.invoice_generate', compact('client','services'));
     }
 
-    /**
-     * Search the invoices per month.
-     */
-    public function invoiceSearch(InvoiceToPayrollSearchRequest $request) 
-
+    public function invoiceSearch(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month)->format('Y-m-d');
-
-        // $reportInvoices = Invoice::with('invoice_data')->where('invoice_month', $month)->get();
-        // dd($reportInvoices);
-
-        // dd($month);
-        $reportInvoices = Invoice::where('invoice_month', $month)->get();
+        $reportInvoices = Invoice::with('client')->where('invoice_month', $month)->get();
         $invoiceTotal = $reportInvoices->sum('total');
         $invoiceCount = $reportInvoices->count();
         $reportInvoicesGuards = $this->totalInvoiceGuards($reportInvoices);
 
-
-        $accra = Invoice::whereRelation('client', 'field_id', 1)->where('invoice_month', $month)->get();
-        $accraTotal = $accra->sum('total');
-        $accraCount = count($accra);
-        $accraGuards = $this->totalInvoiceGuards($accra);
-        
-
-        $botwe = Invoice::whereRelation('client', 'field_id', 2)->where('invoice_month', $month)->get();
-        $botweTotal = $botwe->sum('total');
-        $botweCount = count($botwe);
-        $botweGuards = $this->totalInvoiceGuards($botwe);
-
-        $tema = Invoice::whereRelation('client', 'field_id', 3)->where('invoice_month', $month)->get();
-        $temaTotal = $tema->sum('total');
-        $temaCount = count($tema);
-
-        $temaGuards = $this->totalInvoiceGuards($tema);
-
-
-        $takoradi = Invoice::whereRelation('client', 'field_id', 4)->where('invoice_month', $month)->get();
-        $takoradiTotal = $takoradi->sum('total');
-        $takoradiCount = count($takoradi);
-        $takoradiGuards = $this->totalInvoiceGuards($takoradi);
-
-
-        $koforidua = Invoice::whereRelation('client', 'field_id', 5)->where('invoice_month', $month)->get();
-        $koforiduaTotal = $koforidua->sum('total');
-        $koforiduaCount = count($koforidua);
-        $koforiduaGuards = $this->totalInvoiceGuards($koforidua);
-
-        $kumasi = Invoice::whereRelation('client', 'field_id', 6)->where('invoice_month', $month)->get();
-        $kumasiTotal = $kumasi->sum('total');
-        $kumasiCount = count($kumasi);
-        $kumasiGuards = $this->totalInvoiceGuards($kumasi);
-
-
-        $shyhills = Invoice::whereRelation('client', 'field_id', 7)->where('invoice_month', $month)->get();
-        $shyhillsTotal = $shyhills->sum('total');
-        $shyhillsCount = count($shyhills);
-        $temashai = $tema->concat($shyhills);
-        $shyhillsGuards = $this->totalInvoiceGuards($shyhills);
-
-
-        // dd($invoicemonth);
-        return view('sales.invoice_dashboard_month', compact('temashai', 'reportInvoicesGuards', 'accraGuards', 'botwe','botweGuards', 'temaGuards', 'takoradiGuards', 'koforiduaGuards', 'kumasiGuards', 'shyhillsGuards', 'invoiceTotal', 'month','invoiceCount', 'reportInvoices', 'accra','accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'tema','temaTotal', 'temaCount', 'takoradi','takoradiTotal', 'takoradiCount', 'koforidua','koforiduaTotal', 'koforiduaCount', 'kumasi','kumasiTotal', 'kumasiCount', 'shyhillsTotal', 'shyhillsCount'));
-         
+        return view('sales.invoice_dashboard_month', compact('reportInvoicesGuards', 'invoiceTotal', 'month', 'invoiceCount', 'reportInvoices')
+            + $this->officeGroups($reportInvoices, [
+                'total' => fn ($rows) => $rows->sum('total'),
+                'count' => fn ($rows) => $rows->count(),
+                'guards' => fn ($rows) => $this->totalInvoiceGuards($rows),
+            ]));
     }   
 
 
@@ -948,204 +901,67 @@ class InvoiceController extends Controller
 
     public function dashboardInvoiceWithOutstanding()
     {
+        $reportInvoices = Invoice::with('client')->whereIn('status', ['unpaid', 'uncompleted'])->get();
+        $reportPinvoices = $reportInvoices->filter(fn ($i) => $i->balance > 0 && $i->status === 'uncompleted')->values();
+        // Invoices grouped by age (0-30 days, 31-60 days, 61-90 days, 90+ days)
+        $reportInvoicesAging = $this->groupInvoicesByAging($reportInvoices);
 
-        $reportInvoices =  Invoice::whereIn('status', ['unpaid', 'uncompleted'])->get();
-        // dd($reportInvoices);
-        $reportPinvoices = Invoice::where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-        
-
-        // Get invoices Group each invoice by aging periods (0-30 days, 31-60 days, 61-90 days, 90+ days) 
-
-        $reportInvoicesAging = $this->groupInvoicesByAging(
-            Invoice::whereIn('status', ['unpaid', 'uncompleted'])->get()
-        );
-
-        $accra = Invoice::whereRelation('client', 'field_id', 1)->whereIn('status', ['unpaid', 'uncompleted'])->get();
-        $accraAging = $this->groupInvoicesByAging($accra);
-        // dd($accraAging);
-        // foreach($accraAging['0-30 days'] as $key => $invoice)
-        //     {
-        //         echo $key +1 . " ". $invoice . "<br>".  "<br>";
-        //     }
-        
-        $accraPcount = Invoice::whereRelation('client', 'field_id', 1)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        $accraTotal = $accra->sum('total');
-        $accraCount = count($accra);
-
-        $botwe = Invoice::whereRelation('client', 'field_id', 2)->whereIn('status', ['unpaid', 'uncompleted'])->get();
-        $botweAging = $this->groupInvoicesByAging($botwe);
-        $botwePcount = Invoice::whereRelation('client', 'field_id', 2)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        $botweTotal = $botwe->sum('total');
-        $botweCount = count($botwe);
-
-        $tema = Invoice::whereRelation('client', 'field_id', 3)->whereIn('status', ['unpaid', 'uncompleted'])->get();
-        $temaAging = $this->groupInvoicesByAging($tema);
-        $temaPcount = Invoice::whereRelation('client', 'field_id', 3)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        $temaTotal = $tema->sum('total');
-        $temaCount = count($tema);
-
-        $takoradi = Invoice::whereRelation('client', 'field_id', 4)->whereIn('status', ['unpaid', 'uncompleted'])->get();
-        $takoradiAging = $this->groupInvoicesByAging($takoradi);
-        $takoradiPcount = Invoice::whereRelation('client', 'field_id', 4)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        $takoradiTotal = $takoradi->sum('total');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Invoice::whereRelation('client', 'field_id', 5)->whereIn('status', ['unpaid', 'uncompleted'])->get();
-        $koforiduaAging = $this->groupInvoicesByAging($koforidua);
-        $koforiduaPcount = Invoice::whereRelation('client', 'field_id', 5)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        $koforiduaTotal = $koforidua->sum('total');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Invoice::whereRelation('client', 'field_id', 6)->whereIn('status', ['unpaid', 'uncompleted'])->get();
-        $kumasiAging = $this->groupInvoicesByAging($kumasi);
-        $kumasiPcount = Invoice::whereRelation('client', 'field_id', 6)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        $kumasiTotal = $kumasi->sum('total');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Invoice::whereRelation('client', 'field_id', 7)->whereIn('status', ['unpaid', 'uncompleted'])->get();
-        $shyhillsAging = $this->groupInvoicesByAging($shyhills);
-        $shyhillsPcount = Invoice::whereRelation('client', 'field_id', 7)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        $shyhillsTotal = $shyhills->sum('total');
-        $shyhillsCount = count($shyhills);
-
-
-        return view('sales.invoice_outstanding', compact( 'reportInvoicesAging', 'reportPinvoices', 'accraAging', 'botweAging', 'temaAging', 'takoradiAging', 'koforiduaAging', 'kumasiAging', 'shyhillsAging', 'accraPcount','botwePcount', 'temaPcount', 'takoradiPcount', 'koforiduaPcount', 'kumasiPcount', 'shyhillsPcount','reportInvoices', 'accra', 'botwe', 'tema', 'shyhills','takoradi', 'koforidua', 'kumasi','accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'shyhillsTotal', 'shyhillsCount','temaCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
+        return view('sales.invoice_outstanding', compact('reportInvoices', 'reportPinvoices', 'reportInvoicesAging')
+            + $this->outstandingByOffice($reportInvoices));
     }
 
     // Search invoices with part payment outstanding   
     public function searchOutstandingInvoices(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month)->format('Y-m-d');
-
-        $reportInvoices = Invoice::whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $reportPinvoices = Invoice::where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-
+        $reportInvoices = Invoice::with('client')->whereIn('status', ['unpaid', 'uncompleted'])->where('invoice_month', $month)->get();
+        $reportPinvoices = $reportInvoices->filter(fn ($i) => $i->balance > 0 && $i->status === 'uncompleted')->values();
         $invoiceTotal = $reportInvoices->sum('total');
         $invoiceCount = $reportInvoices->count();
+        // The page shows them by age too (this search used to crash: it never passed them).
+        $reportInvoicesAging = $this->groupInvoicesByAging($reportInvoices);
 
-        $accra = Invoice::whereRelation('client', 'field_id', 1)->whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $accraPcount = Invoice::whereRelation('client', 'field_id', 1)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $accraTotal = $accra->sum('total');
-        $accraCount = count($accra);
+        return view('sales.invoice_outstanding', compact('reportPinvoices', 'month', 'reportInvoices', 'invoiceTotal', 'invoiceCount', 'reportInvoicesAging')
+            + $this->outstandingByOffice($reportInvoices));
+    }
 
-        $botwe = Invoice::whereRelation('client', 'field_id', 2)->whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $botwePcount = Invoice::whereRelation('client', 'field_id', 2)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $botweTotal = $botwe->sum('total');
-        $botweCount = count($botwe);
-
-        $tema = Invoice::whereRelation('client', 'field_id', 3)->whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $temaPcount = Invoice::whereRelation('client', 'field_id', 3)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $temaTotal = $tema->sum('total');
-        $temaCount = count($tema);
-
-        $takoradi = Invoice::whereRelation('client', 'field_id', 4)->whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $takoradiPcount = Invoice::whereRelation('client', 'field_id', 4)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $takoradiTotal = $takoradi->sum('total');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Invoice::whereRelation('client', 'field_id', 5)->whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $koforiduaPcount = Invoice::whereRelation('client', 'field_id', 5)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $koforiduaTotal = $koforidua->sum('total');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Invoice::whereRelation('client', 'field_id', 6)->whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $kumasiPcount = Invoice::whereRelation('client', 'field_id', 6)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $kumasiTotal = $kumasi->sum('total');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Invoice::whereRelation('client', 'field_id', 7)->whereIn('status', ['unpaid','uncompleted'])->where('invoice_month', $month)->get();
-        $shyhillsPcount = Invoice::whereRelation('client', 'field_id', 7)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $shyhillsTotal = $shyhills->sum('total');
-        $shyhillsCount = count($shyhills);
-
-        return view('sales.invoice_outstanding', compact('reportPinvoices', 'accraPcount', 'botwePcount', 'temaPcount', 'takoradiPcount', 'koforiduaPcount', 'kumasiPcount', 'shyhillsPcount', 'month', 'reportInvoices', 'invoiceTotal', 'invoiceCount', 'accra', 'botwe', 'tema', 'shyhills','takoradi', 'koforidua', 'kumasi','accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'shyhillsTotal', 'shyhillsCount','temaCount', 'takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
+    /**
+     * Outstanding invoices per office (every office, App\Support\Offices): total, count,
+     * part-paid ones (pcount) and the same by age; and the user's own offices ($mine).
+     */
+    private function outstandingByOffice($invoices): array
+    {
+        return $this->officeGroups($invoices, [
+            'total' => fn ($rows) => $rows->sum('total'),
+            'count' => fn ($rows) => $rows->count(),
+            'pcount' => fn ($rows) => $rows->filter(fn ($i) => $i->balance > 0 && $i->status === 'uncompleted')->values(),
+            'aging' => fn ($rows) => $this->groupInvoicesByAging($rows),
+        ]);
     }
 
 
-    public function dashboardPartPaymentOutstanding ()
+    public function dashboardPartPaymentOutstanding()
     {
+        $reportInvoices = Invoice::with('client')->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
 
-        $reportInvoices = Invoice::where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-
-        // dd($part_payment_outstanding);->orwhere('status', 'uncompleted')
-        $accra = Invoice::whereRelation('client', 'field_id', 1)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-    //    dd($accra);
-        $accraTotal = $accra->sum('balance');
-        $accraCount = count($accra);
-
-        $botwe = Invoice::whereRelation('client', 'field_id', 2)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-        $botweTotal = $botwe->sum('balance');
-        $botweCount = count($botwe);
-
-        $tema = Invoice::whereRelation('client', 'field_id', 3)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-        $temaTotal = $tema->sum('balance');
-        $temaCount = count($tema);
-
-        $takoradi = Invoice::whereRelation('client', 'field_id', 4)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-        $takoradiTotal = $takoradi->sum('balance');
-        $takoradiCount = count($takoradi);
-
-        $koforidua = Invoice::whereRelation('client', 'field_id', 5)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-        $koforiduaTotal = $koforidua->sum('balance');
-        $koforiduaCount = count($koforidua);
-
-        $kumasi = Invoice::whereRelation('client', 'field_id', 6)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-        $kumasiTotal = $kumasi->sum('balance');
-        $kumasiCount = count($kumasi);
-
-        $shyhills = Invoice::whereRelation('client', 'field_id', 7)->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
-        $shyhillsTotal = $shyhills->sum('balance');
-        $shyhillsCount = count($shyhills);
-
-        return view('sales.part_payment_outstanding', compact('reportInvoices', 'accra', 'botwe', 'tema',  'shyhills','takoradi', 'koforidua', 'kumasi', 'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'shyhillsTotal', 'shyhillsCount','takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
-
-
+        return view('sales.part_payment_outstanding', compact('reportInvoices') + $this->officeGroups($reportInvoices, [
+            'total' => fn ($rows) => $rows->sum('balance'),
+            'count' => fn ($rows) => $rows->count(),
+        ]));
     }
 
     // Search invoices with part payment outstanding
     public function searchPartPaymentOutstanding(InvoiceToPayrollSearchRequest $request)
     {
-        $month = Carbon::parse($request->month)->format('Y-m-d');  
-        $reportInvoices = Invoice::where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
+        $month = Carbon::parse($request->month)->format('Y-m-d');
+        $reportInvoices = Invoice::with('client')->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
         $invoiceTotal = $reportInvoices->sum('balance');
         $invoiceCount = $reportInvoices->count();
-        
-        $accra = Invoice::whereRelation('client', 'field_id', 1)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $accraTotal = $accra->sum('balance');
-        $accraCount = count($accra);
 
-        $botwe = Invoice::whereRelation('client', 'field_id', 2)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $botweTotal = $botwe->sum('balance');
-        $botweCount = count($botwe);
-
-        $tema = Invoice::whereRelation('client', 'field_id', 3)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $temaTotal = $tema->sum('balance');
-        $temaCount = count($tema);
-
-        $takoradi = Invoice::whereRelation('client', 'field_id', 4)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $takoradiTotal = $takoradi->sum('balance');
-        $takoradiCount = count($takoradi);  
-
-        $koforidua = Invoice::whereRelation('client', 'field_id', 5)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $koforiduaTotal = $koforidua->sum('balance');
-        $koforiduaCount = count($koforidua);    
-
-        $kumasi = Invoice::whereRelation('client', 'field_id', 6)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $kumasiTotal = $kumasi->sum('balance');
-        $kumasiCount = count($kumasi);  
-
-        $shyhills = Invoice::whereRelation('client', 'field_id', 7)->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
-        $shyhillsTotal = $shyhills->sum('balance');
-        $shyhillsCount = count($shyhills);  
-
-        return view('sales.part_payment_outstanding', compact('reportInvoices', 'month', 'invoiceTotal', 'invoiceCount', 'accra', 'botwe', 'tema',  'shyhills','takoradi', 'koforidua', 'kumasi', 'accraTotal', 'accraCount', 'botweTotal', 'botweCount', 'temaTotal', 'temaCount', 'shyhillsTotal', 'shyhillsCount','takoradiTotal', 'takoradiCount', 'koforiduaTotal', 'koforiduaCount', 'kumasiTotal', 'kumasiCount'));
+        return view('sales.part_payment_outstanding', compact('reportInvoices', 'month', 'invoiceTotal', 'invoiceCount') + $this->officeGroups($reportInvoices, [
+            'total' => fn ($rows) => $rows->sum('balance'),
+            'count' => fn ($rows) => $rows->count(),
+        ]));
     }
 
 

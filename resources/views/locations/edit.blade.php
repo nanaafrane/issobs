@@ -279,9 +279,9 @@
                             <div class="mb-3 ">
                               <label for="bank_id" class="form-label"> <strong> {{ __('Bank') }} * </strong>  </label>
                                 <select name="bank_id" class="form-select @error('bank_id') is-invalid @enderror" id="bank_id" >
-                                    <option default>Choose Bank...</option>
+                                    <option value="">No bank</option>
                                     @foreach($banks as $bank)
-                                    <option value="{{$bank->id}}">{{$bank->name}}</option>
+                                    <option value="{{$bank->id}}" @selected((string) old('bank_id', $field->bank_id) === (string) $bank->id)>{{$bank->name}}</option>
                                     @endforeach
                                 </select>
                                 @error('bank_id')
@@ -289,6 +289,20 @@
                                       <strong>{{ $message }}</strong>
                                   </span>
                                 @enderror
+                            </div>
+                            <div class="mb-3">
+                                <label for="parent_field_id" class="form-label">Sub-office of</label>
+                                @if($hasChildren)
+                                    <input type="text" class="form-control" value="None: it has sub-offices of its own" disabled>
+                                @else
+                                    <select name="parent_field_id" id="parent_field_id" class="form-select @error('parent_field_id') is-invalid @enderror">
+                                        <option value="">None: a main office</option>
+                                        @foreach($parents as $p)
+                                            <option value="{{ $p->id }}" @selected((string) old('parent_field_id', $field->parent_field_id) === (string) $p->id)>{{ $p->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('parent_field_id')<span class="invalid-feedback" role="alert"><strong>{{ $message }}</strong></span>@enderror
+                                @endif
                             </div>
                             <button type="submit" class="btn btn-info d-grid w-100">Update</button>
                         </form>

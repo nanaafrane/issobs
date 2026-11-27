@@ -33,101 +33,11 @@ class ClientController extends Controller
     }
 
 
-    /**
-     * Display a listing of the resource.
-     */
+
     public function index()
     {
-        $user = Auth::user();
-        $clients = null;
-        $fields = null;
-        $totalGuards = null;
-
-        if($user->role->name == 'Invoice' || $user->role->name == 'Finance Manager' || ($user->role->name == 'Manager' && $user->department->name == 'HR' ) )
-        {
-                $clients = Client::where('status', 'active')->where('ho_status', 'approved')->get();
-                $standardClients = $clients->where('state_institution', null)->values();
-                $stateClients = $clients->where('state_institution', 1)->values();
-
-                $fields = Field::all();
-
-                $totalGuards = employee::where('department_id', '6')->count();
-            // return "You're the Manager";
-            return view('clients.index', compact('clients', 'stateClients' ,'standardClients','fields','totalGuards'));
-
-
-        }elseif($user->field?->name == 'Accra')
-        {
-            $clients = Client::where('field_id', 1)->where('ho_status', 'approved')->where('status', 'active')->get();
-            $standardClients = $clients->where('state_institution', null)->values();
-            $stateClients = $clients->where('state_institution', 1)->values();
-            // $botweCount = count($clients);
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 1)->count();
-            return view('clients.index', compact('clients', 'standardClients', 'stateClients'));
-            // return "You're in Accra";
-
-        }
-
-        if ($user->field?->name == 'Botwe')
-        {
-
-            $clients = Client::where('field_id', 2)->where('ho_status', 'approved')->where('status', 'active')->get();
-            $standardClients = $clients->where('state_institution', null)->values();
-            $stateClients = $clients->where('state_institution', 1)->values();
-            // $botweCount = count($clients);
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 2)->count();
-            return view('clients.index', compact('clients', 'standardClients', 'stateClients'));
-
-            // return "You're in Botwe";
-
-        }
-
-        if ($user->field?->name == 'Tema')
-        {
-            $clients = Client::whereIn('field_id', [3,7])->where('ho_status', 'approved')->where('status', 'active')->get();
-            $standardClients = $clients->where('state_institution', null)->values();
-            $stateClients = $clients->where('state_institution', 1)->values();
-            // $botweCount = count($clients);
-            $totalGuards = employee::where('department_id', '6')->whereIn('field_id', [3,7])->count();
-            return view('clients.index', compact('clients', 'standardClients', 'stateClients'));
-            // return "You're in Tema";
-
-        }
-
-        if ($user->field?->name == 'Takoradi')
-        {
-            $clients = Client::where('field_id', 4)->where('ho_status', 'approved')->where('status', 'active')->get();
-            $standardClients = $clients->where('state_institution', null)->values();
-            $stateClients = $clients->where('state_institution', 1)->values();
-            // $botweCount = count($clients);
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 4)->count();
-            return view('clients.index', compact('clients', 'standardClients', 'stateClients'));
-            // return "You're in Takoradi";
-        }
-
-        if ($user->field?->name == 'Koforidua')
-        {
-            $clients = Client::where('field_id', 5)->where('ho_status', 'approved')->where('status', 'active')->get();
-            $standardClients = $clients->where('state_institution', null)->values();
-            $stateClients = $clients->where('state_institution', 1)->values();
-            // $botweCount = count($clients);
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 5)->count();
-            return view('clients.index', compact('clients', 'standardClients', 'stateClients'));
-            // return "You're in Koforidua";
-        }
-
-        if ($user->field?->name == 'Kumasi')
-        {
-            $clients = Client::where('field_id', 6)->where('ho_status', 'approved')->where('status', 'active')->get();
-            $standardClients = $clients->where('state_institution', null)->values();
-            $stateClients = $clients->where('state_institution', 1)->values();
-            // $botweCount = count($clients);
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 6)->count();
-            return view('clients.index', compact('clients', 'standardClients', 'stateClients'));
-            // return "You're in Kumasi";
-
-        }
-
+        return $this->clientList('clients.index',
+            fn ($q) => $q->where('status', 'active')->where('ho_status', 'approved'), true);
     }
 
     /**
@@ -160,23 +70,11 @@ class ClientController extends Controller
         // {
             
         // }
-        foreach($fieldsAll as $field )
-        {
-            if( $user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager') )
-            {
-                $fields = $fieldsAll;
-                break;
-            }
-            if($user->field_id == '3')
-            {
-                $fields = $fieldsAll->whereIn('id', ['3','7'])->values();
-                break;
-            }
-            if($field->name == $user->field?->name)
-            {
-                $fields[] = $field;
-            }
-        }
+        // The offices a client can be put in: every office for head office, else the user's
+        // office and its sub-offices (works for any new office).
+        $fields = ($user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager'))
+            ? $fieldsAll
+            : $fieldsAll->whereIn('id', \App\Support\Offices::idsFor($user))->values();
         // dd($fields);
         // foreach($fields as $field)
         //     {
@@ -280,184 +178,49 @@ class ClientController extends Controller
 
 
 
-    /**
-     * Display a listing of the resource.
-     */
+
     public function clientPending()
     {
-  
-        $user = Auth::user();
-        $clients = null;
-        $fields = null;
-        $totalGuards = null;
-    
-    
-         if($user->role->name == 'Invoice' || $user->role->name == 'Finance Manager' || ($user->role->name == 'Manager' && $user->department->name == 'HR' ) )
-        {
-                $clients = Client::where('status', '!=','active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status'))->get();
-
-
-                $fields = Field::all();
-
-                $totalGuards = employee::where('department_id', '6')->count();
-            // return "You're the Manager";
-            return view('clients.pending', compact('clients','fields','totalGuards'));
-
-
-        }elseif($user->field?->name == 'Accra')
-        {
-            $clients = Client::where('field_id', 1)->where('status', '!=','active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status'))->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 1)->count();
-            return view('clients.pending', compact('clients'));
-            // return "You're in Accra";
-
-        }
-
-        if ($user->field?->name == 'Botwe')
-        {
-
-            $clients = Client::where('field_id', 2)->where('status', '!=','active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status'))->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 2)->count();
-            return view('clients.pending', compact('clients'));
-
-            // return "You're in Botwe";
-
-        }
-
-        if ($user->field?->name == 'Tema')
-        {
-            $clients = Client::whereIn('field_id', [3,7])->where('status', '!=','active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status'))->get();
-
-            $totalGuards = employee::where('department_id', '6')->whereIn('field_id', [3,7])->count();
-            return view('clients.pending', compact('clients'));
-            // return "You're in Tema";
-
-        }
-
-        if ($user->field?->name == 'Takoradi')
-        {
-            $clients = Client::where('field_id', 4)->where('status', '!=','active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status'))->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 4)->count();
-            return view('clients.pending', compact('clients'));
-            // return "You're in Takoradi";
-        }
-
-        if ($user->field?->name == 'Koforidua')
-        {
-            $clients = Client::where('field_id', 5)->where('status', '!=','active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status'))->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 5)->count();
-            return view('clients.pending', compact('clients'));
-            // return "You're in Koforidua";
-        }
-
-        if ($user->field?->name == 'Kumasi')
-        {
-            $clients = Client::where('field_id', 6)->where('status', '!=','active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status'))->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 6)->count();
-            return view('clients.pending', compact('clients'));
-            // return "You're in Kumasi";
-
-        }
-
- 
+        return $this->clientList('clients.pending',
+            fn ($q) => $q->where('status', '!=', 'active')->where(fn ($q) => $q->where('ho_status', 'pending')->orWhereNull('ho_status')));
     }
 
 
-    /**
-     * Display a listing of the resource.
-     */
     public function clientTerminated()
     {
-
-        $user = Auth::user();
-        $clients = null;
-        $fields = null;
-        $totalGuards = null;
-    
-    
-         if($user->role->name == 'Invoice' || $user->role->name == 'Finance Manager' || ($user->role->name == 'Manager' && $user->department->name == 'HR' ) )
-        {
-                $clients = Client::where('status', 'terminated')->where('ho_status', 'approved')->get();
-
-
-                $fields = Field::all();
-
-                $totalGuards = employee::where('department_id', '6')->count();
-            // return "You're the Manager";
-            return view('clients.terminate', compact('clients','fields','totalGuards'));
-
-
-        }elseif($user->field?->name == 'Accra')
-        {
-            $clients = Client::where('field_id', 1)->where('status', 'terminated')->where('ho_status', 'approved')->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 1)->count();
-            return view('clients.terminate', compact('clients'));
-            // return "You're in Accra";
-
-        }
-
-        if ($user->field?->name == 'Botwe')
-        {
-
-            $clients = Client::where('field_id', 2)->where('status', 'terminated')->where('ho_status', 'approved')->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 2)->count();
-            return view('clients.terminate', compact('clients'));
-
-            // return "You're in Botwe";
-
-        }
-
-        if ($user->field?->name == 'Tema')
-        {
-            $clients = Client::whereIn('field_id', [3,7])->where('status', 'terminated')->where('ho_status', 'approved')->get();
-
-            $totalGuards = employee::where('department_id', '6')->whereIn('field_id', [3,7])->count();
-            return view('clients.terminate', compact('clients'));
-            // return "You're in Tema";
-
-        }
-
-        if ($user->field?->name == 'Takoradi')
-        {
-            $clients = Client::where('field_id', 4)->where('status', 'terminated')->where('ho_status', 'approved')->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 4)->count();
-            return view('clients.terminate', compact('clients'));
-            // return "You're in Takoradi";
-        }
-
-        if ($user->field?->name == 'Koforidua')
-        {
-            $clients = Client::where('field_id', 5)->where('status', 'terminated')->where('ho_status', 'approved')->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 5)->count();
-            return view('clients.terminate', compact('clients'));
-            // return "You're in Koforidua";
-        }
-
-        if ($user->field?->name == 'Kumasi')
-        {
-            $clients = Client::where('field_id', 6)->where('status', 'terminated')->where('ho_status', 'approved')->get();
-
-            $totalGuards = employee::where('department_id', '6')->where('field_id', 6)->count();
-            return view('clients.terminate', compact('clients'));
-            // return "You're in Kumasi";
-
-        }
-
-
-
-
-
+        return $this->clientList('clients.terminate',
+            fn ($q) => $q->where('status', 'terminated')->where('ho_status', 'approved'));
     }
 
+    /**
+     * The client lists. Head office (Invoice, Finance Manager, HR Manager) sees every office;
+     * everyone else their own office and its sub-offices (App\Support\Offices), so a new
+     * office works without code changes. (This used to be one branch per office name, which
+     * left Shai Hills and any new office with a blank page.)
+     */
+    private function clientList(string $view, \Closure $filter, bool $standardAndState = false)
+    {
+        $user = Auth::user();
+        $headOffice = in_array($user->role?->name, ['Invoice', 'Finance Manager'], true)
+            || ($user->role?->name === 'Manager' && $user->department?->name === 'HR');
+        $ids = $headOffice ? null : \App\Support\Offices::idsFor($user);
+
+        $clients = $filter(Client::query())
+            ->when($ids !== null, fn ($q) => $q->whereIn('field_id', $ids ?: [0]))
+            ->get();
+        $data = compact('clients');
+
+        if ($standardAndState) {
+            $data['standardClients'] = $clients->where('state_institution', null)->values();
+            $data['stateClients'] = $clients->where('state_institution', 1)->values();
+        }
+        if ($headOffice) {
+            $data['fields'] = Field::all();
+            $data['totalGuards'] = employee::where('department_id', '6')->count();
+        }
+
+        return view($view, $data);
+    }
 
     /**
      * Display a listing of the resource.

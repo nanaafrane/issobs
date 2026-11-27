@@ -19,36 +19,24 @@ class TransactionController extends Controller
         $this->middleware('auth');
     }
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
+        // Unchecked transactions, one tab per office the user may see: every office for head
+        // office, else theirs and its sub-offices (App\Support\Offices).
+        $user = Auth::user();
+        $only = $user->hasRole(['Finance Manager', 'Invoice']) ? null : \App\Support\Offices::idsFor($user);
+        $transactions = Transaction::with('client')->whereNull('checks')
+            ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
+            ->get();
 
-        // dd(Auth::user()->field);
-        //
-        $accraTransactions = Transaction::whereRelation('client', 'field_id', '1')->where('checks', null)->get();
-        $count_accraTransactions = count($accraTransactions);
+        $offices = \App\Support\Offices::split($transactions, 'client.field_id', $only)
+            ->map(function ($office) {
+                $office->count = $office->rows->count();
 
-        $botweTransactions = Transaction::whereRelation('client', 'field_id', '2')->where('checks', null)->get();
-        $count_botweTransactions = count($botweTransactions);
+                return $office;
+            });
 
-        $temaTransactions = Transaction::whereRelation('client', 'field_id', '3')->where('checks', null)->get();
-        $count_temaTransactions = count($temaTransactions);
-
-        $takoradiTransactions = Transaction::whereRelation('client', 'field_id', '4')->where('checks', null)->get();
-        $count_takoradiTransactions = count($takoradiTransactions);
-
-        $koforiduaTransactions = Transaction::whereRelation('client', 'field_id', '5')->where('checks', null)->get();
-        $count_koforiduaTransactions = count($koforiduaTransactions);
-
-        $kumasiTransactions = Transaction::whereRelation('client', 'field_id', '6')->where('checks', null)->get();
-        $count_kumasiTransactions = count($kumasiTransactions);
-
-        $shyhillsTransactions = Transaction::whereRelation('client', 'field_id', '7')->where('checks', null)->get();
-        $count_shyhillsTransactions = count($shyhillsTransactions);
-        // dd($kumasiTransactions);
-        return view('transactions.index', compact('accraTransactions', 'count_accraTransactions', 'botweTransactions', 'count_botweTransactions', 'temaTransactions', 'count_temaTransactions', 'takoradiTransactions', 'count_takoradiTransactions', 'koforiduaTransactions', 'count_koforiduaTransactions', 'kumasiTransactions', 'count_kumasiTransactions', 'shyhillsTransactions', 'count_shyhillsTransactions'));
+        return view('transactions.index', compact('offices'));
     }
 
     /**

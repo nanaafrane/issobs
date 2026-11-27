@@ -302,7 +302,8 @@
                         @foreach($Locations as $field)
                         <tr>
                             <td> {{$field?->id}} </td>
-                            <td> {{$field?->name}}</td>
+                            <td> @if($field->parent_field_id)<span class="text-muted">↳</span> @endif{{$field?->name}}
+                                @if($field->parent)<div class="small text-muted">sub-office of {{ $field->parent->name }}</div>@endif</td>
                             <td> {{$field->bank?->name}}</td>
                             <td> {{$field->bank?->acc_number}}</td>
                             <td> {{$field->user?->name}}</td>
@@ -313,6 +314,10 @@
                                     </button>
                                     <div class="dropdown-menu">
                                         <a class="dropdown-item" href="field/{{$field?->id}}/edit"><i class="icon-base bx bx-edit-alt me-1"></i> Edit</a>
+                                        <form method="POST" action="{{ url('field', $field->id) }}" onsubmit="return confirm('Delete {{ addslashes($field->name) }}? Only possible when nothing belongs to it any more.')">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" class="dropdown-item text-danger"><i class="icon-base bx bx-trash me-1"></i> Delete</button>
+                                        </form>
 
                                     </div>
                                 </div>
@@ -354,6 +359,27 @@
 
                         </div>
 
+                    </div>
+                    <div class="mt-3">
+                        <label for="parent_field_id" class="form-label">Sub-office of <span class="text-muted">(optional)</span></label>
+                        <select name="parent_field_id" id="parent_field_id" class="form-select @error('parent_field_id') is-invalid @enderror">
+                            <option value="">None: a main office</option>
+                            @foreach($parents as $p)
+                                <option value="{{ $p->id }}" @selected((string) old('parent_field_id') === (string) $p->id)>{{ $p->name }}</option>
+                            @endforeach
+                        </select>
+                        <div class="form-text">A sub-office is run by its parent office's managers (as Shai Hills is by Tema).</div>
+                        @error('parent_field_id')<span class="invalid-feedback" role="alert"><strong>{{ $message }}</strong></span>@enderror
+                    </div>
+                    <div class="mt-3">
+                        <label for="bank_id" class="form-label">Bank <span class="text-muted">(optional)</span></label>
+                        <select name="bank_id" id="bank_id" class="form-select @error('bank_id') is-invalid @enderror">
+                            <option value="">No bank</option>
+                            @foreach($banks as $b)
+                                <option value="{{ $b->id }}" @selected((string) old('bank_id') === (string) $b->id)>{{ $b->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('bank_id')<span class="invalid-feedback" role="alert"><strong>{{ $message }}</strong></span>@enderror
                     </div>
 
                     <br>

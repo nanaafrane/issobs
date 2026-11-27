@@ -205,7 +205,7 @@ class MultiInvoiceReceiptController extends Controller
             return $query;
         }
 
-        $fieldIds = $user?->field_id == 3 ? [3, 7] : array_filter([$user?->field_id]);
+        $fieldIds = \App\Support\Offices::idsFor($user);
 
         return $fieldIds ? $query->whereIn('field_id', $fieldIds) : $query->whereRaw('1 = 0');
     }

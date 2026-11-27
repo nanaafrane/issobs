@@ -53,87 +53,20 @@
         </div>
 
         <div class="row mb-4">
+            @foreach($offices as $office)
             <div class="col-lg-2">
                 <div  class="card h-100 bg-dark text-white">
                     <div class="card-body">
-                        <p class="mb-1"><strong> ACCRA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($AccrainvoicesTotal, 2) }} </strong> </h4>
-                        INVOICES TOTAL: {{ $AccrainvoicesCount }}
+                        <p class="mb-1"><strong> {{ $office->label }} </strong> </p>
+                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($office->invoicesTotal, 2) }} </strong> </h4>
+                        INVOICES TOTAL: {{ $office->invoicesCount }}
                         <hr>
-                        SALARIES TOTAL: {{ $AccrasalariesCount }}
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($AccrasalariesTotal, 2) }} </strong> </h4>
+                        SALARIES TOTAL: {{ $office->salariesCount }}
+                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($office->salariesTotal, 2) }} </strong> </h4>
                     </div>
                 </div>
             </div>
-
-            <div class="col-lg-2">
-                <div  class="card h-100 bg-dark text-white">
-                    <div class="card-body">
-                        <p class="mb-1"><strong> BOTWE </strong></p>
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($BotweinvoicesTotal, 2) }} </strong> </h4>
-                        INVOICES TOTAL: {{ $BotweinvoicesCount }}
-                        <hr>
-                        SALARIES TOTAL: {{ $BotwesalariesCount }}
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($BotwesalariesTotal, 2) }} </strong> </h4>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div  class="card h-100 bg-dark text-white">
-                    <div class="card-body">
-                        <p class="mb-1"><strong> TEMA </strong></p>
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($TemainvoicesTotal, 2) }} </strong> </h4>
-                        INVOICES TOTAL: {{ $TemainvoicesCount }}
-                        <hr>
-                        SALARIES TOTAL: {{ $TemasalariesCount }}
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($TemasalariesTotal, 2) }} </strong> </h4>
-                    </div>
-                </div>
-            </div>
-
-
-
-            <div class="col-lg-2">
-                <div  class="card h-100 bg-dark text-white">
-                    <div class="card-body">
-                        <p class="mb-1">TAKORADI</p>
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($TakoradinvocesTotal, 2) }} </strong> </h4>
-                        INVOICES TOTAL: {{ $TakoradinvocesCount }}
-                        <hr>
-                        SALARIES TOTAL: {{ $TakoradisalariesCount }}
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($TakoradisalariesTotal, 2) }} </strong> </h4>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-2">
-                <div  class="card h-100 bg-dark text-white">
-                    <div class="card-body">
-                        <p class="mb-1"> <strong> KOFORIDUA </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($KoforiduainvoicesTotal, 2) }} </strong> </h4>
-                        INVOICES TOTAL: {{ $KoforiduainvoicesCount }}
-                        <hr>
-                        SALARIES TOTAL: {{ $KoforiduasalariesCount }}
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($KoforiduasalariesTotal, 2) }} </strong> </h4>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="col-lg-2">
-                <div  class="card h-100 bg-dark text-white">
-                    <div class="card-body">
-                        <p class="mb-1"><strong> KUMASI </strong> </p>
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($KumasinvoicesTotal, 2) }} </strong> </h4>
-                        INVOICES TOTAL: {{ $KumasinvoicesCount }}
-                        <hr>
-                        SALARIES TOTAL: {{ $KumasalariesCount }}
-                        <h4 class="card-title mb-3 text-white"><strong> {{ number_format($KumasalariesTotal, 2) }} </strong> </h4>  
-                    </div>
-                </div>
-            </div>
+            @endforeach
 
         </div> <br> <br>
         @endif

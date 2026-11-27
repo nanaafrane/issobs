@@ -142,7 +142,7 @@ class Roster
         }
 
         // Tema staff also look after field 7 (same rule as client registration).
-        $fields = (int) $user->field_id === 3 ? [3, 7] : [(int) $user->field_id];
+        $fields = \App\Support\Offices::idsFor($user); // the user's office and its sub-offices
 
         return $q->whereIn('field_id', $fields);
     }
