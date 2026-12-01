@@ -16,6 +16,7 @@
     @section('content')
 
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('client.show', $client->id)" :label="($client->business_name ?: $client->name)" />
 
         <div class="row ">
             <div class="col-12">

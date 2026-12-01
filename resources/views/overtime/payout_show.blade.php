@@ -27,7 +27,7 @@
         $badge = ['open' => 'bg-label-warning', 'closed' => 'bg-label-success', 'cancelled' => 'bg-label-secondary'][$p->status] ?? 'bg-label-secondary';
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('overtime.payouts') }}" class="small"><i class="bx bx-arrow-back"></i> Overtime pay-outs</a>
+        <x-back-link :href="route('overtime.payouts')" label="Overtime pay-outs" />
         <h3 class="text-primary mt-1 mb-1">{{ $p->label() }} <span class="badge {{ $badge }} align-middle fs-6">{{ $p->status }}</span></h3>
         <div class="text-muted small mb-3">
             {{ \App\Models\OvertimePayout::METHODS[$p->method] ?? $p->method }}

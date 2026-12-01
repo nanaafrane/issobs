@@ -6,12 +6,12 @@
 
   @section('content')
   <div class="container-xxl flex-grow-1 container-p-y">
+      <x-back-link :href="route('system.tables')" label="All tables" />
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <h3 class="text-info mb-0"><i class="bx bx-table"></i> {{ $table }}
         <small class="text-muted fs-6">{{ number_format($rows->total()) }} row{{ $rows->total() === 1 ? '' : 's' }}{{ $editable ? '' : ' · read-only' }}</small>
       </h3>
       <div class="d-flex gap-2">
-        <a href="{{ route('system.tables') }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-arrow-back"></i> All tables</a>
         @if($changes)
           <a href="{{ route('system.changes', ['table' => $table]) }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-history"></i> {{ $changes }} change{{ $changes === 1 ? '' : 's' }}</a>
         @endif

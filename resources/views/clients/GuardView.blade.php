@@ -18,6 +18,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('client.show', request()->route('id'))" label="Client" />
 
         <div class="row">
             <div class="col-12">

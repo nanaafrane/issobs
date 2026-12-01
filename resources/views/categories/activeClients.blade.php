@@ -17,6 +17,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('category.index')" label="Categories" />
 
         @if(session('success'))
             <div class="alert alert-success alert-dismissible" role="alert">

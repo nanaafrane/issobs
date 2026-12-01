@@ -37,21 +37,22 @@
         $vatOn = session()->hasOldInput() ? old('apply_vat') === '1' : ($editing && $prefilled('vat7'));
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
+        @if($editing)
+            <x-back-link :href="route('receipt.show', $editing->id)" :label="'Receipt FWSSR' . $editing->id" />
+        @else
+            <x-back-link :href="route('receipt.index')" label="Receipts" />
+        @endif
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
             <h3 class="mb-0 text-primary">
                 <i class="icon-base bx bx-receipt text-primary me-2"></i> Receipt
                 <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i>
                 @if($editing) FWSSR{{ $editing->id }} <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i> Edit @else New @endif
             </h3>
-            @if($editing)
-            <a href="{{ route('receipt.show', $editing->id) }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bx bx-arrow-back me-1"></i> Back to the receipt
-            </a>
-            @else
+            @unless($editing)
             <a href="{{ url('receipt/create') }}" class="btn btn-outline-secondary btn-sm">
                 <i class="bx bx-list-ul me-1"></i> Unpaid invoices list
             </a>
-            @endif
+            @endunless
         </div>
 
         @include('flash-messages')

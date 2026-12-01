@@ -22,7 +22,7 @@
     <div class="container-xxl flex-grow-1 container-p-y">
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
             <div>
-                <a href="{{ route('receivables.aged') }}" class="small"><i class="bx bx-arrow-back"></i> Aged receivables</a>
+                <x-back-link :href="route('receivables.aged')" label="Aged receivables" />
                 <h3 class="text-primary mb-1 mt-1">{{ $name }}</h3>
                 <div class="text-muted small">
                     @if($client->business_name && $client->name !== $client->business_name){{ $client->name }} · @endif

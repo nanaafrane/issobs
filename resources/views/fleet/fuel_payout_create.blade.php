@@ -14,7 +14,7 @@
         $field = $fields->firstWhere('id', $fieldId);
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('fleet.fuel.payouts') }}" class="small"><i class="bx bx-arrow-back"></i> Fuel pay-outs</a>
+        <x-back-link :href="route('fleet.fuel.payouts')" label="Fuel pay-outs" />
         <h3 class="text-primary mt-1 mb-1"><i class="bx bx-money-withdraw me-1"></i> New fuel pay-out</h3>
         <p class="text-muted small mb-3">Choose the office, dates and (for a station's bill) the station; tick the approved fuel to pay. The account shows <strong>one</strong> payment.</p>
         @include('flash-messages')

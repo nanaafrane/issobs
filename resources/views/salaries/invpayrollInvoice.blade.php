@@ -15,6 +15,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('salaries.invToPayroll', ['month' => \Carbon\Carbon::createFromFormat('!F, Y', $month)->format('Y-m')])" :label="'Invoice to payroll · ' . $month" />
 
         <div class="row">
             <div class="col-12">

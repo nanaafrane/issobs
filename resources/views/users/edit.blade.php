@@ -179,6 +179,7 @@
     @section('content')
 
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="url('staff/' . $user->id)" :label="$user->name" />
 
         <div class="row">
             <div class="col-12">

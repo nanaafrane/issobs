@@ -13,6 +13,7 @@
     @section('content')
 
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('home')" label="Dashboard" />
 
         <div class="row">
             <form action="/invoiceSearch" method="GET">

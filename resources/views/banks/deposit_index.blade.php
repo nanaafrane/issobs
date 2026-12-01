@@ -39,6 +39,7 @@
         $gh = fn ($v) => number_format((float) $v, 2);
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('deposit.index')" label="Deposits made" />
 
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
             <div>

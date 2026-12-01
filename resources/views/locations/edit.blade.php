@@ -253,6 +253,7 @@
     @section('content')
 
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('field.index')" label="Field offices" />
 
         <div class="row">
             <div class="col-12">

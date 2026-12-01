@@ -18,6 +18,7 @@
     @section('content')
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
+            <x-back-link :href="route('expense.index')" label="Expenses" />
 
 <div class="container py-4">
  

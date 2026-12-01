@@ -6,6 +6,7 @@
 
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('access.index', ['tab' => 'users'])" label="All users" />
 
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
             <h3 class="text-info mb-0">
@@ -22,7 +23,6 @@
             </h3>
             <div class="d-flex gap-2">
                 <a href="{{ url('staff/' . $person->id . '/edit') }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-edit"></i> Department, role &amp; office</a>
-                <a href="{{ route('access.index', ['tab' => 'users']) }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-arrow-back"></i> All users</a>
             </div>
         </div>
 

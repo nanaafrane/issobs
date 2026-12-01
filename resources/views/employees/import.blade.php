@@ -20,6 +20,7 @@
 
   @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('employees.index')" label="Employees" />
         <h4 class="fw-bold py-3 mb-3"><span class="text-muted fw-light"><i class="bx bxs-user-account"></i> Employee /</span> Bulk upload</h4>
 
         @include('flash-messages')

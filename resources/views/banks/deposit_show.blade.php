@@ -18,7 +18,7 @@
         $cash = (float) $deposit->cash_amount + (float) $deposit->cheque_amount;
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('deposit.index', ['month' => $deposit->day?->format('Y-m')]) }}" class="small"><i class="bx bx-arrow-back"></i> Deposits made</a>
+        <x-back-link :href="route('deposit.index', ['month' => $deposit->day?->format('Y-m')])" label="Deposits made" />
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3 mt-1">
             <div>
                 <h3 class="text-primary mb-1">Deposit {{ $deposit->slip_number ? 'slip ' . $deposit->slip_number : '#' . $deposit->id }}

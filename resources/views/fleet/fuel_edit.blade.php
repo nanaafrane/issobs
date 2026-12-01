@@ -6,7 +6,7 @@
 
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('fleet.fuel', ['month' => $fuel->entry_date->format('Y-m')]) }}" class="small"><i class="bx bx-arrow-back"></i> Fuel</a>
+        <x-back-link :href="route('fleet.fuel', ['month' => $fuel->entry_date->format('Y-m')])" label="Fuel" />
         <h3 class="text-primary mt-1 mb-3"><i class="bx bx-gas-pump me-1"></i> Edit fuel #{{ $fuel->id }} · {{ $fuel->vehicle?->reg_no }}</h3>
         @include('flash-messages')
         @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif

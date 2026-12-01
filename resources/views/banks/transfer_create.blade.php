@@ -41,7 +41,7 @@
         $oldDestinations = old('destinations');
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('money.transfers') }}" class="small"><i class="bx bx-arrow-back"></i> Transfers</a>
+        <x-back-link :href="route('money.transfers')" label="Transfers" />
         <h3 class="text-primary mt-1 mb-1"><i class="bx bx-transfer me-1"></i> Move money between our accounts</h3>
         <p class="text-muted small mb-3">Out of one or more accounts, into one or more accounts — by bank transfer, cheque (deposited, or cashed and shared out), cash withdrawal or cash.
             It is our own money changing place: not income or spending. The preview shows exactly what each account's statement will show before you save.</p>

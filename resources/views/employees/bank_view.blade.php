@@ -17,6 +17,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('employees.Bank')" label="Employee banks" />
 
         <div class="row">
             <div class="col-12">

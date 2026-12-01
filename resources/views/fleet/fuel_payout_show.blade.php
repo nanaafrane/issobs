@@ -11,7 +11,7 @@
     @section('content')
     @php $m = fn ($v) => number_format((float) $v, 2); @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('fleet.fuel.payouts') }}" class="small"><i class="bx bx-arrow-back"></i> Fuel pay-outs</a>
+        <x-back-link :href="route('fleet.fuel.payouts')" label="Fuel pay-outs" />
         <h3 class="mt-1 mb-1">{{ $payout->label() }} <span class="badge {{ $payout->status === 'cancelled' ? 'bg-label-secondary' : 'bg-label-success' }} align-middle fs-6">{{ $payout->status }}</span></h3>
         <div class="text-muted small mb-3">GH₵ {{ $m($payout->total) }} · {{ $m($payout->litres) }} L · paid to {{ $payout->payee }} from {{ $payout->bank?->name }}
             @if($payout->payment) · <a href="{{ route('money.payments.show', $payout->payment) }}">Payment #{{ $payout->payment_id }}</a>@endif

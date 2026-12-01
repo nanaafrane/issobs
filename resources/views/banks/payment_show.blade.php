@@ -11,7 +11,7 @@
     @section('content')
     @php $p = $payment; @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('money.payments', ['month' => $p->payment_date->format('Y-m')]) }}" class="small"><i class="bx bx-arrow-back"></i> Payments</a>
+        <x-back-link :href="route('money.payments', ['month' => $p->payment_date->format('Y-m')])" label="Payments" />
         <h3 class="text-primary mt-1 mb-1">GH₵ {{ number_format($p->amount, 2) }} to {{ $p->payee }}
             <span class="badge {{ ['paid' => 'bg-label-success', 'issued' => 'bg-label-warning', 'cleared' => 'bg-label-success', 'cancelled' => 'bg-label-secondary'][$p->status] ?? 'bg-label-secondary' }} align-middle fs-6">{{ \App\Models\AccountPayment::STATUSES[$p->status] ?? $p->status }}</span></h3>
         <div class="text-muted small mb-3">{{ $p->payment_date->format('l d M Y') }} · {{ $p->category_label }} · recorded by {{ $p->user?->name }} {{ $p->created_at?->format('d M Y H:i') }}</div>

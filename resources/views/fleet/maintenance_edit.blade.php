@@ -6,7 +6,7 @@
 
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('fleet.maintenance') }}" class="small"><i class="bx bx-arrow-back"></i> Maintenance</a>
+        <x-back-link :href="route('fleet.maintenance')" label="Maintenance" />
         <h3 class="text-primary mt-1 mb-1"><i class="bx bx-wrench me-1"></i> Edit maintenance #{{ $maintenance->id }}</h3>
         <div class="text-muted small mb-3">{{ $maintenance->stageLabel() }}@if($maintenance->expense_id) · approved expense #{{ $maintenance->expense_id }} (not yet paid) follows this change @endif</div>
         @include('flash-messages')

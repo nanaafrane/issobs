@@ -17,6 +17,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="url('salariesBulkCash')" label="Bulk cash" />
 
         <div class="row">
             <div class="col-12">

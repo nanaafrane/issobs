@@ -32,6 +32,7 @@
       };
   @endphp
   <div class="container-xxl flex-grow-1 container-p-y">
+      <x-back-link :href="route('attendance.index', ['month' => \Carbon\Carbon::parse($month)->format('Y-m')])" label="Attendance" />
       @include('attendance._flash')
 
       @if($newPin)

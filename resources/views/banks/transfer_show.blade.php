@@ -11,7 +11,7 @@
     @section('content')
     @php $first = $batch->first(); $reversed = $move['reversed']; $m = fn ($v) => number_format((float) $v, 2); @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('money.transfers', ['month' => $first->transfer_date->format('Y-m')]) }}" class="small"><i class="bx bx-arrow-back"></i> Transfers</a>
+        <x-back-link :href="route('money.transfers', ['month' => $first->transfer_date->format('Y-m')])" label="Transfers" />
         <h3 class="text-primary mt-1 mb-1">GH₵ {{ $m($move['total']) }} moved
             @if($reversed)<span class="badge bg-label-secondary align-middle fs-6">reversed</span>@endif</h3>
         <div class="text-muted small mb-3">{{ $move['from'] }} → {{ $move['to'] }} · {{ $first->transfer_date->format('l d M Y') }} · recorded by {{ $first->user?->name }} {{ $first->created_at?->format('d M Y H:i') }}@if($first->notes) · {{ $first->notes }}@endif</div>

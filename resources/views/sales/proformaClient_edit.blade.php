@@ -6,6 +6,7 @@
     @section('content')
 
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('proformaClient.index')" label="Proforma clients" />
 
         <div class="row ">
             <div class="col-12">

@@ -32,6 +32,7 @@
         }
     </style>
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('client.show', $client->id)" :label="($client->business_name ?: $client->name)" />
 
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
             <div>

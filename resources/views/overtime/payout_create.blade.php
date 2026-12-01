@@ -27,7 +27,7 @@
         $field = $fields->firstWhere('id', $fieldId);
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('overtime.payouts') }}" class="small"><i class="bx bx-arrow-back"></i> Overtime pay-outs</a>
+        <x-back-link :href="route('overtime.payouts')" label="Overtime pay-outs" />
         <h3 class="text-primary mt-1 mb-1"><i class="bx bx-money-withdraw me-1"></i> New overtime pay-out</h3>
         <p class="text-muted small mb-3">Choose the office and dates, tick the approved overtime to pay, and how it is paid. The bank or cash account shows <strong>one</strong> payment for the whole pay-out.</p>
 

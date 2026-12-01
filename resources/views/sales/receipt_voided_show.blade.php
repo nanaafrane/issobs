@@ -25,6 +25,7 @@
     @endphp
 
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('receipt.voided')" label="Voided receipts" />
         <a href="{{ route('receipt.voided') }}" class="small"><i class="bx bx-chevron-left"></i> Voided receipts</a>
         <h3 class="text-primary mb-1 mt-2">
             Receipt FWSSR{{ $void->receipt_id }} <span class="badge bg-label-danger align-middle ms-1">Voided</span>

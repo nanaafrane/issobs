@@ -7,6 +7,7 @@
     @section('content')
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
+            <x-back-link :href="route('invoice.show', $invoice->id)" :label="'Invoice FWSSi' . $invoice->id" />
             <div class="row">
                 <div class="col-12">
                     <h3 class="card-header text-primary"><i class="icon-base bx bx-receipt text-primary me-2"></i> Invoice <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i> Duplicate </h3>

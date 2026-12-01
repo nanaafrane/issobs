@@ -32,7 +32,7 @@
       $open = $run->status === 'open';
   @endphp
   <div class="container-xxl flex-grow-1 container-p-y">
-      <a href="{{ route('salary-payments.index', ['month' => \App\Support\PaymentRuns::month($run->salary_month)->format('Y-m')]) }}" class="small"><i class="bx bx-arrow-back"></i> Salary payments</a>
+      <x-back-link :href="route('salary-payments.index', ['month' => \App\Support\PaymentRuns::month($run->salary_month)->format('Y-m')])" label="Salary payments" />
       <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mt-1 mb-3">
           <h4 class="mb-0">Pay list · {{ $label }} @if(! $open)<span class="badge bg-secondary">Closed</span>@endif</h4>
           <span class="small text-muted">Save on the Bank / MoMo pages → Confirm → Approve (Finance Manager or Director).</span>

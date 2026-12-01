@@ -19,7 +19,7 @@
     @section('content')
     @php $m = fn ($v) => number_format((float) $v, 2); @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('fleet.vehicles') }}" class="small"><i class="bx bx-arrow-back"></i> Fleet</a>
+        <x-back-link :href="route('fleet.vehicles')" label="Fleet" />
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-1 mb-3">
             <div>
                 <h3 class="mb-1">{{ $vehicle->reg_no }} <span class="badge bg-label-primary align-middle fs-6">{{ \App\Models\Vehicle::STATUSES[$vehicle->status] ?? $vehicle->status }}</span></h3>

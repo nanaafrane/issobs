@@ -33,7 +33,7 @@
         $tab = old('_tab', $errors->has('expense_ids') || $errors->has('payee') ? 'behalf' : 'receive');
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('creditors.index') }}" class="small no-print"><i class="bx bx-arrow-back"></i> Creditors</a>
+        <x-back-link :href="route('creditors.index')" label="Creditors" />
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-1 mb-3">
             <div>
                 <h3 class="mb-1">{{ $creditor->name }} <span class="badge bg-label-dark align-middle fs-6">{{ $creditor->kind_label }}</span></h3>

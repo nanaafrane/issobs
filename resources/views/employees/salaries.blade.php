@@ -23,6 +23,7 @@
   @section('content')
 
   <div class="container-xxl flex-grow-1 container-p-y">
+      <x-back-link :href="route('employees.show', $employee->id)" :label="$employee->name" />
     <div class="card mb-4">
       <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
         <div>

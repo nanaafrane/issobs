@@ -15,6 +15,7 @@
 
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('client.index')" label="Clients" />
         <div class="row">
             <div class="col-6 mb-8">
                 <h3 class="card-header text-info"> <i class="icon-base bx bx-bxs-user-detail"></i> Client </h3>

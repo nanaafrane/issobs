@@ -123,6 +123,7 @@
 
     @section('content')
         <div class="container-xxl flex-grow-1 container-p-y receipt-show-page">
+            <x-back-link :href="route('receipt.index')" label="Receipts" />
 
             <div class="d-flex align-items-center justify-content-between mb-3 receipt-header">
                 <div class="d-flex align-items-center">

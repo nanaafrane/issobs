@@ -26,6 +26,7 @@
 
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
+            <x-back-link :href="route('invoice.show', $invoice->id)" :label="'Invoice FWSSi' . $invoice->id" />
             <div class="row">
                 <div class="col-12">
                     <!-- <div class="card"> -->

@@ -10,6 +10,7 @@
 
   @section('content')
   <div class="container-xxl flex-grow-1 container-p-y">
+      <x-back-link :href="route('attendance.index')" label="Attendance" />
       @include('attendance._flash')
 
       <a href="{{ route('attendance.index') }}" class="small"><i class="bx bx-chevron-left"></i> All clients</a>

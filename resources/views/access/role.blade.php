@@ -6,13 +6,13 @@
 
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('access.index')" label="All roles" />
 
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
             <h3 class="text-info mb-0">
                 <i class="bx bx-shield-quarter"></i> {{ $role->name }}
                 <small class="text-muted fs-6">{{ $department ? 'in ' . $department->name . ' only' : 'in every department' }} · {{ $usersCount }} user{{ $usersCount === 1 ? '' : 's' }}</small>
             </h3>
-            <a href="{{ route('access.index') }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-arrow-back"></i> All roles</a>
         </div>
 
         @include('flash-messages')

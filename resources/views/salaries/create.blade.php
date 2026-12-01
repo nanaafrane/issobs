@@ -20,6 +20,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('salaries.create')" label="Add to salaries" />
 
         <div class="row">
             <div class="col-12">

@@ -15,6 +15,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('salaries.cashMonth', [$field->id, \Carbon\Carbon::parse($month)->format('Y-m-d')])" :label="$field->name . ' cash · ' . \Carbon\Carbon::parse($month)->format('F Y')" />
 
         <div class="row">
             <div class="col-12">

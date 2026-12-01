@@ -16,6 +16,7 @@
             <!-- Content -->
 
             <div class="container-xxl flex-grow-1 container-p-y">
+                <x-back-link :href="route('salaries.salariesMonth', ['month' => \Carbon\Carbon::parse($salary->salary_month)->format('Y-m')])" :label="\Carbon\Carbon::parse($salary->salary_month)->format('F Y') . ' salaries'" />
               <h4 class="fw-bold py-3 mb-4"><span class="text-muted fw-light"> <i class="bx bx-money-withdraw"></i> Salary /</span> Edit </h4>
         <div class="card-header  ml-2  d-none d-lg-block">
             @include('flash-messages')

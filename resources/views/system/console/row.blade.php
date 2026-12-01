@@ -7,9 +7,9 @@
 
   @section('content')
   <div class="container-xxl flex-grow-1 container-p-y">
+      <x-back-link :href="route('system.browse', $table)" :label="$table" />
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <h3 class="text-info mb-0"><i class="bx bx-edit"></i> {{ $table }} <small class="text-muted fs-6">{{ $creating ? 'new row' : $pk . ' = ' . $key }}</small></h3>
-      <a href="{{ route('system.browse', $table) }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-arrow-back"></i> {{ $table }}</a>
     </div>
     @include('system.console._messages')
 

@@ -15,6 +15,7 @@
     @section('content')
     @php($m = $month->format('Y-m'))
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('overtime.index')" label="Overtime" />
         <a href="{{ url('overtime') }}" class="small"><i class="bx bx-chevron-left"></i> Overtime</a>
         <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mt-1 mb-3">
             <div>

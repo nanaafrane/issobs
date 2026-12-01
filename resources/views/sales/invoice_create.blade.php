@@ -31,6 +31,7 @@
     @section('content')
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
+            <x-back-link :href="route('invoice.index')" label="Invoices" />
             <div class="row">
                 <div class="col-6">
                     <h3 class="card-header text-primary"> <i class="icon-base bx bx-receipt text-primary me-2"></i> Show <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i> Clients </h3>

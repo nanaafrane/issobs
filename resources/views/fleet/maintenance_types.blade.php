@@ -10,6 +10,7 @@
 
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('fleet.maintenance')" label="Maintenance" />
         <div class="mb-2">
             <h3 class="text-primary mb-1"><i class="bx bx-list-ul me-1"></i> Maintenance types</h3>
             <div class="text-muted small">What can be recorded against a vehicle. Each type is paid under an <strong>expense item</strong> (the Main Cash column it lands in), and can repeat every N months or N km — the fleet page then warns when it falls due. Tick <em>has expiry</em> for documents like roadworthy and insurance.</div>

@@ -31,7 +31,7 @@
         $preset = fn (Carbon\Carbon $a, Carbon\Carbon $b) => route('banks.show', ['bank' => $bank->id, 'from' => $a->format('Y-m-d'), 'to' => $b->format('Y-m-d')]);
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('banks.index') }}" class="small no-print"><i class="bx bx-arrow-back"></i> Bank &amp; cash</a>
+        <x-back-link :href="route('banks.index')" label="Bank & cash" />
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-1 mb-3">
             <div>
                 <h3 class="mb-1">

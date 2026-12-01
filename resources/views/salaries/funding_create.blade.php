@@ -19,6 +19,7 @@
         $sourcesJs = collect($sources)->map(fn ($list) => $list->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2)])->values());
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="route('salary-payments.index', ['month' => \Carbon\Carbon::parse($month)->format('Y-m')])" label="Salary payments" />
         <h3 class="text-primary mb-2"><i class="bx bx-wallet me-1"></i> Make a payment</h3>
         <div class="btn-group mb-3" role="group">
             <a href="{{ route('money.payments.create', ['for' => 'expenses']) }}" class="btn btn-outline-primary">Pay approved expenses</a>

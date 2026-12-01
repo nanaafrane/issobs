@@ -37,6 +37,7 @@
       $allCols = $earnings + $deductions;
   @endphp
   <div class="container-xxl flex-grow-1 container-p-y">
+      <x-back-link id="salaryMonthBackLink" data-base-url="{{ route('salaries.salariesMonth') }}" :href="route('salaries.salariesMonth', ['month' => $ym])" label="Salaries" />
 
       <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
           <div>
@@ -47,7 +48,6 @@
               @if($upload)
                   <a href="{{ route('salary-upload.index', ['month' => $ym]) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-upload me-1"></i>Another upload</a>
               @endif
-              <a id="salaryMonthBackLink" data-base-url="{{ route('salaries.salariesMonth') }}" href="{{ route('salaries.salariesMonth', ['month' => $ym]) }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i>{{ $month->format('F Y') }} salaries</a>
           </div>
       </div>
 

@@ -6,7 +6,7 @@
 
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('overtime.payouts') }}" class="small"><i class="bx bx-arrow-back"></i> Overtime pay-outs</a>
+        <x-back-link :href="route('overtime.payouts')" label="Overtime pay-outs" />
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mt-1 mb-3">
             <div>
                 <h3 class="text-primary mb-1">Overtime payroll check · {{ $month->format('F Y') }}</h3>

@@ -15,6 +15,7 @@
 @section('content')
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
+            <x-back-link :href="route('expense.list')" label="Expense list" />
 
             <!-- <div class="container py-4"> -->
                 <h4 class="mb-4">Edit Expense</h4>

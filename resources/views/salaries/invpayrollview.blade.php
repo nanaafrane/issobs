@@ -15,6 +15,7 @@
 
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
+        <x-back-link :href="url('salariesInvPayroll')" label="Invoice to payroll" />
 
         <div class="row">
             <div class="col-12">

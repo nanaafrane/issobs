@@ -10,6 +10,7 @@
     @section('content')
 
   <div class="container-xxl flex-grow-1 container-p-y">
+      <x-back-link :href="route('employees.index')" label="Employees" />
     @foreach(['success' => 'success', 'error' => 'danger'] as $key => $color)
       @if(session($key))
         <div class="alert alert-{{ $color }} alert-dismissible" role="alert">{{ session($key) }}

@@ -19,7 +19,7 @@
         $oldExp = array_map('intval', (array) old('expense_ids', $ticked));
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
-        <a href="{{ route('money.payments') }}" class="small"><i class="bx bx-arrow-back"></i> Payments</a>
+        <x-back-link :href="route('money.payments')" label="Payments" />
         <h3 class="text-primary mt-1 mb-1"><i class="bx bx-money-withdraw me-1"></i> Make a payment</h3>
         <p class="text-muted small mb-3">Money paid out to someone else: by cheque, transfer or mobile money from a bank, or in cash from a cash account such as Main Cash.</p>
 

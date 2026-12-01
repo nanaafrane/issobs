@@ -177,6 +177,7 @@
     @section('content')
 
     <div class="container-xxl flex-grow-1 container-p-y">
+        @if(request()->is('staff/*'))<x-back-link :href="url('staff')" label="Staff" />@endif
         <div class="row">
             <div class="col-12">
                 <h3 class="card-header text-dark"> <i class="icon-base bx bx-bxs-group"></i> Show System User </h3>
