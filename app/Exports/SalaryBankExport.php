@@ -88,7 +88,7 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
 
         return [
              ++$this->rowNumber,
-            "FWSS ". $salary->employee_id,
+            employee_prefix() . " ". $salary->employee_id,
             $salary->payment_status,
             $salary->updated_at->format('F l d, Y, H:i A'),
             $salary->employee?->name,
@@ -138,7 +138,7 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
     public function headings(): array
     {
         return [
-        ['FIRST WATCH SECURITY SERVICES LTD' ],
+        [ company('legal_name') ],
         [ strtoupper($this->dynamicHeaders[0]) ],
         [ strtoupper($this->dynamicHeaders[1])." SALARY" ],
         [  

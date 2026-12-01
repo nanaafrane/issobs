@@ -82,7 +82,7 @@
                       <tr class="{{ $r->changed !== null ? 'pl-flag' : '' }}" data-status="{{ $r->status }}" data-net="{{ $r->net }}"
                           data-office="{{ $s?->field?->name }}" data-client="{{ $client }}" data-text="{{ strtolower(($s?->employee?->name ?? '') . ' ' . $s?->employee_id . ' ' . $s?->id) }}">
                           <td><input type="checkbox" class="form-check-input pl-pick" name="ids[]" value="{{ $r->id }}"></td>
-                          <td><strong>{{ $s?->employee?->name }}</strong> <span class="text-muted small">FWSS {{ $s?->employee_id }}</span>
+                          <td><strong>{{ $s?->employee?->name }}</strong> <span class="text-muted small">{{ employee_no($s?->employee_id) }}</span>
                               @if($r->changed !== null)<div class="small text-warning-emphasis"><i class="bx bx-error"></i> Changed {{ $money($r->changed) }} → {{ $money($r->net) }}: confirm again</div>@endif
                               @if($r->not_pending)<div class="small text-danger">Now {{ $r->not_pending }}: will be skipped</div>@endif
                           </td>

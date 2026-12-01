@@ -443,7 +443,7 @@ class SalaryUpload
                     $raw = is_float($row['employee_id']) || is_int($row['employee_id']) ? (string) (int) $row['employee_id'] : (string) $row['employee_id'];
                     $emp = EmployeeBulkImport::parseEmployeeId($raw);
                     if ($emp !== (int) $salary->employee_id) {
-                        $err('employee_id', 'Employee ID ' . $raw . ' does not match Salary ID ' . $salary->id . ', which is FWSS ' . $salary->employee_id . ' ' . ($e?->name ?? '')
+                        $err('employee_id', 'Employee ID ' . $raw . ' does not match Salary ID ' . $salary->id . ', which is ' . employee_prefix() . ' ' . $salary->employee_id . ' ' . ($e?->name ?? '')
                             . '. The rows were probably sorted or pasted out of line - download a new template.');
                     }
                 }

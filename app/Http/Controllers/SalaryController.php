@@ -171,7 +171,7 @@ class SalaryController extends Controller
         if ($global !== '') {
             $term = $this->likeTerm($global);
             // Match IDs only when the input looks like one ("45", "FWSS 45", "#45"), not digits inside names.
-            $digits = preg_match('/^\s*(FWSS\s*|#)?\d+\s*$/i', $global) ? preg_replace('/\D/', '', $global) : '';
+            $digits = \App\Support\Company::looksLikeId($global, 'employee') ? preg_replace('/\D/', '', $global) : '';
             $query->where(function ($q) use ($term, $digits) {
                 if ($digits !== '') {
                     $q->orWhere('employees.id', (int) $digits); // exact id
@@ -273,7 +273,7 @@ class SalaryController extends Controller
             'id' => $e->id,
             'in_payroll' => $e->payroll_status !== null,
             'row_number' => '',
-            'employee_id' => 'FWSS ' . $e->id,
+            'employee_id' => employee_prefix() . ' ' . $e->id,
             'name' => e(strtoupper((string) $e->name)),
             'gender' => e($e->gender),
             'phone_number' => e($e->phone_number),
@@ -572,7 +572,7 @@ class SalaryController extends Controller
         if ($global !== '') {
             $term = $this->likeTerm($global);
             // Match IDs only when the input looks like one ("45", "FWSS 45", "#45"), not digits inside names.
-            $digits = preg_match('/^\s*(FWSS\s*|#)?\d+\s*$/i', $global) ? preg_replace('/\D/', '', $global) : '';
+            $digits = \App\Support\Company::looksLikeId($global, 'employee') ? preg_replace('/\D/', '', $global) : '';
             $query->where(function ($q) use ($term, $digits) {
                 if ($digits !== '') {
                     $q->orWhere('salaries.employee_id', (int) $digits)->orWhere('salaries.id', (int) $digits); // exact id
@@ -681,7 +681,7 @@ class SalaryController extends Controller
                 'category' => e($s->category_names),
                 'salary_id' => $s->id,
                 'salary_month' => $s->salary_month?->format('F, Y'),
-                'employee_id' => 'FWSS ' . $s->employee_id,
+                'employee_id' => employee_prefix() . ' ' . $s->employee_id,
                 'name' => PayPriority::badge($s->pay_priority, $s->pay_priority_reason) . e(strtoupper((string) $s->employee_name)),
                 'department' => e($s->department_name),
                 'role' => e($s->role_name),
@@ -741,7 +741,7 @@ class SalaryController extends Controller
 
         $export = new FilteredQueryExport($query, $headings, function ($s) {
             $row = [
-                $s->id, $s->salary_month?->format('Y-m'), 'FWSS ' . $s->employee_id, $s->employee_name,
+                $s->id, $s->salary_month?->format('Y-m'), employee_prefix() . ' ' . $s->employee_id, $s->employee_name,
                 $s->pay_priority ? PayPriority::LABELS[(int) $s->pay_priority] : '', $s->payment_status,
                 $s->hold_reason, $s->category_names, $s->department_name, $s->role_name, $s->field_name, $s->worker_type,
                 trim($s->client_name . ' ' . $s->client_business_name), $s->location, $s->invoice_statuses ?? 'no invoice',
@@ -1402,10 +1402,10 @@ class SalaryController extends Controller
 
         $response = $rows->isEmpty() ? back() : back()->with('success', $message);
         if ($alreadyProcessed->isNotEmpty()) {
-            $response->with('warning', 'Already in this month\'s salaries (skipped): FWSS ' . $alreadyProcessed->implode(', FWSS '));
+            $response->with('warning', 'Already in this month\'s salaries (skipped): ' . employee_prefix() . ' ' . $alreadyProcessed->implode(', ' . employee_prefix() . ' '));
         }
         if ($notEligible->isNotEmpty()) {
-            $response->with('error', 'Not active/approved (skipped): FWSS ' . $notEligible->implode(', FWSS '));
+            $response->with('error', 'Not active/approved (skipped): ' . employee_prefix() . ' ' . $notEligible->implode(', ' . employee_prefix() . ' '));
         }
 
         return $response;

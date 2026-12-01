@@ -262,7 +262,7 @@ class ReceiptRecorder
         if ($match) {
             [$existing, $why] = $match;
             throw ValidationException::withMessages(['duplicate' =>
-                'This looks like receipt FWSSR' . $existing->id . ', saved ' . $existing->created_at?->format('d M Y H:i')
+                'This looks like receipt ' . receipt_prefix() . $existing->id . ', saved ' . $existing->created_at?->format('d M Y H:i')
                 . ' with ' . $why . '. If it is a separate payment, tick "Yes, record it as a separate payment" and save again.',
             ]);
         }
@@ -348,7 +348,7 @@ class ReceiptRecorder
         }
         foreach ($plan['lines'] as $line) {
             if ($line['settled'] <= 0) {
-                $errors[] = 'Nothing is being paid on invoice FWSSi' . $line['invoice_id'] . ' — enter an amount or untick it.';
+                $errors[] = 'Nothing is being paid on invoice ' . invoice_prefix() . $line['invoice_id'] . ' — enter an amount or untick it.';
             }
         }
         if ($plan['unapplied'] > 0 && empty($input['keep_credit'])) {

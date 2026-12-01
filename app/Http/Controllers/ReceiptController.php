@@ -324,8 +324,8 @@ class ReceiptController extends Controller
                         $this->whereDateMatches($w, 'invoices.invoice_month', $globalSearch);
                     });
  
-                // Only treat it as an id when it looks like one ("45", "FWSSR45").
-                if (preg_match('/^(fwss[ri]?)?\s*#?\d+$/i', $globalSearch)) {
+                // Only treat it as an id when it looks like one ("45", or a document number such as "FWSSR45").
+                if (\App\Support\Company::looksLikeAnyId($globalSearch)) {
                     $q->orWhere('receipts.id', 'like', '%' . preg_replace('/\D/', '', $globalSearch) . '%');
                 }
             });
@@ -421,7 +421,7 @@ class ReceiptController extends Controller
             if ($canManage) {
                 $receiptUrl = e(url('receipt/' . $receipt->id));
                 $actions .= '<a class="dropdown-item" href="' . $receiptUrl . '/edit"><i class="icon-base bx bx-edit-alt me-2 text-primary"></i> Edit</a>'
-                    . '<form action="' . $receiptUrl . '" method="POST" onsubmit="var r = prompt(\'Reason for voiding FWSSR' . $receipt->id . '?\'); if (!r || r.trim().length < 5) { if (r !== null) alert(\'Please give a reason (at least 5 characters).\'); return false; } this.void_reason.value = r;">'
+                    . '<form action="' . $receiptUrl . '" method="POST" onsubmit="var r = prompt(\'Reason for voiding ' . receipt_prefix() . $receipt->id . '?\'); if (!r || r.trim().length < 5) { if (r !== null) alert(\'Please give a reason (at least 5 characters).\'); return false; } this.void_reason.value = r;">'
                     . '<input type="hidden" name="_token" value="' . e(csrf_token()) . '"><input type="hidden" name="_method" value="DELETE"><input type="hidden" name="void_reason" value="">'
                     . '<button class="dropdown-item" type="submit"><i class="icon-base bx bx-block me-2 text-danger"></i>Void</button></form>';
             }
@@ -434,11 +434,11 @@ class ReceiptController extends Controller
                 : '';
  
             return [
-                'receipt_id' => 'FWSSR' . $receipt->id,
+                'receipt_id' => receipt_prefix() . $receipt->id,
                 'receipt_month' => $receipt->receipt_month ? Carbon::parse($receipt->receipt_month)->format('l j, F Y') : '',
                 'invoice_id' => ! $receipt->invoice_id
                     ? 'Advance'
-                    : 'FWSSi' . $receipt->invoice_id . ((int) $receipt->invoice_count > 1 ? ' +' . ((int) $receipt->invoice_count - 1) . ' more' : ''),
+                    : invoice_prefix() . $receipt->invoice_id . ((int) $receipt->invoice_count > 1 ? ' +' . ((int) $receipt->invoice_count - 1) . ' more' : ''),
                 'invoice_month' => $receipt->invoice_month ? Carbon::parse($receipt->invoice_month)->format('F, Y') : '',
                 'client_name' => $clientName, 'phone_number' => $receipt->phone_number,
                 'field_name' => $receipt->field_name, 'staff_name' => $receipt->staff_name,
@@ -490,9 +490,9 @@ class ReceiptController extends Controller
                 : trim($r->client_name . ' ' . $r->client_business_name);
  
             return [
-                'FWSSR' . $r->id,
+                receipt_prefix() . $r->id,
                 $day($r->receipt_month),
-                'FWSSi' . $r->invoice_id,
+                invoice_prefix() . $r->invoice_id,
                 $r->invoice_month ? Carbon::parse($r->invoice_month)->format('F Y') : '',
                 $client, $r->phone_number, $r->field_name, $r->staff_name,
                 $r->created_at ? Carbon::parse($r->created_at)->format('Y-m-d H:i') : '',
@@ -556,7 +556,7 @@ class ReceiptController extends Controller
 
     private function recordedMessage(Receipt $receipt, array $notes = [], string $verb = 'created'): string
     {
-        $message = 'Receipt FWSSR' . $receipt->id . ' ' . $verb . ' successfully.';
+        $message = 'Receipt ' . receipt_prefix() . $receipt->id . ' ' . $verb . ' successfully.';
         if ($receipt->hasUnappliedCredit()) {
             $message .= ' GH₵' . number_format($receipt->unapplied_amount, 2) . ' kept as client credit.';
         }
@@ -644,7 +644,7 @@ class ReceiptController extends Controller
         return $guard->once($request, 'receipt_void', function () use ($request, $receipt, $voider) {
             $voider->void($receipt, (string) $request->input('void_reason'));
 
-            return redirect('receipt')->with('warning', 'Receipt FWSSR' . $receipt->id . ' voided. It is kept under Receipts › Voided.');
+            return redirect('receipt')->with('warning', 'Receipt ' . receipt_prefix() . $receipt->id . ' voided. It is kept under Receipts › Voided.');
         });
     }
 
@@ -707,7 +707,7 @@ class ReceiptController extends Controller
         $invoice = Invoice::findOrFail($invoice_id);
 
         if (! in_array($invoice->status, ['unpaid', 'uncompleted'], true)) {
-            return redirect()->back()->with('warning', 'Invoice FWSSi' . $invoice->id . ' is already fully paid.');
+            return redirect()->back()->with('warning', 'Invoice ' . invoice_prefix() . $invoice->id . ' is already fully paid.');
         }
 
         return redirect()->route('receipt.multi.create', ['client_id' => $invoice->client_id, 'invoice' => $invoice->id]);

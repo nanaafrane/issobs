@@ -43,7 +43,7 @@
                                     </td>
 
 
-                                <td> FWSS {{ $employee->id }}  </td>
+                                <td> {{ employee_no($employee->id) }}  </td>
                                 <td>{{$employee->name}}  </td>
                                 <td>{{ $employee->gender }}  </td>
                                 <td>{{ $employee->phone_number }}  </td>

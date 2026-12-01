@@ -73,7 +73,7 @@
                                 <td><input class="form-check-input ds-pick" type="checkbox" name="pick[]" value="{{ $key }}" checked aria-label="Enter this double duty"></td>
                                 <td>{{ \Carbon\Carbon::parse($d['date'])->format('D j M') }}</td>
                                 <td><span class="badge {{ $d['shift'] === 'night' ? 'badge-shift-night bg-dark' : 'bg-label-warning' }}">{{ ucfirst($d['shift']) }}</span></td>
-                                <td>{{ $d['name'] }} <span class="text-muted small">FWSS {{ $d['employee_id'] }}</span></td>
+                                <td>{{ $d['name'] }} <span class="text-muted small">{{ employee_no($d['employee_id']) }}</span></td>
                                 <td>{{ $d['client']->business_name ?: $d['client']->name }}</td>
                                 <td><a class="small" href="{{ route('attendance.show', ['client' => $d['client_id'], 'month' => $m]) }}" onclick="event.stopPropagation()">Sheet</a></td>
                             </tr>

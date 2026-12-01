@@ -258,7 +258,7 @@ class NovemberOvertimeTestSeeder extends Seeder
         foreach ($this->g as $key => $e) {
             [$ot, $why] = $this->expect[$key] ?? [0, ''];
             $client = Client::find($e->client_id);
-            $rows[] = ['FWSS ' . $e->id, $e->name, str_replace(self::MARK . ' ', '', $client->name), number_format((float) $e->basic_salary, 2), number_format($ot, 2), $why];
+            $rows[] = [employee_prefix() . ' ' . $e->id, $e->name, str_replace(self::MARK . ' ', '', $client->name), number_format((float) $e->basic_salary, 2), number_format($ot, 2), $why];
         }
         $this->command?->info('TEST-NOV data added: 4 clients, 12 guards, 3 November invoices, 2 receipts, ' . Overtime::where('notes', 'Test data (TEST-NOV)')->count() . ' overtime entries.');
         $this->command?->table(['Guard', 'Name', 'Client', 'Basic', 'Expected overtime on Nov salary', 'Case'], $rows);

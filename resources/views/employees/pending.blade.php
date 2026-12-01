@@ -61,7 +61,7 @@
             @if($employeeNoOffice->isNotEmpty())
             {{-- Pending staff without a field office: part of the total, so they get a card too. --}}
             <div class="col-lg-2">
-                <div class="card h-100 bg-warning text-dark" title="{{ $employeeNoOffice->map(fn ($e) => 'FWSS ' . $e->id . ' ' . $e->name)->implode(', ') }}">
+                <div class="card h-100 bg-warning text-dark" title="{{ $employeeNoOffice->map(fn ($e) => employee_no($e->id) . ' ' . $e->name)->implode(', ') }}">
                     <div class="card-body">
                         <p class="mb-1"><strong> NO OFFICE </strong> </p>
                         <h4 class="card-title mb-3 text-dark"> {{ $employeeNoOffice->count() }} </h4>

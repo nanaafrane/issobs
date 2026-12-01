@@ -122,7 +122,7 @@
                             <tr data-state="{{ $state }}" data-payment="{{ $r['payment_change'] ? 1 : 0 }}" data-inactive="{{ $r['status'] && $r['status'] !== 'Active' ? 1 : 0 }}">
                                 <td class="text-nowrap">{{ $r['row'] }}</td>
                                 <td class="text-nowrap">
-                                    @if($r['employee_id'])<span class="text-muted">FWSS {{ $r['employee_id'] }}</span><br>@endif
+                                    @if($r['employee_id'])<span class="text-muted">{{ employee_no($r['employee_id']) }}</span><br>@endif
                                     {{ $r['name'] }}
                                     @if($r['status'])
                                         <br><span class="badge {{ $r['status'] === 'Active' ? 'bg-label-success' : 'bg-label-secondary' }}">{{ $r['status'] }}</span>

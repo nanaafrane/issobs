@@ -61,7 +61,7 @@ class UpdateTemplateExport implements WithMultipleSheets, WithEvents
                 continue;
             }
             $out[] = [
-                'employee_id' => 'FWSS ' . $id,
+                'employee_id' => employee_prefix() . ' ' . $id,
                 'current_status' => $d['status'],
                 'full_name' => $d['name'],
                 'gender' => $d['gender'] ? ucfirst($d['gender']) : null,

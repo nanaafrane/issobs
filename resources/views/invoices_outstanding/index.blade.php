@@ -121,8 +121,8 @@
                     </tr></thead>
                     <tbody>
                     @forelse($rows as $r)
-                        <tr data-text="{{ strtolower('FWSSI' . $r->id . ' ' . $r->client . ' ' . $r->office) }}" data-owed="{{ $r->owed }}">
-                            <td><a href="{{ url('invoice/' . $r->id) }}">FWSSI{{ $r->id }}</a></td>
+                        <tr data-text="{{ strtolower(invoice_no($r->id) . ' ' . $r->client . ' ' . $r->office) }}" data-owed="{{ $r->owed }}">
+                            <td><a href="{{ url('invoice/' . $r->id) }}">{{ invoice_no($r->id) }}</a></td>
                             <td class="text-nowrap">{{ $r->invoice_month?->format('M Y') }}</td>
                             <td><a href="{{ $link(['client' => $r->client_id]) }}" class="text-body">{{ $r->client }}</a></td>
                             <td>{{ $r->office }}</td>

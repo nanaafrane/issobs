@@ -77,7 +77,7 @@
     <table style="width:100%;border-collapse:collapse;margin-top:4px;">
         @foreach($st['open_invoices'] as $inv)
         <tr>
-            <td style="{{ $cell }}">FWSSi{{ $inv->id }} — {{ $inv->invoice_month?->format('F Y') }}</td>
+            <td style="{{ $cell }}">{{ invoice_no($inv->id) }} — {{ $inv->invoice_month?->format('F Y') }}</td>
             <td style="{{ $cell }}color:#6b7280;">{{ $inv->due_date ? 'due ' . \Carbon\Carbon::parse($inv->due_date)->format('d M Y') : '' }}{{ $inv->days_overdue ? ' · ' . $inv->days_overdue . ' days overdue' : '' }}</td>
             <td style="{{ $num }}">{{ number_format($inv->outstanding, 2) }}</td>
         </tr>

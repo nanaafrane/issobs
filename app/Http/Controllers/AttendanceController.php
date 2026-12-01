@@ -388,7 +388,7 @@ class AttendanceController extends Controller
     {
         $this->authorizeClient($client);
         $data = $request->validate([
-            'employee' => ['required', 'string', 'max:30'],   // id, "FWSS 45" or the ID-card QR text "ISSOBS-GUARD:45"
+            'employee' => ['required', 'string', 'max:30'],   // id, an employee number ("FWSS 45") or the ID-card QR text "ISSOBS-GUARD:45"
             'date' => ['required', 'date_format:Y-m-d'],
             'shift' => ['required', Rule::in(Attendance::SHIFTS)],
             'status' => ['required', Rule::in([Attendance::PRESENT, Attendance::ABSENT])],

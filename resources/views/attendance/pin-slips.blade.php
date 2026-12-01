@@ -36,10 +36,10 @@
     <div class="page">
         @foreach($slips as $s)
             <div class="slip">
-                <div class="co">FIRST WATCH SECURITY SERVICES · ATTENDANCE PIN</div>
+                <div class="co">{{ \App\Support\Company::shortName() }} · ATTENDANCE PIN</div>
                 <div class="name">{{ $s['name'] }}</div>
                 <div class="row">
-                    <div><div class="lbl">Employee number</div><div class="val">FWSS {{ $s['id'] }}</div></div>
+                    <div><div class="lbl">Employee number</div><div class="val">{{ employee_no($s['id']) }}</div></div>
                     <div style="text-align:right"><div class="lbl">PIN</div><div class="val pin">{{ $s['pin'] }}</div></div>
                 </div>
                 <div class="how">{{ $client->business_name ?: $client->name }}{{ $s['shift'] ? ' · ' . ucfirst($s['shift']) . ' shift' : '' }}.

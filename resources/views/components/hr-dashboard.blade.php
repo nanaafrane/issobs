@@ -121,6 +121,11 @@
                                     <li>
                                         <div class="dropdown-divider my-1"></div>
                                     </li>
+                                    @if (\App\Support\Access\Access::for(Auth::user())->allows('setup.view'))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('company.settings') }}"><i class="bx bx-buildings me-2"></i> Company settings</a>
+                                    </li>
+                                    @endif
                                     @if (app(\App\Support\Subscription::class)->canManage(Auth::user()))
                                     <li>
                                         <a class="dropdown-item" href="{{ url('billing') }}"><i class="bx bx-credit-card me-2"></i> Subscription</a>

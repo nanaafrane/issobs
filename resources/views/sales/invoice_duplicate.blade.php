@@ -7,7 +7,7 @@
     @section('content')
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
-            <x-back-link :href="route('invoice.show', $invoice->id)" :label="'Invoice FWSSi' . $invoice->id" />
+            <x-back-link :href="route('invoice.show', $invoice->id)" :label="'Invoice ' . invoice_no($invoice->id)" />
             <div class="row">
                 <div class="col-12">
                     <h3 class="card-header text-primary"><i class="icon-base bx bx-receipt text-primary me-2"></i> Invoice <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i> Duplicate </h3>
@@ -27,18 +27,18 @@
                             </div>
                             <div class="col-6">
                                 <a class="d-block text-end">
-                                    <img width="150px" src="{{asset('img/icons/brands/issobs.png')}}" class="img-fluid" alt="ISSOBS logo">
+                                    <img width="150px" src="{{ \App\Support\Company::logoUrl() }}" class="img-fluid" alt="ISSOBS logo">
                                 </a>
                             </div>
                             <div class="col-12" style="margin-top: -70px;">
                                 <h4 class="text-danger">From</h4>
                                 <address>
-                                    <strong>FIRST WATCH SECURITY SERVICE LIMITED.</strong><br>
-                                    P.O.BOX AN 18529, GPS : GA-105-4850,<br>
-                                    BOUNDARY ROAD, ACCRA NORTH.<br>
-                                    TEL : {{$invoice->client->field->number}}, +233(0) 560 027 411.<br>
-                                    EMAIL : info@firstwatchsecgh.com. <br>
-                                    EMAIL : invoice.firstwatchsecgh@gmail.com.
+                                    <strong>{{ company('legal_name') }}</strong><br>
+                                    @foreach (\App\Support\Company::addressLines() as $addressLine){{ $addressLine }}<br>@endforeach
+                                    @if (company('tin'))TIN : {{ company('tin') }}<br>@endif
+                                    TEL : {{$invoice->client->field->number}}, {{ company('phone') }}.<br>
+                                    @if (company('email'))EMAIL : {{ company('email') }}. <br>@endif
+                                    @if (company('invoice_email'))EMAIL : {{ company('invoice_email') }}.@endif
                                 </address>
                             </div>
                         </div>

@@ -12,5 +12,8 @@ abstract class TestCase extends BaseTestCase
 
         // Tests travel to many dates; the subscription lock is tested on its own (SubscriptionLockTest).
         config(['subscription.enforce' => false]);
+
+        // Company settings are read once per request; each test starts from a fresh database.
+        \App\Support\Company::flush();
     }
 }

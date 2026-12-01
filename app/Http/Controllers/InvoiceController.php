@@ -258,7 +258,7 @@ class InvoiceController extends Controller
                         $this->whereDateMatches($w, 'invoices.due_date', $search);
                     });
  
-                if (preg_match('/^(fwss[ri]?)?\s*#?\d+$/i', $search)) {
+                if (\App\Support\Company::looksLikeAnyId($search)) {
                     $q->orWhere('invoices.id', 'like', '%' . preg_replace('/\D/', '', $search) . '%');
                 }
             });
@@ -392,7 +392,7 @@ class InvoiceController extends Controller
  
         $export = new FilteredQueryExport($query, $headings, function ($i) {
             return [
-                'FWSSi' . $i->id,
+                invoice_prefix() . $i->id,
                 $i->invoice_month ? Carbon::parse($i->invoice_month)->format('F Y') : '',
                 trim((string) ($i->client_business_name ?: $i->client_name)),
                 $i->phone_number,
@@ -850,12 +850,12 @@ class InvoiceController extends Controller
         // An invoice that has been paid against cannot simply disappear: its receipts would
         // point at nothing and the client's account would no longer add up.
         if ($invoice->allocations()->exists()) {
-            return back()->with('error', 'Invoice FWSSi' . $invoice->id . ' has payments recorded against it. Void those receipts first, then delete the invoice.');
+            return back()->with('error', 'Invoice ' . invoice_prefix() . $invoice->id . ' has payments recorded against it. Void those receipts first, then delete the invoice.');
         }
 
           Invoice::destroy($invoice->id);
           Transaction::where('invoice_id', $invoice->id)->delete();
-          app(ClientLedger::class)->sync((int) $invoice->client_id, 'Invoice FWSSi' . $invoice->id . ' deleted');
+          app(ClientLedger::class)->sync((int) $invoice->client_id, 'Invoice ' . invoice_prefix() . $invoice->id . ' deleted');
           DB::table('invoice_data')->where('invoice_id', $invoice->id)->delete();
 
         return redirect('invoice')->with('error', 'Invoices Deleted Successfully');

@@ -28,7 +28,7 @@
                   @forelse($items as $a)
                       <tr>
                           <td><div class="fw-semibold">{{ $a->employee->name ?? '—' }}</div>
-                              <div class="small text-muted">FWSS {{ $a->employee_id }} @if($a->employee?->phone_number)· {{ $a->employee->phone_number }}@endif</div></td>
+                              <div class="small text-muted">{{ employee_no($a->employee_id) }} @if($a->employee?->phone_number)· {{ $a->employee->phone_number }}@endif</div></td>
                           <td><a href="{{ route('attendance.show', ['client' => $a->client_id, 'month' => $a->work_date->format('Y-m')]) }}">{{ $a->client->business_name ?? $a->client->name ?? '' }}</a>
                               @if($a->client?->branch)<div class="small text-muted">{{ $a->client->branch }}</div>@endif</td>
                           <td>{{ ucfirst($a->shift) }}<div class="small text-muted">{{ $a->work_date->format('D j M Y') }}</div></td>

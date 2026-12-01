@@ -96,9 +96,9 @@
                         @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
                         @foreach($chequeReceipt as $receipt)
                         <tr>
-                            <td>FWSSR{{$receipt->id}}</td>
+                            <td>{{ receipt_no($receipt->id) }}</td>
                             <td> {{$receipt->receipt_month?->format('F Y')}} </td>
-                            <td>FWSSi{{$receipt->invoice_id}} </td>
+                            <td>{{ invoice_no($receipt->invoice_id) }} </td>
                             <td> GH&#x20B5; {{$receipt->invoice?->total}} </td>
                             <td> {{$receipt->invoice?->invoice_month?->format('F Y')}} </td>
                             <td> {{$receipt->client->name}} {{$receipt->client->business_name}}</td>
@@ -127,9 +127,9 @@
                         @elseif(isset($mine))
                         @foreach($mine->rows as $receipt)
                         <tr>
-                            <td>FWSSR{{$receipt->id}}</td>
+                            <td>{{ receipt_no($receipt->id) }}</td>
                             <td> {{$receipt->receipt_month?->format('F Y')}} </td>
-                            <td>FWSSi{{$receipt->invoice_id}} </td>
+                            <td>{{ invoice_no($receipt->invoice_id) }} </td>
                             <td> GH&#x20B5; {{$receipt->invoice?->total}} </td>
                             <td> {{$receipt->invoice?->invoice_month?->format('F Y')}} </td>
                             <td> {{$receipt->client->name}} {{$receipt->client->business_name}}</td>

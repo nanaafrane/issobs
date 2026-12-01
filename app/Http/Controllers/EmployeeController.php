@@ -354,8 +354,8 @@ class EmployeeController extends Controller
                     });
                 }
 
-                // Only treat it as an id when it looks like one ("45", "FWSS 45").
-                if (preg_match('/^(fwss)?\s*#?\d+$/i', $search)) {
+                // Only treat it as an id when it looks like one ("45", or an employee number such as "FWSS 45").
+                if (\App\Support\Company::looksLikeId($search, 'employee')) {
                     $q->orWhere('employees.id', 'like', '%' . preg_replace('/\D/', '', $search) . '%');
                 }
             });
@@ -461,7 +461,7 @@ class EmployeeController extends Controller
             $actions .= '</div></div>';
  
             return [
-                'row_number' => '', 'employee_id' => 'FWSS ' . $employee->id,
+                'row_number' => '', 'employee_id' => employee_prefix() . ' ' . $employee->id,
                 'name' => PayPriority::badge($employee->pay_priority, $employee->pay_priority_reason) . e($employee->name),
                 'gender' => $employee->gender, 'phone_number' => $employee->phone_number,
                 'date_of_joining' => $employee->date_of_joining ? Carbon::parse($employee->date_of_joining)->format('l F d, Y') : '',
@@ -512,7 +512,7 @@ class EmployeeController extends Controller
             $day = fn ($v) => $v ? Carbon::parse($v)->format('Y-m-d') : '';
  
             $row = [
-                'FWSS ' . $e->id, $e->name, $e->pay_priority ? PayPriority::LABELS[(int) $e->pay_priority] : '', $e->gender, $e->phone_number, $day($e->date_of_joining),
+                employee_prefix() . ' ' . $e->id, $e->name, $e->pay_priority ? PayPriority::LABELS[(int) $e->pay_priority] : '', $e->gender, $e->phone_number, $day($e->date_of_joining),
                 $e->department_name, $e->role_name, $e->field_name,
                 trim($e->client_name . ' ' . $e->client_business_name), $e->location, $e->payment_type,
                 $e->bank_name, $e->acc_number, $e->status, $day($e->status_date),
@@ -1050,7 +1050,7 @@ class EmployeeController extends Controller
 
         $employee = employee::findOrFail($id);
         $user = Auth::user();
-        $name = $employee->name . ' (FWSS ' . $employee->id . ')';
+        $name = $employee->name . ' (' . employee_prefix() . ' ' . $employee->id . ')';
 
         // Only an active employee can be terminated, only a terminated one re-instated, and
         // never while a request of that kind is already waiting.
@@ -1347,7 +1347,7 @@ class EmployeeController extends Controller
                             $employee->ho_status = 'approved';
                             $employee->save();
                         });
-                        $declined[] = $employee->name . ' (FWSS ' . $employee->id . ')';
+                        $declined[] = $employee->name . ' (' . employee_prefix() . ' ' . $employee->id . ')';
                         continue;
                     }
 

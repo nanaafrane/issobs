@@ -170,7 +170,7 @@
                 { data: 'row_number', orderable: false, searchable: false, render: function (data, type, row, meta) {
                     return meta.row + 1 + meta.settings._iDisplayStart;
                 } },
-                { data: 'invoice_id', render: function (data) { return '#FWSSi' + data; }, orderable: true, searchable: true },
+                { data: 'invoice_id', render: function (data) { return '#' + @json(invoice_prefix()) + data; }, orderable: true, searchable: true },
                 { data: 'invoice_month', orderable: true, searchable: true },
                 { data: 'client_name', orderable: true, searchable: true },
                 { data: 'phone_number', orderable: true, searchable: true },

@@ -171,7 +171,7 @@
                                             <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ round((float) $salary->net_salary, 2) }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" data-list="{{ $payListMap[$salary->id] ?? '' }}" />@if(isset($payListMap[$salary->id]))<span class="badge rounded-pill ms-1" style="background:{{ $payListMap[$salary->id] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3' }}">{{ ucfirst($payListMap[$salary->id]) }}</span>@endif </td>
                                             <td> {{ $key + 1 }} </td>
                                             <td data-order="{{ (int) $salary->pay_priority }}" data-search="pay-{{ ['normal', 'priority', 'urgent'][(int) $salary->pay_priority] ?? 'normal' }}"><x-pay-priority :level="$salary->pay_priority" :reason="$salary->pay_priority_reason" /></td>
-                                            <td> FWSS{{ $salary->employee?->id }} </td>
+                                            <td> {{ employee_no($salary->employee?->id) }} </td>
 
                                                     @if ($salary->payment_status == 'pending')
                                                     <td>    <span class="badge bg-label-info"> {{ $salary->payment_status }} </span> <br> {{ $salary->status2 }} <br> {{$salary->approval_date?->format('F l d, Y')}} <br> {{  $salary->user2?->name }}  </td>

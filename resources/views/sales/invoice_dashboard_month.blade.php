@@ -158,7 +158,7 @@
                         @foreach($reportInvoices as $key => $invoice)
                         <tr>
                              <td>{{$key +1 }}</td>
-                                <td> FWSSi{{$invoice->id}} </td>
+                                <td> {{ invoice_no($invoice->id) }} </td>
                                 <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                 @if ($invoice->client->name === $invoice->client->business_name)
                                 <td> {{$invoice->client->business_name}} </td>
@@ -405,7 +405,7 @@
                         @foreach($mine->rows as $key => $invoice)
                         <tr>
                              <td>{{$key +1 }}</td>
-                                <td> FWSSi{{$invoice->id}} </td>
+                                <td> {{ invoice_no($invoice->id) }} </td>
                                 <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                 @if ($invoice->client->name === $invoice->client->business_name)
                                 <td> {{$invoice->client->business_name}} </td>

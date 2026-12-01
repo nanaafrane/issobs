@@ -112,7 +112,7 @@
                           @php($s = $l['salary'])
                           <tr class="{{ $l['editable'] ? '' : 'paid' }}">
                               <td>@if($l['editable'] && $l['differs'])<input type="checkbox" class="form-check-input tick" name="salaries[]" value="{{ $s->id }}" checked>@endif</td>
-                              <td><div class="fw-semibold">{{ $s->employee_name }}</div><div class="small text-muted">FWSS {{ $s->employee_id }}</div></td>
+                              <td><div class="fw-semibold">{{ $s->employee_name }}</div><div class="small text-muted">{{ employee_no($s->employee_id) }}</div></td>
                               <td class="small client" title="{{ $s->client_name }}">{{ $s->client_name }}</td>
                               <td><span class="badge bg-label-{{ $l['editable'] ? 'secondary' : 'success' }}">{{ $s->payment_status === 'approved' ? 'paid' : $s->payment_status }}</span></td>
                               <td class="text-end">{{ $l['absent_days'] }}
@@ -145,7 +145,7 @@
                       @foreach($history as $h)
                           <tr>
                               <td>{{ \Carbon\Carbon::parse($h->created_at)->format('j M H:i') }}</td>
-                              <td>{{ $h->employee_name }} <span class="text-muted">FWSS {{ $h->employee_id }}</span></td>
+                              <td>{{ $h->employee_name }} <span class="text-muted">{{ employee_no($h->employee_id) }}</span></td>
                               <td class="text-end">{{ $h->absent_days }}</td>
                               <td class="text-end">{{ number_format($h->daily_rate, 2) }}</td>
                               <td class="text-end">{{ $money($h->old_amount) }}</td>

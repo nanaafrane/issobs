@@ -7,7 +7,7 @@
 
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
-            <x-back-link :href="route('proforma.show', $proforma->id)" :label="'Proforma FWSSi' . $proforma->id" />
+            <x-back-link :href="route('proforma.show', $proforma->id)" :label="'Proforma ' . invoice_no($proforma->id)" />
             <div class="row">
                 <div class="col-12">
                     <!-- <div class="card"> -->
@@ -30,18 +30,17 @@
                             </div>
                             <div class="col-6">
                                 <a class="d-block text-end">
-                                    <img width="150px" src="{{asset('img/icons/brands/issobs.png')}}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
+                                    <img width="150px" src="{{ \App\Support\Company::logoUrl() }}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
                                 </a>
                             </div>
                             <div class="col-12" style="margin-top: -70px;">
                                 <h4 class="text-danger">From</h4>
                                 <address>
-                                    <strong>FIRST WATCH SECURITY SERVICE LIMITED.</strong><br>
-                                    P.O.BOX AN 18529,<br>
-                                    GPS: GA-105-4850,<br>
-                                    BOUNDARY ROAD, ACCRA NORTH.<br>
-                                    Tel: +233(0) 501 696 315, +233(0) 560 027 411.<br>
-                                    Email: info@firstwatchsecgh.com.
+                                    <strong>{{ company('legal_name') }}</strong><br>
+                                    @foreach (\App\Support\Company::addressLines() as $addressLine){{ $addressLine }}<br>@endforeach
+                                    @if (company('tin'))TIN : {{ company('tin') }}<br>@endif
+                                    Tel: {{ company('phone') }}.<br>
+                                    Email: {{ company('email') }}.
                                 </address>
                             </div>
                         </div>
@@ -70,7 +69,7 @@
                             <div class="col-12 col-sm-6 col-md-4">
 
                                 <h5 style="background: #f00d0dff;" class="row text-white">
-                                    <span class="col-12">Inv #: FWSSi{{$proforma->id}}</span>
+                                    <span class="col-12">Inv #: {{ invoice_no($proforma->id) }}</span>
                                 </h5>
                                 <address>
                                     <span class="card-header"> Issued : </span>

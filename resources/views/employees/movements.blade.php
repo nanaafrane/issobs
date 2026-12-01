@@ -266,7 +266,7 @@
                                                           data-name="{{ $row['name'] }}" data-date="{{ $row['date'] }}" data-reason="{{ $row['reason_key'] }}" data-note="{{ $row['note'] }}">correct</button>
                                               @endif
                                           </td>
-                                          <td><a href="{{ url('employees', $row['employee_id']) }}">{{ $row['name'] }}</a> <span class="text-muted">FWSS {{ $row['employee_id'] }}</span></td>
+                                          <td><a href="{{ url('employees', $row['employee_id']) }}">{{ $row['name'] }}</a> <span class="text-muted">{{ employee_no($row['employee_id']) }}</span></td>
                                           <td>{{ $row['office'] }}</td>
                                           @if($type === 'transfer')<td>{{ $row['from_office'] }}</td>@endif
                                           <td>{{ $row['client'] }}</td><td>{{ $row['role'] }}</td>
@@ -288,7 +288,7 @@
                           <thead><tr><th>Request</th><th>Employee</th><th>Office</th><th>Effective</th><th>Reason</th><th class="num">Waiting</th></tr></thead>
                           <tbody>
                               @forelse($r['pending'] as $p)
-                                  <tr><td>{{ $p['type'] }}</td><td><a href="{{ url('employees', $p['employee_id']) }}">{{ $p['name'] }}</a> <span class="text-muted">FWSS {{ $p['employee_id'] }}</span></td>
+                                  <tr><td>{{ $p['type'] }}</td><td><a href="{{ url('employees', $p['employee_id']) }}">{{ $p['name'] }}</a> <span class="text-muted">{{ employee_no($p['employee_id']) }}</span></td>
                                       <td>{{ $p['office'] }}</td><td>{{ $p['date'] ? \Carbon\Carbon::parse($p['date'])->format('d M Y') : '' }}</td><td>{{ $p['reason'] }}</td>
                                       <td class="num">{{ $p['waiting_days'] === null ? '' : $p['waiting_days'] . ' days' }}</td></tr>
                               @empty

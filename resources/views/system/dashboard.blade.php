@@ -605,7 +605,7 @@
                           @foreach($current_5_receipts as $receipt)
                           <tr>
                             <td>
-                              <h6 class="mb-1">#FWSSR{{$receipt->id}}</h6>
+                              <h6 class="mb-1">#{{ receipt_no($receipt->id) }}</h6>
                               <span class="text-secondary fs-7">{{$receipt->client->business_name}}</span>
                             </td>
                             <td>
@@ -654,7 +654,7 @@
                           @foreach($current_5_invoices as $current)
                           <tr>
                             <td>
-                              <h6 class="mb-1">#FWSSI{{$current->id}}</h6>
+                              <h6 class="mb-1">#{{ invoice_no($current->id) }}</h6>
                               <span class="text-secondary fs-7">{{$current->client->business_name}}</span>
                             </td>
                             <td>

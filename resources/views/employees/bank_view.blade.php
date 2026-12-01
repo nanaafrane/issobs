@@ -66,7 +66,7 @@
                             @foreach ($groupedBankEmployees as $key => $data )
                             <tr>
                                 <td> {{ $key + 1 }} </td>
-                                <td> FWSS {{ $data->employee->id }}  </td>
+                                <td> {{ employee_no($data->employee->id) }}  </td>
                                 <td>{{$data->employee->name}}  </td>
                                 <td>{{ $data->employee->gender }}  </td>
                                 <td>{{ $data->employee->phone_number }}  </td>

@@ -184,7 +184,7 @@ class BankPosting
             'credit' => $amount > 0 ? $amount : null,
             'debit' => $amount < 0 ? abs($amount) : null,
             'balance' => $newBalance,
-            'narration' => $what . ' — receipt FWSSR' . $receipt->id . ($ref ? ' (ref ' . $ref . ')' : ''),
+            'narration' => $what . ' — receipt ' . receipt_prefix() . $receipt->id . ($ref ? ' (ref ' . $ref . ')' : ''),
         ]);
 
         $bank->total = $newBalance;

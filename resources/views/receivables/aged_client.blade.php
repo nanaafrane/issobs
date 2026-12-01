@@ -57,7 +57,7 @@
                     @foreach($report['invoices'] as $inv)
                         @php $old = in_array($inv->bucket, ['d90', 'd90plus']); @endphp
                         <tr>
-                            <td><a href="{{ url('invoice/' . $inv->id) }}">FWSSi{{ $inv->id }}</a></td>
+                            <td><a href="{{ url('invoice/' . $inv->id) }}">{{ invoice_no($inv->id) }}</a></td>
                             <td data-order="{{ $inv->invoice_month?->format('Y-m-d') }}">{{ $inv->invoice_month?->format('M Y') }}</td>
                             <td data-order="{{ $inv->due->format('Y-m-d') }}">{{ $inv->due->format('d M Y') }}</td>
                             <td class="ag-num {{ $old ? 'ag-hot' : '' }}" data-order="{{ $inv->days_overdue }}">{{ $inv->days_overdue ?: '' }}</td>
@@ -100,7 +100,7 @@
                     <div class="d-flex justify-content-between"><span>Owed</span><span class="ag-num">{{ number_format($t['owed'], 2) }}</span></div>
                     @if($t['credit'] > 0)
                     <div class="d-flex justify-content-between"><span>Unused credit
-                        <span class="small text-muted">(@foreach($report['credits'] as $cr)<a href="{{ url('receipt/' . $cr->id) }}">FWSSR{{ $cr->id }}</a>@if(! $loop->last), @endif @endforeach)</span></span>
+                        <span class="small text-muted">(@foreach($report['credits'] as $cr)<a href="{{ url('receipt/' . $cr->id) }}">{{ receipt_no($cr->id) }}</a>@if(! $loop->last), @endif @endforeach)</span></span>
                         <span class="ag-num">({{ number_format($t['credit'], 2) }})</span></div>
                     @endif
                     <hr class="my-2">

@@ -52,7 +52,7 @@ class CreditApplier
             $errors = $plan['errors'];
             foreach ($plan['lines'] as $line) {
                 if ($line['settled'] <= 0) {
-                    $errors[] = 'Nothing is being applied to invoice FWSSi' . $line['invoice_id'] . ' — enter an amount or untick it.';
+                    $errors[] = 'Nothing is being applied to invoice ' . invoice_prefix() . $line['invoice_id'] . ' — enter an amount or untick it.';
                 }
             }
             if ($errors) {

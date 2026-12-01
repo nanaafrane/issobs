@@ -246,7 +246,7 @@
                                 @foreach($reportInvoicesAging['0-30 days'] as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>
-                                        <td> FWSSi{{$invoice->id}} </td>
+                                        <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
                                         <td> {{$invoice->client->business_name}} </td>
@@ -374,7 +374,7 @@
                                 @foreach($mine->aging['0-30 days'] as $key => $invoice)
                                 <tr>
                                         <td> {{$key +1 }} </td>
-                                        <td> FWSSi{{$invoice->id}} </td>
+                                        <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
                                         <td> {{$invoice->client->business_name}} </td>
@@ -538,7 +538,7 @@
                                     @foreach($reportInvoicesAging['31-60 days'] as $key => $invoice)
                                     <tr>
                                             <td>{{$key +1 }}</td>
-                                            <td> FWSSi{{$invoice->id}} </td>
+                                            <td> {{ invoice_no($invoice->id) }} </td>
                                             <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                             @if ($invoice->client->name === $invoice->client->business_name)
                                             <td> {{$invoice->client->business_name}} </td>
@@ -664,7 +664,7 @@
                                     @foreach($mine->aging['31-60 days'] as $key => $invoice)
                                     <tr>
                                             <td>{{$key +1 }}</td>
-                                            <td> FWSSi{{$invoice->id}} </td>
+                                            <td> {{ invoice_no($invoice->id) }} </td>
                                             <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                             @if ($invoice->client->name === $invoice->client->business_name)
                                             <td> {{$invoice->client->business_name}} </td>
@@ -827,7 +827,7 @@
                                 @foreach($reportInvoicesAging['61-90 days'] as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>
-                                        <td> FWSSi{{$invoice->id}} </td>
+                                        <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
                                         <td> {{$invoice->client->business_name}} </td>
@@ -955,7 +955,7 @@
                                 @foreach($mine->aging['61-90 days'] as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>
-                                        <td> FWSSi{{$invoice->id}} </td>
+                                        <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
                                         <td> {{$invoice->client->business_name}} </td>
@@ -1119,7 +1119,7 @@
                             @foreach($reportInvoicesAging['90+ days'] as $key => $invoice)
                             <tr>
                                     <td>{{$key +1 }}</td>
-                                    <td> FWSSi{{$invoice->id}} </td>
+                                    <td> {{ invoice_no($invoice->id) }} </td>
                                     <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                     @if ($invoice->client->name === $invoice->client->business_name)
                                     <td> {{$invoice->client->business_name}} </td>
@@ -1246,7 +1246,7 @@
                             @foreach($mine->aging['90+ days'] as $key => $invoice)
                             <tr>
                                     <td>{{$key +1 }}</td>
-                                    <td> FWSSi{{$invoice->id}} </td>
+                                    <td> {{ invoice_no($invoice->id) }} </td>
                                     <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                     @if ($invoice->client->name === $invoice->client->business_name)
                                     <td> {{$invoice->client->business_name}} </td>
@@ -1409,7 +1409,7 @@
                                 @foreach($reportInvoices as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>
-                                        <td> FWSSi{{$invoice->id}} </td>
+                                        <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client?->name === $invoice->client?->business_name)
                                         <td> {{$invoice->client?->business_name}} </td>
@@ -1537,7 +1537,7 @@
                                 @foreach($mine->rows as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>
-                                        <td> FWSSi{{$invoice->id}} </td>
+                                        <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client?->name === $invoice->client?->business_name)
                                         <td> {{$invoice->client?->business_name}} </td>

@@ -69,7 +69,7 @@ class ReceiptVoider
             $receipt->delete();
 
             if ($clientId) {
-                $this->ledger->sync($clientId, 'Receipt FWSSR' . $receipt->id . ' voided: ' . $reason);
+                $this->ledger->sync($clientId, 'Receipt ' . receipt_prefix() . $receipt->id . ' voided: ' . $reason);
             }
 
             return $void;

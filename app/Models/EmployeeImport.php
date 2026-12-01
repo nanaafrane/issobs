@@ -4,7 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-/** One bulk employee upload: new employees (EmployeeImportController) or changes (EmployeeBulkUpdateController). */
+/**
+ * One bulk employee UPDATE upload (EmployeeBulkUpdateController). New-employee uploads moved
+ * to data_imports (App\Models\DataImport, the shared import engine) on 2 Dec 2026; their
+ * old rows here (mode = create) are kept but no longer read.
+ */
 class EmployeeImport extends Model
 {
     protected $fillable = [

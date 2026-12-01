@@ -33,9 +33,9 @@
         @foreach($guards as $g)
             <div class="card">
                 <div class="info">
-                    <div class="co">FIRST WATCH SECURITY SERVICES</div>
+                    <div class="co">{{ \App\Support\Company::shortName() }}</div>
                     <div class="name">{{ $g->name }}</div>
-                    <div class="id">FWSS {{ $g->id }}</div>
+                    <div class="id">{{ employee_no($g->id) }}</div>
                     <div class="site">{{ $client->business_name ?: $client->name }}</div>
                 </div>
                 <div class="qr" data-text="ISSOBS-GUARD:{{ $g->id }}"></div>

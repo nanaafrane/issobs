@@ -65,8 +65,8 @@
                     <tbody class="table-border-bottom-0">
                         @foreach($whtDeductedReceipt as $receipt)
                         <tr>
-                            <td>FWSSR{{$receipt->id}}</td>
-                            <td>FWSSi{{$receipt->invoice_id}} </td>
+                            <td>{{ receipt_no($receipt->id) }}</td>
+                            <td>{{ invoice_no($receipt->invoice_id) }} </td>
                             <td> {{$receipt->client->name}}</td>
                             <td> {{$receipt->client->phone_number}} </td>
                             <td> {{$receipt->client->business_name}} </td>

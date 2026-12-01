@@ -34,14 +34,14 @@
         <button type="button" onclick="window.print()">Print poster</button>
     </div>
     <div class="sheet">
-        <div class="company"><img src="{{ asset('img/icons/brands/issobs.png') }}" alt="" onerror="this.remove()"> FIRST WATCH SECURITY SERVICES</div>
+        <div class="company"><img src="{{ \App\Support\Company::logoUrl() }}" alt="" onerror="this.remove()"> {{ \App\Support\Company::shortName() }}</div>
         <h1>GUARD SIGN-IN</h1>
         <div class="client">{{ $client->business_name ?: $client->name }}</div>
         @if($client->branch || $client->address)<div class="branch">{{ trim($client->branch . ' ' . ($client->address ? '· ' . $client->address : ''), ' ·') }}</div>@endif
         <div id="qr"></div>
         <ol class="steps">
             <li>Scan this code with your phone camera when you <strong>start every shift</strong>.</li>
-            <li>Enter your <strong>employee number</strong> (e.g. FWSS 245) and your <strong>4-digit PIN</strong>.</li>
+            <li>Enter your <strong>employee number</strong> (e.g. {{ employee_no(245) }}) and your <strong>4-digit PIN</strong>.</li>
             <li>Allow the phone to share its <strong>location</strong>, then press <strong>Sign in</strong>.</li>
         </ol>
         @if($plan)

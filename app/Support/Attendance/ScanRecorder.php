@@ -44,7 +44,7 @@ class ScanRecorder
         $wrong = ['ok' => false, 'message' => 'Employee number or PIN is wrong.'];
 
         if (! $id) {
-            return ['ok' => false, 'message' => 'Enter your employee number, e.g. FWSS 245.'];
+            return ['ok' => false, 'message' => 'Enter your employee number, e.g. ' . employee_prefix() . ' 245.'];
         }
 
         $lockKey = 'attendance-pin:' . $id;
@@ -136,14 +136,14 @@ class ScanRecorder
             $sharedWith = Attendance::where('device_id', $device)->where('work_date', $date)->where('shift', $shift)
                 ->where('employee_id', '!=', $guard->id)->with('employee:id,name')->first();
             if ($sharedWith) {
-                $flags[] = 'Same phone already signed in ' . ($sharedWith->employee->name ?? 'another guard') . ' (FWSS ' . $sharedWith->employee_id . ') this shift';
+                $flags[] = 'Same phone already signed in ' . ($sharedWith->employee->name ?? 'another guard') . ' (' . employee_prefix() . ' ' . $sharedWith->employee_id . ') this shift';
             }
 
             $owner = employee::where('attendance_device', $device)->where('id', '!=', $guard->id)->first(['id', 'name']);
             if ($guard->attendance_device && $guard->attendance_device !== $device) {
                 $flags[] = 'Different phone from the one this guard normally uses';
             } elseif ($owner) {
-                $flags[] = 'Phone belongs to ' . $owner->name . ' (FWSS ' . $owner->id . ')';
+                $flags[] = 'Phone belongs to ' . $owner->name . ' (' . employee_prefix() . ' ' . $owner->id . ')';
             } elseif (! $guard->attendance_device) {
                 // First scan: this phone becomes the guard's phone.
                 $guard->forceFill(['attendance_device' => $device])->saveQuietly();
@@ -191,11 +191,7 @@ class ScanRecorder
     /** "FWSS 45", "fwss45", "45" -> 45 (same rule as the employee import). */
     public static function employeeId(?string $value): ?int
     {
-        if ($value === null || ! preg_match('/^\s*(?:FWSS\s*)?(\d+)\s*$/i', $value, $m)) {
-            return null;
-        }
-
-        return (int) $m[1] ?: null;
+        return \App\Support\Company::idFrom($value, 'employee') ?: null;
     }
 
     private static function coord(mixed $v, int $max): ?float

@@ -2,24 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\EmployeeImport;
-use App\Support\EmployeeBulkImport;
+use App\Models\DataImport;
 use App\Support\EmployeeCreator;
+use App\Support\Imports\ImportProblem;
+use App\Support\Imports\ImportRunner;
+use App\Support\Imports\Importers\EmployeesImporter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use App\Exports\EmployeeUpload\ErrorReportExport;
-use App\Exports\EmployeeUpload\TemplateExport;
 
 /**
  * Bulk employee upload: 1) upload  2) preview (nothing saved)  3) confirm.
- * Every row is checked again at confirm time, so a phone number or account
- * taken by someone else since the preview is still caught.
+ * Runs on the shared import engine (App\Support\Imports\ImportRunner): every row is
+ * checked again at confirm time, so a phone number or account taken by someone else
+ * since the preview is still caught, and all ready rows are saved or none are.
  */
 class EmployeeImportController extends Controller
 {
-    public function __construct()
+    public function __construct(private ImportRunner $runner, private EmployeesImporter $importer)
     {
         $this->middleware('auth');
     }
@@ -32,7 +31,7 @@ class EmployeeImportController extends Controller
             'canCreate' => EmployeeCreator::workflowFor($user) !== null,
             'needsApprover' => EmployeeCreator::needsApprover($user),
             'approvers' => EmployeeCreator::approversFor($user),
-            'recent' => EmployeeImport::where('user_id', $user->id)->where('mode', 'create')->where('status', 'completed')->latest()->limit(5)->get(),
+            'recent' => $this->runner->recent($this->importer, $user),
         ];
     }
 
@@ -43,54 +42,36 @@ class EmployeeImportController extends Controller
 
     public function template()
     {
-        return (new TemplateExport(Auth::user()))->download('ISSOBS_Employee_Upload_Template.xlsx');
+        return $this->importer->template(Auth::user())->download($this->importer->templateName());
     }
 
     public function preview(Request $request)
     {
         $user = Auth::user();
-        abort_if(EmployeeCreator::workflowFor($user) === null, 403, 'Your role cannot create employees.');
+        abort_if($why = $this->importer->refusal($user), 403, (string) $why);
 
-        $needsApprover = EmployeeCreator::needsApprover($user);
-        $allowedApprovers = EmployeeCreator::approversFor($user)->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $request->validate([
-            'file' => 'required|file|mimes:xlsx|max:5120',
-            'approver_id' => [$needsApprover ? 'required' : 'nullable', 'integer', function ($attr, $value, $fail) use ($allowedApprovers) {
-                if ($value !== null && ! in_array((int) $value, $allowedApprovers, true)) {
-                    $fail('Choose who to assign these employees to from the list.');
-                }
-            }],
-        ], ['approver_id.required' => 'Choose who to assign these employees to.']);
+        [$rules, $messages] = $this->importer->optionRules($user);
+        $data = $request->validate(['file' => ImportRunner::fileRules()] + $rules, $messages);
 
-        $stored = $request->file('file')->storeAs('employee-imports', Str::uuid() . '.xlsx', 'local');
-        $import = EmployeeImport::create([
-            'user_id' => $user->id,
-            'approver_id' => $request->input('approver_id'),
-            'original_name' => $request->file('file')->getClientOriginalName(),
-            'stored_path' => $stored,
-        ]);
+        $import = $this->runner->start($this->importer, $request->file('file'), $user, ['approver_id' => $data['approver_id'] ?? null]);
 
         return $this->showPreview($import);
     }
 
-    public function show(EmployeeImport $import)
+    public function show(DataImport $import)
     {
-        $this->authorizeImport($import);
+        $this->runner->assertOwnedBy($this->importer, $import, Auth::user());
 
         return $this->showPreview($import);
     }
 
-    private function showPreview(EmployeeImport $import)
+    private function showPreview(DataImport $import)
     {
-        [$read, $checked] = $this->check($import);
-        if ($read['error']) {
-            return redirect()->route('employees.import')->withErrors(['file' => $read['error']]);
+        try {
+            $checked = $this->runner->preview($this->importer, $import, Auth::user());
+        } catch (ImportProblem $e) {
+            return redirect()->route('employees.import')->withErrors(['file' => $e->getMessage()]);
         }
-        $import->update([
-            'total_rows' => $checked['summary']['total'],
-            'valid_rows' => $checked['summary']['valid'],
-            'error_rows' => $checked['summary']['errors'],
-        ]);
 
         return view('employees.import', $this->pageData() + [
             'import' => $import,
@@ -99,41 +80,19 @@ class EmployeeImportController extends Controller
         ]);
     }
 
-    public function confirm(EmployeeImport $import)
+    public function confirm(DataImport $import)
     {
-        $this->authorizeImport($import);
-        abort_if($import->status !== 'previewed', 409, 'This upload has already been imported.');
+        $this->runner->assertOwnedBy($this->importer, $import, Auth::user());
 
-        $user = Auth::user();
-        [$read, $checked] = $this->check($import);
-        if ($read['error']) {
-            return redirect()->route('employees.import')->withErrors(['file' => $read['error']]);
+        try {
+            $import = $this->runner->confirm($this->importer, $import, Auth::user());
+        } catch (ImportProblem $e) {
+            abort_if($e->status() === 409, 409, $e->getMessage());
+
+            return redirect()->route('employees.import.show', $import)->withErrors(['file' => $e->getMessage()]);
         }
 
-        $valid = array_filter($checked['results'], fn ($r) => ! $r['errors']);
-        if (! $valid) {
-            return redirect()->route('employees.import.show', $import)->withErrors(['file' => 'No rows are ready to import. Fix the errors and upload again.']);
-        }
-
-        // All valid rows in one transaction: either they are all created or none are.
-        $ids = DB::transaction(function () use ($valid, $user, $import) {
-            $ids = [];
-            foreach ($valid as $row) {
-                // spreadsheet row => new employee id (lets the error report leave these rows out later)
-                $ids[(string) $row['row']] = EmployeeCreator::create($row['employee'], $row['pay'], $user, $import->approver_id, 'bulk_upload')->id;
-            }
-            return $ids;
-        });
-
-        $import->update([
-            'status' => 'completed',
-            'created_count' => count($ids),
-            'skipped_count' => count($checked['results']) - count($ids),
-            'created_ids' => $ids,
-            'completed_at' => now(),
-        ]);
-
-        $message = count($ids) . ' employees created from ' . $import->original_name . '.';
+        $message = $import->created_count . ' employees created from ' . $import->original_name . '.';
         if ($import->skipped_count) {
             $message .= ' ' . $import->skipped_count . ' rows with errors were skipped - download the error report from Bulk upload to fix them.';
         }
@@ -141,30 +100,16 @@ class EmployeeImportController extends Controller
         return redirect()->route('employees.import')->with('success', $message)->with('completed_import', $import->id);
     }
 
-    public function errors(EmployeeImport $import)
+    public function errors(DataImport $import)
     {
-        $this->authorizeImport($import);
-        [$read, $checked] = $this->check($import);
-        abort_if((bool) $read['error'], 422, $read['error'] ?? '');
+        $this->runner->assertOwnedBy($this->importer, $import, Auth::user());
 
-        // After a completed import, the created rows now "already exist" - report only the skipped rows.
-        $created = array_map('intval', array_keys($import->created_ids ?? []));
-        $results = array_filter($checked['results'], fn ($r) => ! in_array((int) $r['row'], $created, true));
-        return (new ErrorReportExport($read['rows'], $results))
-            ->download('Upload_errors_' . pathinfo($import->original_name, PATHINFO_FILENAME) . '.xlsx');
-    }
+        try {
+            $report = $this->runner->errorReport($this->importer, $import, Auth::user());
+        } catch (ImportProblem $e) {
+            abort(422, $e->getMessage());
+        }
 
-    private function check(EmployeeImport $import): array
-    {
-        // Read with Laravel Excel straight from the "local" disk (App\Imports\EmployeeUploadImport).
-        $read = EmployeeBulkImport::read($import->stored_path, 'local');
-        $checked = $read['error'] ? ['results' => [], 'summary' => []] : EmployeeBulkImport::validate($read['rows'], Auth::user());
-
-        return [$read, $checked];
-    }
-
-    private function authorizeImport(EmployeeImport $import): void
-    {
-        abort_unless((int) $import->user_id === (int) Auth::id() && ($import->mode ?? 'create') === 'create', 404);
+        return $report->download('Upload_errors_' . pathinfo($import->original_name, PATHINFO_FILENAME) . '.xlsx');
     }
 }

@@ -104,7 +104,7 @@
                                         <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" /> </td>
                                         <td> {{ $key + 1 }} </td>
                                         <td data-order="{{ (int) $salary->pay_priority }}" data-search="pay-{{ ['normal', 'priority', 'urgent'][(int) $salary->pay_priority] ?? 'normal' }}"><x-pay-priority :level="$salary->pay_priority" :reason="$salary->pay_priority_reason" /></td>
-                                        <td> FWSS{{ $salary->employee?->id }} </td>
+                                        <td> {{ employee_no($salary->employee?->id) }} </td>
                                                         @if($salary->payment_status == 'hold')
                                                             <td> <span class="badge bg-label-warning"> {{ $salary->payment_status }} </span> </td>
                                                         @else 

@@ -217,6 +217,21 @@ return [
             ],
         ],
 
+        // Company setup: who the company is, its document prefixes, and (when a new company
+        // is onboarded) importing its opening data. docs/company-setup.md
+        'setup' => [
+            'label' => 'Company setup',
+            'actions' => [
+                'view' => 'View',
+                'print' => 'Print & export',
+                'edit' => 'Change company settings',
+                'import' => 'Import opening data',
+            ],
+            'controllers' => [
+                \App\Http\Controllers\CompanySettingsController::class,
+            ],
+        ],
+
         // The System console (/system). Users in the System department have all of it.
         // Its pages check these themselves (no controllers listed, so no route check).
         'system' => [

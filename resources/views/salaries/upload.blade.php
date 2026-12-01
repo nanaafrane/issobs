@@ -205,7 +205,7 @@
                       <tr>
                           <td>{{ $a['row'] }}</td>
                           <td><a href="{{ url('salaries/' . $sid . '/edit') }}">{{ $sid }}</a></td>
-                          <td>FWSS {{ $a['employee_id'] }} {{ $names[$a['employee_id']] ?? '' }}</td>
+                          <td>{{ employee_no($a['employee_id']) }} {{ $names[$a['employee_id']] ?? '' }}</td>
                           <td>
                               @forelse($a['changes'] as $k => $c)
                                   <span class="chg">{{ $allCols[$k] ?? $k }}: <span class="old">{{ $money($c['old']) }}</span> → <strong>{{ $money($c['new']) }}</strong></span>
@@ -344,7 +344,7 @@
                       <tr class="st-{{ $r['state'] }}" data-state="{{ $r['state'] }}" data-warn="{{ $warnRow ? 1 : 0 }}">
                           <td>{{ $r['row'] }}</td>
                           <td>{!! $sal ? '<a href="' . url('salaries/' . $sal->id . '/edit') . '" target="_blank">' . $sal->id . '</a>' : e($read['rows'][$r['row']]['salary_id'] ?? '—') !!}</td>
-                          <td class="text-nowrap">{{ $sal ? 'FWSS ' . $sal->employee_id . ' ' . ($sal->employee?->name ?? '') : ($read['rows'][$r['row']]['name'] ?? '') }}</td>
+                          <td class="text-nowrap">{{ $sal ? employee_prefix() . ' ' . $sal->employee_id . ' ' . ($sal->employee?->name ?? '') : ($read['rows'][$r['row']]['name'] ?? '') }}</td>
                           <td>{{ $sal?->field?->name }}</td>
                           <td><span class="badge {{ $badge[0] }}">{{ $badge[1] }}</span>{!! $sal && $sal->payment_status !== 'pending' ? '<br><span class="small text-muted">' . e($sal->payment_status) . '</span>' : '' !!}</td>
                           <td>

@@ -45,6 +45,7 @@ class AccessSeeder extends Seeder
             'fleet' => [['full', 'approve_branch', 'approve_ho'], 'all'],
             'offices' => [['view'], 'all'],
             'billing' => [['full'], 'all'],
+            'setup' => [['full'], 'all'],
         ],
 
         // Reports only (2026-11-27): report and statement pages, printing and exports, in every
@@ -63,6 +64,7 @@ class AccessSeeder extends Seeder
             'fleet' => [['reports', 'print'], 'all'],
             'offices' => [['reports', 'print'], 'all'],
             'billing' => [['view'], 'all'],
+            'setup' => [['view', 'print'], 'all'],
         ],
 
         'Internal Auditor' => [
@@ -168,7 +170,14 @@ class AccessSeeder extends Seeder
      */
     public const INHERIT_ACTIONS = ['reports' => 'view'];       // <module>.reports from <module>.view
 
-    public const INHERIT_KEYS = ['payroll.approve_ho' => 'payroll.pay'];
+    public const INHERIT_KEYS = [
+        'payroll.approve_ho' => 'payroll.pay',
+        // Company setup goes to whoever runs the subscription (Finance Manager, Director).
+        'setup.view' => 'billing.view',
+        'setup.print' => 'billing.view',
+        'setup.edit' => 'billing.pay',
+        'setup.import' => 'billing.pay',
+    ];
 
     /** permissions table = config/modules.php */
     public function syncPermissions(): void

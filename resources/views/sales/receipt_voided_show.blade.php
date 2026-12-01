@@ -28,7 +28,7 @@
         <x-back-link :href="route('receipt.voided')" label="Voided receipts" />
         <a href="{{ route('receipt.voided') }}" class="small"><i class="bx bx-chevron-left"></i> Voided receipts</a>
         <h3 class="text-primary mb-1 mt-2">
-            Receipt FWSSR{{ $void->receipt_id }} <span class="badge bg-label-danger align-middle ms-1">Voided</span>
+            Receipt {{ receipt_no($void->receipt_id) }} <span class="badge bg-label-danger align-middle ms-1">Voided</span>
         </h3>
         <p class="text-muted mb-3">
             Voided on {{ $void->created_at->format('d M Y H:i') }}{{ $void->voidedBy ? ' by ' . $void->voidedBy->name : '' }}.
@@ -131,9 +131,9 @@
                                 <tr>
                                     <td>
                                         @if($inv)
-                                            <a href="{{ route('invoice.show', $inv->id) }}">FWSSi{{ $a['invoice_id'] }}</a>
+                                            <a href="{{ route('invoice.show', $inv->id) }}">{{ invoice_no($a['invoice_id']) }}</a>
                                         @else
-                                            FWSSi{{ $a['invoice_id'] }} <span class="text-muted small">(deleted)</span>
+                                            {{ invoice_no($a['invoice_id']) }} <span class="text-muted small">(deleted)</span>
                                         @endif
                                     </td>
                                     <td>{{ $inv ? $date($inv->invoice_month) : '' }}</td>
@@ -148,7 +148,7 @@
                                 </tr>
                             @empty
                                 @if(!empty($receipt['invoice_id']) && ($inv = $invoices[$receipt['invoice_id']] ?? null))
-                                    <tr><td><a href="{{ route('invoice.show', $inv->id) }}">FWSSi{{ $inv->id }}</a></td><td>{{ $date($inv->invoice_month) }}</td><td class="text-end">—</td><td></td><td>{{ $inv->status }}</td></tr>
+                                    <tr><td><a href="{{ route('invoice.show', $inv->id) }}">{{ invoice_no($inv->id) }}</a></td><td>{{ $date($inv->invoice_month) }}</td><td class="text-end">—</td><td></td><td>{{ $inv->status }}</td></tr>
                                 @else
                                     <tr><td colspan="5" class="text-muted">This receipt was not applied to any invoice (an advance or credit).</td></tr>
                                 @endif

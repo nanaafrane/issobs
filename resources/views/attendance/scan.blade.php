@@ -45,7 +45,7 @@
 </head>
 <body>
 <header>
-    <div class="co">FIRST WATCH SECURITY SERVICES</div>
+    <div class="co">{{ \App\Support\Company::shortName() }}</div>
     <h1>{{ $client->business_name ?: $client->name }}</h1>
     @if($client->branch)<div class="br">{{ $client->branch }}</div>@endif
 </header>
@@ -55,7 +55,7 @@
 
     <form id="f" autocomplete="off" novalidate>
         <label for="emp">Employee number</label>
-        <input id="emp" name="employee_number" inputmode="text" autocapitalize="characters" placeholder="FWSS 245" required>
+        <input id="emp" name="employee_number" inputmode="text" autocapitalize="characters" placeholder="{{ employee_no(245) }}" required>
 
         <label for="pin">PIN</label>
         <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••" required>

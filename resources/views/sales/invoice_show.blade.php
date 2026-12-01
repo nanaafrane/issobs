@@ -65,7 +65,7 @@
     <div class="app-brand demo">
       <a href="#" class="app-brand-link">
         <span class="app-brand-logo demo">
-          <img width="70px" src="{{asset('img/icons/brands/issobs.png')}}" alt="">
+          <img width="70px" src=\"{{asset('img/icons/brands/issobs.png')}}\" alt="">
           <!-- Logo -->
         </span>
         <span class="app-brand-text demo menu-text fw-bold ms-2">ISSOBS</span>
@@ -413,18 +413,18 @@
                                         </div>
                                         <div class="col-6">
                                             <a class="d-block text-end">
-                                                <img width="150px" src="{{asset('img/icons/brands/issobs.png')}}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
+                                                <img width="150px" src="{{ \App\Support\Company::logoUrl() }}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
                                             </a>
                                         </div>
                                         <div class="col-12" style="margin-top: -70px;">
                                             <h4 class="text-danger">From</h4>
                                             <address>
-                                                <strong>FIRST WATCH SECURITY SERVICE LIMITED.</strong><br>
-                                                P.O.BOX AN 18529, GPS : GA-105-4850,<br>
-                                                BOUNDARY ROAD, ACCRA NORTH.<br>
-                                                TEL : {{$invoice->client->field->number}}, +233(0) 560 027 411.<br>
-                                                EMAIL : info@firstwatchsecgh.com. <br>
-                                                EMAIL : invoice.firstwatchsecgh@gmail.com.
+                                                <strong>{{ company('legal_name') }}</strong><br>
+                                                @foreach (\App\Support\Company::addressLines() as $addressLine){{ $addressLine }}<br>@endforeach
+                                                @if (company('tin'))TIN : {{ company('tin') }}<br>@endif
+                                                TEL : {{$invoice->client->field->number}}, {{ company('phone') }}.<br>
+                                                @if (company('email'))EMAIL : {{ company('email') }}. <br>@endif
+                                                @if (company('invoice_email'))EMAIL : {{ company('invoice_email') }}.@endif
                                             </address>
                                         </div>
                                     </div>
@@ -441,7 +441,7 @@
                                         </div>
                                         <div class="col-12 col-sm-6 col-md-4">
                                             <h5 style="background: #f00d0dff;" class="row text-white">
-                                                <span class="col-12">Inv #: FWSSi{{$invoice->id}}</span>
+                                                <span class="col-12">Inv #: {{ invoice_no($invoice->id) }}</span>
                                             </h5>
                                             <address>
                                                 <span class="card-header">  Date Of Invoice : </span>
@@ -489,13 +489,13 @@
                                             <address class="mt-5">
                                                 <!-- <span><strong><small> Bank Details</small> </strong> </span><br>
                                                 <span><small> <strong> Bank : {{  strtoupper($invoice->client?->field?->bank?->name) }} </strong> </small> </span><br>
-                                                <span><small> <strong> A/C Name. : FIRST WATCH SECURITY SERVICES LIMITED </strong> </small> </span><br>
+                                                <span><small> <strong> A/C Name. : {{ company('legal_name') }} </strong> </small> </span><br>
                                                 <span> <small> <strong> A/C No. : {{ $invoice->client?->field?->bank?->acc_number }} </strong> </small> </span><br>
                                                 <span> <small> <strong> Branch : {{  $invoice->client?->field?->bank?->branch }} </strong> </small> </span><br><br> -->
                                                 <!-- <hr class="text-dark"> -->
                                                 <span><strong> <small> MoMo Details </small> </strong> </span><br>
-                                                <span> <small> <strong> MoMo No. : 0555062422 </strong> </small> </span><br>
-                                                <span> <small> <strong> MoMo Name : FIRST WATCH SECURITY SERVICES LIMITED </strong> </small> </span><br>
+                                                <span> <small> <strong> MoMo No. : {{ company('momo_number') }} </strong> </small> </span><br>
+                                                <span> <small> <strong> MoMo Name : {{ company('momo_name') }} </strong> </small> </span><br>
                                             </address>
                                         </div>
                                         <div class="col-12 col-sm-6 col-md-4 text-end">

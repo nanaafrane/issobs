@@ -94,7 +94,7 @@ Artisan::command('receipts:recompute
         $this->line('Details: ' . $path);
         $this->table(['Invoice', 'Client', 'Total', 'Paid', 'Stored', 'Correct', 'Issue', 'Action'],
             collect($result['rows'])->take(20)->map(fn ($r) => [
-                'FWSSi' . $r['invoice_id'], \Illuminate\Support\Str::limit((string) $r['client'], 24), number_format($r['total'], 2),
+                invoice_prefix() . $r['invoice_id'], \Illuminate\Support\Str::limit((string) $r['client'], 24), number_format($r['total'], 2),
                 number_format($r['paid_per_receipts'], 2), $r['stored_status'] . ' / ' . number_format($r['stored_balance'], 2),
                 $r['correct_status'] . ' / ' . number_format($r['correct_balance'], 2), $r['issue'], $r['action'],
             ])->all());
@@ -174,7 +174,7 @@ Artisan::command('employees:backfill-movements', function () {
  | Why is (or isn't) an employee's termination / recruitment counted in HR movements?
  | php artisan employees:movements-why 123
  */
-Artisan::command('employees:movements-why {employee : employee id, e.g. 123 for FWSS 123}', function () {
+Artisan::command('employees:movements-why {employee : employee id, e.g. 123 for employee number 123}', function () {
     $id = (int) $this->argument('employee');
     $e = \App\Models\employee::find($id);
     if (! $e) {
@@ -182,7 +182,7 @@ Artisan::command('employees:movements-why {employee : employee id, e.g. 123 for 
 
         return 1;
     }
-    $this->info("FWSS {$e->id} {$e->name}: status {$e->status}, head office {$e->ho_status}, joined " . ($e->date_of_joining?->format('d M Y') ?? 'unknown'));
+    $this->info(employee_prefix() . " {$e->id} {$e->name}: status {$e->status}, head office {$e->ho_status}, joined " . ($e->date_of_joining?->format('d M Y') ?? 'unknown'));
     $why = \App\Support\EmployeeMovementsReport::explain($e->id);
     $rows = \App\Models\EmployeeMovement::where('employee_id', $e->id)->orderBy('effective_date')->orderBy('id')->get()
         ->map(fn ($m) => [$m->id, $m->type, $m->effective_date?->format('Y-m-d') ?? '-', $m->status, $m->source,
@@ -312,7 +312,7 @@ Artisan::command('receipts:hold-unapproved {--apply : Post the reversals (otherw
                 $note = 'skipped: ' . collect($e->errors())->flatten()->first();
             }
         }
-        $rows[] = ['FWSSR' . $r->id, $r->ho_status ?? '(none)', $r->bran_status ?? '', number_format((float) $net, 2), $note];
+        $rows[] = [receipt_prefix() . $r->id, $r->ho_status ?? '(none)', $r->bran_status ?? '', number_format((float) $net, 2), $note];
     }
 
     $this->table(['Receipt', 'HO status', 'Branch', 'On bank accounts', 'Result'], $rows);

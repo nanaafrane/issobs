@@ -117,7 +117,7 @@ class SalaryCategoryExport implements FromQuery, WithMapping , WithHeadings
     {
         return [
              ++$this->rowNumber,
-            "FWSS ". $salary->employee_id,
+            employee_prefix() . " ". $salary->employee_id,
             $salary->payment_status,
             $salary->employee?->name,
             $salary->department?->name,

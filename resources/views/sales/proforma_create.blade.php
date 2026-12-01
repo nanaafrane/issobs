@@ -28,18 +28,17 @@
                             </div>
                             <div class="col-6">
                                 <a class="d-block text-end">
-                                    <img width="150px" src="{{asset('img/icons/brands/issobs.png')}}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
+                                    <img width="150px" src="{{ \App\Support\Company::logoUrl() }}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
                                 </a>
                             </div>
                             <div class="col-12" style="margin-top: -70px;">
                                 <h4 class="text-danger">From</h4>
                                 <address>
-                                    <strong>FIRST WATCH SECURITY SERVICE LIMITED.</strong><br>
-                                    P.O.BOX AN 18529,<br>
-                                    GPS: GA-105-4850,<br>
-                                    BOUNDARY ROAD, ACCRA NORTH.<br>
-                                    Tel: +233(0) 501 696 315, +233(0) 560 027 411.<br>
-                                    Email: info@firstwatchsecgh.com.
+                                    <strong>{{ company('legal_name') }}</strong><br>
+                                    @foreach (\App\Support\Company::addressLines() as $addressLine){{ $addressLine }}<br>@endforeach
+                                    @if (company('tin'))TIN : {{ company('tin') }}<br>@endif
+                                    Tel: {{ company('phone') }}.<br>
+                                    Email: {{ company('email') }}.
                                 </address>
                             </div>
                         </div>

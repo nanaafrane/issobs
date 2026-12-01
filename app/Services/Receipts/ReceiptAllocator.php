@@ -50,7 +50,7 @@ class ReceiptAllocator
         $appliedTotal = 0.0;
 
         foreach ($lines as $line) {
-            $label = 'Invoice FWSSi' . $line['invoice_id'];
+            $label = 'Invoice ' . invoice_prefix() . $line['invoice_id'];
             $outstanding = $this->money($line['outstanding'] ?? 0);
             $wht = $this->money($line['wht'] ?? 0);
             $vat = $this->money($line['vat7'] ?? 0);

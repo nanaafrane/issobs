@@ -123,12 +123,12 @@
                                         <div style="margin-top: -40px;" class="col-12 col-lg-9 col-xl-8 col-xxl-7">
                                             <div class="row gy-3 mb-3">
                                     <div class="col-8">
-                                        <h5 class="text-uppercase text-endx m-0 text-danger"><strong>FIRST WATCH SECURITY SERVICE LIMITED.</strong></h5> <br>
+                                        <h5 class="text-uppercase text-endx m-0 text-danger"><strong>{{ company('legal_name') }}</strong></h5> <br>
                                         <h4><strong>PAYSLIP FOR : {{ strtoupper($salary->salary_month?->format('F, Y')) }}</strong></h4>
                                     </div>
                                                 <div class="col-4">
                                                     <a class="d-block text-end">
-                                                        <img width="100px" src="{{asset('img/icons/brands/issobs.png')}}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
+                                                        <img width="100px" src="{{ \App\Support\Company::logoUrl() }}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
                                                     </a>
                                                 </div>
                                             </div>
@@ -136,7 +136,7 @@
                                                 <div class="col-12 col-sm-6 col-md-6">
                                                     <h5 class="text-danger"> <strong> BASIC INFO </strong>  </h5>
                                                     <address>
-                                                        <h7> EMPLOYEE ID : <strong> FWSS {{ $salary->employee_id }} </strong> </h7> <br>
+                                                        <h7> EMPLOYEE ID : <strong> {{ employee_no($salary->employee_id) }} </strong> </h7> <br>
                                                         <h7>   EMPLOYEE NAME :<strong> {{ strtoupper($salary->employee?->name)  }} </strong>  </h7> <br>
                                                         <h7>  WORKER TYPE  :<strong> {{ strtoupper($salary->employee?->worker_type) }} </strong> </h7> <br>
                                                         <h7>  DEPARTMENT  : <strong>{{ strtoupper($salary->employee?->department?->name) }} </strong> </h7>  <br>

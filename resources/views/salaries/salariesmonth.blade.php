@@ -2040,7 +2040,7 @@
                                         <tr class="{{ $topup->status === 'approved' ? 'table-secondary text-muted' : '' }}">
                                             <td> <input class="checkBoxestopups form-check-input" type="checkbox" name="salary[{{ $topup->id }}]" value="{{  $topup->id }}"  @disabled($topup->status === 'approved' ?? 'saved' )/> </td>
                                             <td> {{$key + 1}} </td>
-                                            <td> FWSS {{ $topup->salary?->employee_id }} </td>
+                                            <td> {{ employee_no($topup->salary?->employee_id) }} </td>
                                             <td> 
                                                 @if($topup->status == 'pending' )
                                                     {{ $topup->status_date2?->format('F l d, Y') }} <br>

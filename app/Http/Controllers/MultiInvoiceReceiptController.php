@@ -144,7 +144,7 @@ class MultiInvoiceReceiptController extends Controller
         $receipt = $recorder->create($client, ReceiptRecorder::multiInvoiceInput($request), $request->file('image'));
 
         $count = $receipt->allocations()->count();
-        $message = 'Receipt FWSSR' . $receipt->id . ' created for ' . $count . ' invoice' . ($count === 1 ? '' : 's') . '.';
+        $message = 'Receipt ' . receipt_prefix() . $receipt->id . ' created for ' . $count . ' invoice' . ($count === 1 ? '' : 's') . '.';
         if ($receipt->hasUnappliedCredit()) {
             $message .= ' GH₵' . number_format($receipt->unapplied_amount, 2) . ' kept as client credit.';
         }

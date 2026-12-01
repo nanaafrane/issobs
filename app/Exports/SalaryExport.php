@@ -87,7 +87,7 @@ class SalaryExport implements FromQuery, WithMapping , WithHeadings
     {
         return [
             $salary->id,
-            "FWSS ". $salary->employee_id,
+            employee_prefix() . " ". $salary->employee_id,
             $salary->employee?->name,
             $salary->department?->name,
             $salary->role?->name,

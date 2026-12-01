@@ -77,7 +77,7 @@
                                         <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" /> </td>
                                         @endif
                                         <td> {{ $key + 1 }} </td>
-                                        <td> FWSS{{ $salary->employee?->id }} </td>
+                                        <td> {{ employee_no($salary->employee?->id) }} </td>
                                         <td> {{ strtoupper($salary->employee?->name) }} </td>
                                         <td> {{ $salary->employee?->phone_number }} </td>
                                         <td> {{ strtoupper($salary->field?->name) }} </td>

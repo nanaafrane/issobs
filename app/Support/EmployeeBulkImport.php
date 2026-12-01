@@ -291,7 +291,7 @@ class EmployeeBulkImport
         if ($phone !== null && preg_match('/^233\d{9}$/', $phone)) {
             $owner = $existing['phone'][$phone] ?? null;
             if ($owner !== null && (int) $owner !== $self) {
-                $e[] = 'Phone Number already belongs to FWSS ' . $owner . '.';
+                $e[] = 'Phone Number already belongs to ' . employee_prefix() . ' ' . $owner . '.';
             } elseif (count($inFile['phone'][mb_strtolower($phone)] ?? []) > 1) {
                 $e[] = 'Phone Number is repeated in this file (rows ' . implode(', ', $inFile['phone'][mb_strtolower($phone)]) . ').';
             }
@@ -389,14 +389,10 @@ class EmployeeBulkImport
         ];
     }
 
-    /** "FWSS 45", "fwss45", "45" -> 45 */
+    /** "FWSS 45", "fwss45", "45" -> 45 (the company's own employee prefix) */
     public static function parseEmployeeId(?string $value): ?int
     {
-        if ($value === null || ! preg_match('/^\s*(?:FWSS\s*)?(\d+)\s*$/i', $value, $m)) {
-            return null;
-        }
-
-        return (int) $m[1];
+        return \App\Support\Company::idFrom($value, 'employee');
     }
 
     /**
@@ -434,11 +430,11 @@ class EmployeeBulkImport
             if (($v['employee_id'] ?? null) === null) {
                 $e[] = 'Employee ID is required (it identifies who to update).';
             } elseif (! $id) {
-                $e[] = 'Employee ID "' . $v['employee_id'] . '" is not valid (use e.g. FWSS 45).';
+                $e[] = 'Employee ID "' . $v['employee_id'] . '" is not valid (use e.g. ' . employee_prefix() . ' 45).';
             } elseif (! $now || ! isset($allowed[$id])) {
-                $e[] = 'FWSS ' . $id . ' was not found among the employees you can update.';
+                $e[] = employee_prefix() . ' ' . $id . ' was not found among the employees you can update.';
             } elseif (count($idRows[$id]) > 1) {
-                $e[] = 'FWSS ' . $id . ' appears more than once in this file (rows ' . implode(', ', $idRows[$id]) . ').';
+                $e[] = employee_prefix() . ' ' . $id . ' appears more than once in this file (rows ' . implode(', ', $idRows[$id]) . ').';
             }
 
             if (! $canViewSalary && ($v['basic_salary'] !== null || $v['allowances'] !== null)) {
@@ -467,7 +463,7 @@ class EmployeeBulkImport
                 // Every employee must belong to a field office: one saved without it
                 // (before this was enforced) gets it in the same row, or the row is refused.
                 if (empty($merged['field_id'])) {
-                    $e[] = 'Field Office is required: FWSS ' . $id . ' has none yet. Fill in Field Office for this row.';
+                    $e[] = 'Field Office is required: ' . employee_prefix() . ' ' . $id . ' has none yet. Fill in Field Office for this row.';
                 }
 
                 if (($merged['payment_type'] ?? null) === 'Bank') {
@@ -643,7 +639,7 @@ class EmployeeBulkImport
         $lc = mb_strtolower($value);
         $owner = $existing[$key][$lc] ?? null;
         if ($owner !== null && (int) $owner !== $self) {
-            $e[] = "$label already exists in ISSOBS (FWSS " . $owner . ').';
+            $e[] = "$label already exists in ISSOBS (" . employee_prefix() . " " . $owner . ').';
         } elseif (count($inFile[$key][$lc] ?? []) > 1) {
             $e[] = "$label is repeated in this file (rows " . implode(', ', $inFile[$key][$lc]) . ').';
         }

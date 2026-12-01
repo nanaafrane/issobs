@@ -79,7 +79,7 @@
                                 <tr>
                                     <td> <input class="checkBoxes form-check-input" type="checkbox" name="employees[]" value="{{ $data->id }}" /> </td>
                                     <td> {{ $key + 1 }} </td>
-                                    <td> FWSS {{ $data->id }}  </td>
+                                    <td> {{ employee_no($data->id) }}  </td>
                                     <td>{{$data->name}}  </td>
                                     <td>{{ $data->phone_number }}  </td>
                                     <td> {{$data->channel }}</td>

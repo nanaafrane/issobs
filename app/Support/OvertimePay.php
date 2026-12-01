@@ -200,7 +200,7 @@ class OvertimePay
             ->whereIn('employee_id', $employeeIds ?: [0])->get();
         foreach ($salaries as $s) {
             if (! self::syncSalary($s)) {
-                $paid[(int) $s->employee_id] = $s->employee?->name ?? ('FWSS ' . $s->employee_id);
+                $paid[(int) $s->employee_id] = $s->employee?->name ?? (employee_prefix() . ' ' . $s->employee_id);
             }
         }
 
@@ -212,7 +212,7 @@ class OvertimePay
     {
         return Salary::with('employee')->whereBetween('salary_month', PayrollMonth::span($month))
             ->whereIn('employee_id', $employeeIds ?: [0])->whereNotIn('payment_status', SalaryUpload::EDITABLE_STATUSES)
-            ->get()->mapWithKeys(fn ($s) => [(int) $s->employee_id => $s->employee?->name ?? ('FWSS ' . $s->employee_id)])->all();
+            ->get()->mapWithKeys(fn ($s) => [(int) $s->employee_id => $s->employee?->name ?? (employee_prefix() . ' ' . $s->employee_id)])->all();
     }
 
     /**

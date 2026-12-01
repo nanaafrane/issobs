@@ -126,7 +126,7 @@
                     <h6 class="mb-2">Open invoices (today)</h6>
                     @forelse($st['open_invoices'] as $inv)
                         <div class="d-flex justify-content-between small">
-                            <a href="{{ url('invoice/' . $inv->id) }}">FWSSi{{ $inv->id }} · {{ $inv->invoice_month?->format('M Y') }}</a>
+                            <a href="{{ url('invoice/' . $inv->id) }}">{{ invoice_no($inv->id) }} · {{ $inv->invoice_month?->format('M Y') }}</a>
                             <span class="st-num">{{ number_format($inv->outstanding, 2) }}@if($inv->days_overdue) <span class="text-danger">· {{ $inv->days_overdue }}d overdue</span>@endif</span>
                         </div>
                     @empty
@@ -142,7 +142,7 @@
                     <h6 class="mb-2">Unused credit</h6>
                     @forelse($st['credit_receipts'] as $cr)
                         <div class="d-flex justify-content-between small">
-                            <a href="{{ url('receipt/' . $cr->id) }}">FWSSR{{ $cr->id }} · {{ $cr->receipt_month?->format('d M Y') }}</a>
+                            <a href="{{ url('receipt/' . $cr->id) }}">{{ receipt_no($cr->id) }} · {{ $cr->receipt_month?->format('d M Y') }}</a>
                             <span class="st-num">{{ number_format($cr->unapplied_amount, 2) }}</span>
                         </div>
                     @empty

@@ -38,7 +38,7 @@
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
         @if($editing)
-            <x-back-link :href="route('receipt.show', $editing->id)" :label="'Receipt FWSSR' . $editing->id" />
+            <x-back-link :href="route('receipt.show', $editing->id)" :label="'Receipt ' . receipt_no($editing->id)" />
         @else
             <x-back-link :href="route('receipt.index')" label="Receipts" />
         @endif
@@ -46,7 +46,7 @@
             <h3 class="mb-0 text-primary">
                 <i class="icon-base bx bx-receipt text-primary me-2"></i> Receipt
                 <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i>
-                @if($editing) FWSSR{{ $editing->id }} <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i> Edit @else New @endif
+                @if($editing) {{ receipt_no($editing->id) }} <i class="icon-base bx bx-right-arrow-alt mx-1 text-muted"></i> Edit @else New @endif
             </h3>
             @unless($editing)
             <a href="{{ url('receipt/create') }}" class="btn btn-outline-secondary btn-sm">
@@ -72,7 +72,7 @@
         <div class="alert alert-info d-flex flex-wrap gap-2 align-items-start">
             <i class="bx bx-info-circle mt-1"></i>
             <div>
-                Editing receipt <strong>FWSSR{{ $editing->id }}</strong> of {{ $editing->created_at?->format('d M Y') }}.
+                Editing receipt <strong>{{ receipt_no($editing->id) }}</strong> of {{ $editing->created_at?->format('d M Y') }}.
                 Amounts below are what it pays now; outstanding figures exclude this receipt, so you can move money between invoices or change the payment.
                 Saving re-applies it from scratch — other receipts on the same invoices are not affected.
                 @if($editing->coll_status) Approval stays as it is ({{ $editing->coll_status }}). @endif
@@ -182,7 +182,7 @@
                                             data-wht="{{ $whtDefault }}"
                                             data-vat="{{ $vatDefault }}">
                                             <td><input type="checkbox" class="form-check-input mi-pick" name="invoices[{{ $inv->id }}][selected]" value="1" {{ $checked ? 'checked' : '' }}></td>
-                                            <td><strong>FWSSi{{ $inv->id }}</strong><br>
+                                            <td><strong>{{ invoice_no($inv->id) }}</strong><br>
                                                 @if($editing && isset($prefill[$inv->id]))<span class="badge bg-label-primary">on this receipt</span>
                                                 @else<span class="badge bg-label-{{ $inv->status === 'uncompleted' ? 'warning' : 'danger' }}">{{ $inv->status === 'uncompleted' ? 'part paid' : 'unpaid' }}</span>@endif</td>
                                             <td>{{ $inv->invoice_month?->format('M Y') }}</td>
@@ -383,7 +383,7 @@
                                 <div class="border rounded p-2 mt-3 small">
                                     <div class="d-flex justify-content-between"><span>Credit already applied to other invoices</span><strong class="mi-num">{{ number_format($creditUsed, 2) }}</strong></div>
                                     <div class="text-muted">
-                                        @foreach($creditLines as $cl)FWSSi{{ $cl->invoice_id }} {{ number_format($cl->amount_applied, 2) }}@if(! $loop->last), @endif @endforeach
+                                        @foreach($creditLines as $cl){{ invoice_no($cl->invoice_id) }} {{ number_format($cl->amount_applied, 2) }}@if(! $loop->last), @endif @endforeach
                                         — stays applied. The money received must still cover it.
                                     </div>
                                 </div>
@@ -399,7 +399,7 @@
                                 <ul class="list-unstyled mb-0 small">
                                     @foreach($creditReceipts as $cr)
                                     <li class="d-flex justify-content-between">
-                                        <a href="{{ route('receipt.show', $cr->id) }}">FWSSR{{ $cr->id }}</a>
+                                        <a href="{{ route('receipt.show', $cr->id) }}">{{ receipt_no($cr->id) }}</a>
                                         <span class="mi-num">GH&#8373; {{ number_format($cr->unapplied_amount, 2) }}</span>
                                     </li>
                                     @endforeach
@@ -419,7 +419,7 @@
                         </div>
                         @endif
                         <button type="submit" class="btn btn-primary w-100" id="submitBtn" data-loading>
-                            <i class="bx bx-check-circle me-1"></i> {{ $editing ? 'Save changes to FWSSR' . $editing->id : 'Generate one receipt' }}
+                            <i class="bx bx-check-circle me-1"></i> {{ $editing ? 'Save changes to ' . receipt_prefix() . $editing->id : 'Generate one receipt' }}
                         </button>
                     </div>
                 </div>

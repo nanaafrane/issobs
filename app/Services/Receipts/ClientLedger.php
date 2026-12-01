@@ -140,7 +140,7 @@ class ClientLedger
 
         foreach (Invoice::where('client_id', $clientId)->orderBy('id')->get() as $inv) {
             $out['invoice:' . $inv->id] = $this->row('invoice', $inv->invoice_month ?? $inv->created_at,
-                'Invoice FWSSi' . $inv->id . ($inv->invoice_month ? ' — ' . $inv->invoice_month->format('F Y') : ''),
+                'Invoice ' . invoice_prefix() . $inv->id . ($inv->invoice_month ? ' — ' . $inv->invoice_month->format('F Y') : ''),
                 null, (float) $inv->total, 0, $inv->id, null);
         }
 
@@ -149,12 +149,12 @@ class ClientLedger
             $money = round(array_sum(array_map(fn ($f) => (float) $r->{$f}, self::MONEY_FIELDS)), 2);
             $how = $this->how($r);
             if ($money > 0) {
-                $out['receipt:' . $r->id . ':money'] = $this->row('receipt', $date, 'Receipt FWSSR' . $r->id, $how, 0, $money, $r->invoice_id, $r->id);
+                $out['receipt:' . $r->id . ':money'] = $this->row('receipt', $date, 'Receipt ' . receipt_prefix() . $r->id, $how, 0, $money, $r->invoice_id, $r->id);
             }
             foreach ([
-                'wht' => [(float) $r->wht_amount, 'Withholding tax (WHT) on FWSSR' . $r->id],
-                'vat' => [(float) $r->vat7_value, '7% VAT withheld on FWSSR' . $r->id],
-                'deduction' => [(float) $r->dAmount, 'Deduction on FWSSR' . $r->id . ($r->description ? ' — ' . $r->description : '')],
+                'wht' => [(float) $r->wht_amount, 'Withholding tax (WHT) on ' . receipt_prefix() . $r->id],
+                'vat' => [(float) $r->vat7_value, '7% VAT withheld on ' . receipt_prefix() . $r->id],
+                'deduction' => [(float) $r->dAmount, 'Deduction on ' . receipt_prefix() . $r->id . ($r->description ? ' — ' . $r->description : '')],
             ] as $kind => [$amount, $label]) {
                 if ($amount > 0.004) {
                     $out['receipt:' . $r->id . ':' . $kind] = $this->row($kind, $date, $label, $money > 0 ? null : $how, 0, round($amount, 2), $r->invoice_id, $r->id);
@@ -165,7 +165,7 @@ class ClientLedger
         $allocations = ReceiptAllocation::where('client_id', $clientId)->where('source', 'credit')->orderBy('id')->get();
         foreach ($allocations as $a) {
             $out['allocation:' . $a->id] = $this->row('credit_applied', $a->created_at,
-                'Credit from FWSSR' . $a->receipt_id . ' applied to FWSSi' . $a->invoice_id,
+                'Credit from ' . receipt_prefix() . $a->receipt_id . ' applied to ' . invoice_prefix() . $a->invoice_id,
                 'GH₵' . number_format($a->settled, 2) . ' moved from the client\'s credit to this invoice', 0, 0, $a->invoice_id, $a->receipt_id);
         }
 

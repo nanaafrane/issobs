@@ -22,8 +22,8 @@
     $allocs  = $receipt->allocations()->with('invoice')->get();
     $isMulti = $allocs->unique('invoice_id')->count() > 1 || ! $receipt->invoice_id;
     $invoiceRef = $isMulti
-        ? ($allocs->isEmpty() ? 'Advance' : $allocs->pluck('invoice_id')->unique()->map(fn ($id) => 'FWSSi' . $id)->implode(', '))
-        : 'FWSSi' . $receipt->invoice_id;
+        ? ($allocs->isEmpty() ? 'Advance' : $allocs->pluck('invoice_id')->unique()->map(fn ($id) => invoice_prefix() . $id)->implode(', '))
+        : invoice_prefix() . $receipt->invoice_id;
 @endphp
 
 <style>
@@ -216,20 +216,20 @@
     {{-- Masthead --}}
     <header class="rp-head">
         <div class="rp-brand">
-            <img src="{{ asset('img/icons/brands/issobs.png') }}" alt="ISSOBS">
+            <img src="{{ \App\Support\Company::logoUrl() }}" alt="ISSOBS">
             <div>
-                <div class="rp-brand-name">FIRST WATCH SECURITY SERVICE LIMITED</div>
+                <div class="rp-brand-name">{{ company('legal_name') }}</div>
                 <address>
-                    P.O.BOX AN 18529, GPS : GA-105-4850, Boundary Road, Accra North<br>
-                    Tel: {{ $client->field->number ?? '' }}, +233(0) 560 027 411<br>
-                    info@firstwatchsecgh.com.
+                    {{ \App\Support\Company::addressInline() }}<br>
+                    Tel: {{ $client->field->number ?? '' }}, {{ company('phone') }}<br>
+                    {{ company('email') }}
                 </address>
             </div>
         </div>
 
         <div class="rp-title">
             <h1>RECEIPT</h1>
-            <div class="rp-id">FWSSR{{ $receipt->id }}</div>
+            <div class="rp-id">{{ receipt_no($receipt->id) }}</div>
             <div class="rp-date">{{ $receipt->receipt_month?->format('F d, Y') }}</div>
             <span class="rp-status {{ $receipt->status === 'completed' ? 'is-completed' : 'is-other' }}">{{ $receipt->status }}</span>
         </div>
@@ -252,7 +252,7 @@
             <h2>Invoices paid</h2>
             <dl>
                 @forelse($allocs as $a)
-                    <div><dt>FWSSi{{ $a->invoice_id }} · {{ $a->invoice?->invoice_month?->format('M Y') }}</dt><dd class="rp-num">{!! $fmt($a->settled) !!}</dd></div>
+                    <div><dt>{{ invoice_no($a->invoice_id) }} · {{ $a->invoice?->invoice_month?->format('M Y') }}</dt><dd class="rp-num">{!! $fmt($a->settled) !!}</dd></div>
                 @empty
                     <div><dt>Advance payment</dt><dd>not yet applied</dd></div>
                 @endforelse
@@ -265,7 +265,7 @@
         <div class="rp-block">
             <h2>Invoice</h2>
             <dl>
-                <div><dt>Invoice no.</dt><dd>FWSSi{{ $receipt->invoice_id }}</dd></div>
+                <div><dt>Invoice no.</dt><dd>{{ invoice_no($receipt->invoice_id) }}</dd></div>
                 <div><dt>Invoice month</dt><dd>{{ $invoice?->invoice_month?->format('F Y') }}</dd></div>
                 <div><dt>Amount</dt><dd class="rp-num">{!! $fmt($invoice?->total) !!}</dd></div>
                 <div><dt>Balance</dt><dd class="rp-num">{!! $fmt($invoice?->balance) !!}</dd></div>
@@ -348,7 +348,7 @@
 
 
     <footer class="rp-foot">
-        <span>FWSSR{{ $receipt->id }} · {{ $invoiceRef }}</span>
+        <span>{{ receipt_no($receipt->id) }} · {{ $invoiceRef }}</span>
         <span>Printed {{ now()->format('F d, Y, H:i A') }} by {{ Auth::user()->name }}</span>
     </footer>
 </div>

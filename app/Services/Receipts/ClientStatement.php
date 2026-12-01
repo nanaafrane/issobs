@@ -138,7 +138,7 @@ class ClientStatement
     {
         return Receipt::where('client_id', $client->id)->with('allocations')->get()->mapWithKeys(function ($r) {
             $paid = $r->allocations->where('source', '!=', 'credit')
-                ->map(fn ($a) => 'FWSSi' . $a->invoice_id . ' ' . number_format($a->amount_applied, 2))->implode(', ');
+                ->map(fn ($a) => invoice_prefix() . $a->invoice_id . ' ' . number_format($a->amount_applied, 2))->implode(', ');
             $kept = (float) $r->unapplied_amount + (float) $r->allocations->where('source', 'credit')->sum('amount_applied');
 
             return [$r->id => implode(' · ', array_filter([

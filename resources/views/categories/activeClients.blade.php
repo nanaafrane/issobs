@@ -754,7 +754,7 @@
                         + '<th>Status</th></tr></thead><tbody>';
                     r.rows.forEach(e => {
                         html += '<tr>'
-                            + '<td class="text-nowrap">FWSS ' + e.employee_id + '</td>'
+                            + '<td class="text-nowrap">' + @json(employee_prefix()) + ' ' + e.employee_id + '</td>'
                             + '<td>' + e.badge + '<a href="' + e.employee_url + '" target="_blank" rel="noopener">' + e.name + '</a></td>'
                             + '<td>' + e.location + '</td>'
                             + (pay ? '<td class="text-end text-nowrap">' + gh(e.amount) + '</td>' : '')

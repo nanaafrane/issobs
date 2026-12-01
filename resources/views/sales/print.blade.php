@@ -63,18 +63,18 @@
                                             </div>
                                             <div class="col-6">
                                                 <a class="d-block text-end">
-                                                    <img width="150px" src="{{asset('img/icons/brands/issobs.png')}}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
+                                                    <img width="150px" src="{{ \App\Support\Company::logoUrl() }}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
                                                 </a>
                                             </div>
                                             <div class="col-12" style="margin-top: -100px;">
                                                 <h5 class="text-danger">From</h5>
                                                 <address style="font-size: 0.7rem">
-                                                    <strong>FIRST WATCH SECURITY SERVICE LIMITED.</strong><br>
-                                                    P.O.BOX AN 18529, GPS : GA-105-4850,<br>
-                                                    BOUNDARY ROAD, ACCRA NORTH.<br>
-                                                    TEL : {{$invoice->client->field->number}}, +233(0) 560 027 411.<br>
-                                                    EMAIL : info@firstwatchsecgh.com. <br>
-                                                    EMAIL : invoice.firstwatchsecgh@gmail.com.
+                                                    <strong>{{ company('legal_name') }}</strong><br>
+                                                    @foreach (\App\Support\Company::addressLines() as $addressLine){{ $addressLine }}<br>@endforeach
+                                                    @if (company('tin'))TIN : {{ company('tin') }}<br>@endif
+                                                    TEL : {{$invoice->client->field->number}}, {{ company('phone') }}.<br>
+                                                    @if (company('email'))EMAIL : {{ company('email') }}. <br>@endif
+                                                    @if (company('invoice_email'))EMAIL : {{ company('invoice_email') }}.@endif
                                                 </address>
                                             </div>
                                         </div>
@@ -93,7 +93,7 @@
                                             <!-- <div class="col-3 col-sm-3 col-md-3"></div> -->
                                             <div class="col-12 col-sm-6 col-md-3">
                                                 <h6 style="background: #f00d0dff;" class="row text-white">
-                                                    <span class="col-12">Inv #: FWSSi{{$invoice->id}}</span>
+                                                    <span class="col-12">Inv #: {{ invoice_no($invoice->id) }}</span>
                                                 </h6>
                                                 <address style="font-size: 0.7rem">
                                                     <span class="card-header">  Date Of Invoice : </span>
@@ -141,13 +141,13 @@
                                                 <address style="font-size: 0.7em" class="mt-5">
                                                     <!-- <div> <strong> BANK DETAILS </strong> </div><br>
                                                     <strong> Bank : {{  strtoupper($invoice->client?->field?->bank?->name) }}</strong><br>
-                                                    <strong> A/C Name. : FIRST WATCH SECURITY SERVICES LIMITED </strong> <br>
+                                                    <strong> A/C Name. : {{ company('legal_name') }} </strong> <br>
                                                     <strong> A/C No. :  {{ $invoice->client?->field?->bank?->acc_number }} </strong> <br>
                                                     <strong> Branch : {{  $invoice->client?->field?->bank?->branch }}</strong> <br><br> -->
                                                     <!-- <hr class="text-dark"> -->
                                                     <div> <strong> MOMO DETAILS </strong> </div><br>
-                                                    <strong> MoMo No. : 0555062422 </strong> <br>
-                                                    <strong> MoMo Name : FIRST WATCH SECURITY SERVICES LIMITED </strong> <br>
+                                                    <strong> MoMo No. : {{ company('momo_number') }} </strong> <br>
+                                                    <strong> MoMo Name : {{ company('momo_name') }} </strong> <br>
                                                 </address>
                                             </div>
                                             <div class="col-12 col-sm-6 col-md-4 text-end">

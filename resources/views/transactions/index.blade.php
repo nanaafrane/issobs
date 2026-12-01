@@ -421,8 +421,8 @@
                                     <tbody class="table-border-bottom-0">
                                         @foreach($office->rows as $transaction)
                                         <tr>
-                                            <td> FWSSi{{$transaction->invoice_id}} </td>
-                                            <td> FWSSR{{$transaction->receipt_id}} </td>
+                                            <td> {{ invoice_no($transaction->invoice_id) }} </td>
+                                            <td> {{ receipt_no($transaction->receipt_id) }} </td>
                                             <td> {{$transaction->client?->name}} </td>
                                             <td> {{$transaction->client?->business_name}} </td>
                                             <td> GH&#8373; {{$transaction->invoice_amount}} </td>

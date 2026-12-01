@@ -68,7 +68,7 @@
     <div class="loc" id="loc">Finding your location… your location proves the marks were made at the site.</div>
     <div id="reader"></div>
     <div class="bar">
-        <input id="manual" placeholder="FWSS number" inputmode="text" autocapitalize="characters">
+        <input id="manual" placeholder="{{ employee_prefix() }} number" inputmode="text" autocapitalize="characters">
         <button class="btn btn-brand" id="manual-go">Present</button>
         <button class="btn btn-brand" id="scan-btn" title="Scan a guard's ID card">Scan ID</button>
     </div>
@@ -81,7 +81,7 @@
                 <div class="g" id="g-{{ $g->id }}">
                     <div class="who">
                         <div class="n">{{ $g->name }}</div>
-                        <div class="m">FWSS {{ $g->id }} · {{ ucfirst($g->attendance_shift ?: 'no shift set') }}
+                        <div class="m">{{ employee_no($g->id) }} · {{ ucfirst($g->attendance_shift ?: 'no shift set') }}
                             @if($g->phone_number) · <a href="tel:{{ preg_replace('/\D+/', '', $g->phone_number) }}" style="color:inherit">{{ $g->phone_number }}</a>@endif
                             <span class="badge st {{ $st ? 's-' . (in_array($st, ['present','absent','pending']) ? $st : 'other') : '' }}">{{ $st ? \App\Models\Attendance::LABELS[$st] : '' }}</span></div>
                     </div>
@@ -231,7 +231,7 @@
     // Scan a guard's ID card (QR "ISSOBS-GUARD:<id>") with the phone camera.
     let scanner = null, busy = false;
     $('scan-btn').onclick = function () {
-        if (typeof Html5Qrcode === 'undefined') { toast('Camera scanner did not load. Type the FWSS number instead.', 'bad'); return; }
+        if (typeof Html5Qrcode === 'undefined') { toast('Camera scanner did not load. Type the employee number instead.', 'bad'); return; }
         const r = $('reader');
         if (scanner) { scanner.stop().catch(() => {}); scanner = null; r.style.display = 'none'; this.textContent = 'Scan ID'; return; }
         r.style.display = 'block'; this.textContent = 'Stop';

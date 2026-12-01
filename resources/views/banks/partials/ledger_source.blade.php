@@ -2,7 +2,7 @@
      @include('banks.partials.ledger_source', ['t' => $line]) --}}
 @php
     $src = match (true) {
-        (bool) $t->receipt_id => ['Receipt FWSSR' . $t->receipt_id, url('receipt', $t->receipt_id), \App\Support\Access\Reach::url('/receipt/' . $t->receipt_id)],
+        (bool) $t->receipt_id => ['Receipt ' . receipt_prefix() . $t->receipt_id, url('receipt', $t->receipt_id), \App\Support\Access\Reach::url('/receipt/' . $t->receipt_id)],
         (bool) $t->deposit_id => ['Deposit #' . $t->deposit_id, route('deposit.show', $t->deposit_id), \App\Support\Access\Reach::route('deposit.show')],
         (bool) $t->payment_id => ['Payment #' . $t->payment_id, route('money.payments.show', $t->payment_id), \App\Support\Access\Reach::route('money.payments.show')],
         (bool) $t->creditor_entry_id => ['Creditor entry #' . $t->creditor_entry_id, route('creditors.entry', $t->creditor_entry_id), \App\Support\Access\Reach::route('creditors.entry')],

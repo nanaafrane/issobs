@@ -60,26 +60,26 @@ class EmployeeMovementsExport implements WithMultipleSheets
         $moves = [['TYPE', 'DATE', 'DATE ESTIMATED', 'EMPLOYEE ID', 'NAME', 'PHONE', 'OFFICE', 'FROM OFFICE', 'CLIENT', 'ROLE', 'REASON', 'DAYS EMPLOYED', 'NOTE', 'REQUESTED BY', 'APPROVED BY']];
         foreach (['hire', 'reinstatement', 'termination', 'transfer'] as $type) {
             foreach ($r['lists'][$type] as $m) {
-                $moves[] = [EmployeeMovements::LABELS[$type], $m['date'], $m['estimated'] ? 'Yes' : '', 'FWSS ' . $m['employee_id'], $m['name'], $m['phone'],
+                $moves[] = [EmployeeMovements::LABELS[$type], $m['date'], $m['estimated'] ? 'Yes' : '', employee_prefix() . ' ' . $m['employee_id'], $m['name'], $m['phone'],
                     $m['office'], $m['from_office'] ?? '', $m['client'], $m['role'], $m['reason'] ?? '', $m['tenure_days'], $m['note'], $m['requested_by'], $m['approved_by']];
             }
         }
 
         $attention = [['ISSUE', 'EMPLOYEE ID', 'NAME', 'DETAIL']];
         foreach ($r['pending'] as $p) {
-            $attention[] = ['Waiting for head office', 'FWSS ' . $p['employee_id'], $p['name'], $p['type'] . ($p['date'] ? ' from ' . $p['date'] : '') . ($p['reason'] ? ' · ' . $p['reason'] : '')];
+            $attention[] = ['Waiting for head office', employee_prefix() . ' ' . $p['employee_id'], $p['name'], $p['type'] . ($p['date'] ? ' from ' . $p['date'] : '') . ($p['reason'] ? ' · ' . $p['reason'] : '')];
         }
         foreach ($r['undated'] as $p) {
-            $attention[] = ['No date recorded', 'FWSS ' . $p['employee_id'], $p['name'], $p['type']];
+            $attention[] = ['No date recorded', employee_prefix() . ' ' . $p['employee_id'], $p['name'], $p['type']];
         }
         foreach ($r['mismatches'] as $p) {
-            $attention[] = ['Status disagrees with movements', 'FWSS ' . $p['employee_id'], $p['name'], 'Status ' . $p['status'] . ', movements say ' . strtolower($p['movements_say'])];
+            $attention[] = ['Status disagrees with movements', employee_prefix() . ' ' . $p['employee_id'], $p['name'], 'Status ' . $p['status'] . ', movements say ' . strtolower($p['movements_say'])];
         }
         foreach ($r['payroll']['no_salary'] ?? [] as $p) {
-            $attention[] = ['Employed but no salary', 'FWSS ' . $p['employee_id'], $p['name'], ''];
+            $attention[] = ['Employed but no salary', employee_prefix() . ' ' . $p['employee_id'], $p['name'], ''];
         }
         foreach ($r['payroll']['not_employed'] ?? [] as $p) {
-            $attention[] = ['Salary but not employed', 'FWSS ' . $p['employee_id'], $p['name'], ''];
+            $attention[] = ['Salary but not employed', employee_prefix() . ' ' . $p['employee_id'], $p['name'], ''];
         }
 
         return [

@@ -98,7 +98,7 @@
                             $cashAmt = \App\Services\Receipts\BankPosting::depositable($c)['total'];
                         @endphp
                         <tr>
-                            <td>@if($c->receipt_id)<a href="{{ url('receipt', $c->receipt_id) }}">FWSSR{{ $c->receipt_id }}</a>@else #{{ $c->id }} @endif</td>
+                            <td>@if($c->receipt_id)<a href="{{ url('receipt', $c->receipt_id) }}">{{ receipt_no($c->receipt_id) }}</a>@else #{{ $c->id }} @endif</td>
                             <td>{{ $c->client_name }}</td>
                             <td>{{ $c->office }}</td>
                             <td class="dp-num">{{ $cashHere ? $gh($cashAmt) : '' }}</td>

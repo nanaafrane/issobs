@@ -38,7 +38,7 @@
       @if($newPin)
           <div class="alert alert-primary d-flex align-items-center gap-3" role="alert">
               <i class="bx bx-key fs-3"></i>
-              <div>New attendance PIN for <strong>{{ $newPin['name'] }}</strong> (FWSS {{ $newPin['id'] }}):
+              <div>New attendance PIN for <strong>{{ $newPin['name'] }}</strong> ({{ employee_no($newPin['id']) }}):
                   <span class="fs-4 fw-bold ms-2 font-monospace">{{ $newPin['pin'] }}</span>
                   <div class="small">Give it to the guard now. It is not shown again; reset it if it is lost.</div></div>
           </div>
@@ -119,7 +119,7 @@
                       <tr>
                           <th class="sticky-col text-start">Guard</th>
                           <th>Shift</th>
-                          <th title="Attendance PIN the guard types with their FWSS number">PIN</th>
+                          <th title="Attendance PIN the guard types with their employee number">PIN</th>
                           <th class="tot" title="Present shifts">Wkd</th>
                           <th class="tot" title="Present + Off + Sick + Pass (paid days)">Paid</th>
                           <th class="tot" title="Marked absent">Abs</th>
@@ -138,7 +138,7 @@
                             <div class="d-flex align-items-start justify-content-between gap-1">
                             <div class="overflow-hidden">
                               <div class="fw-semibold text-truncate" title="{{ $e->name }}">{{ sprintf('%02d', $i + 1) }}. {{ $e->name }}</div>
-                              <div class="text-muted" style="font-size:.7rem">FWSS {{ $e->id }} @include('partials.guard_contact', ['emp' => $e])
+                              <div class="text-muted" style="font-size:.7rem">{{ employee_no($e->id) }} @include('partials.guard_contact', ['emp' => $e])
                                   @if($row['ot_cover'])<span class="badge bg-label-info" title="Posted elsewhere; covered shifts here on overtime">O.T cover</span>@elseif($row['relief'])<span class="badge bg-label-info" title="Posted at {{ $e->client?->business_name ?: $e->client?->name }}; moved here for some shifts">Relief</span>@elseif($row['former'])<span class="badge bg-label-secondary">moved</span>@endif
                                   @if($row['moved'])<span class="badge bg-label-info" title="Shifts this month worked at another client (M)">{{ $row['moved'] }} M</span>@endif
                                   @unless($row['former'])
@@ -285,7 +285,7 @@
           <div class="col-lg-6">
               <div class="card h-100">
                   <div class="card-header pb-2"><h6 class="mb-0"><i class="bx bx-qr-scan me-1"></i> QR sign-in at the site</h6>
-                      <div class="small text-muted">Guards scan the poster, enter their FWSS number and PIN. Sign-ins far from the site, from a different phone, or outside the guard's shift wait for review.</div></div>
+                      <div class="small text-muted">Guards scan the poster, enter their employee number and PIN. Sign-ins far from the site, from a different phone, or outside the guard's shift wait for review.</div></div>
                   <div class="card-body">
                       <form method="post" action="{{ route('attendance.site', $client->id) }}">
                           @csrf

@@ -64,7 +64,7 @@
     <div class="app-brand demo">
       <a href="#" class="app-brand-link">
         <span class="app-brand-logo demo">
-          <img width="70px" src="{{asset('img/icons/brands/issobs.png')}}" alt="">
+          <img width="70px" src=\"{{asset('img/icons/brands/issobs.png')}}\" alt="">
           <!-- Logo -->
         </span>
         <span class="app-brand-text demo menu-text fw-bold ms-2">ISSOBS</span>
@@ -412,18 +412,17 @@
                                         </div>
                                         <div class="col-6">
                                             <a class="d-block text-end">
-                                                <img width="150px" src="{{asset('img/icons/brands/issobs.png')}}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
+                                                <img width="150px" src="{{ \App\Support\Company::logoUrl() }}" class="img-fluid" alt="BootstrapBrain Logo" width="135" height="44">
                                             </a>
                                         </div>
                                         <div class="col-12" style="margin-top: -70px;">
                                             <h4 class="text-danger">From</h4>
                                             <address>
-                                                <strong>FIRST WATCH SECURITY SERVICE LIMITED.</strong><br>
-                                                P.O.BOX AN 18529,<br>
-                                                GPS: GA-105-4850,<br>
-                                                BOUNDARY ROAD, ACCRA NORTH.<br>
-                                                Tel: +233(0) 501 696 315, +233(0) 560 027 411.<br>
-                                                Email: info@firstwatchsecgh.com.
+                                                <strong>{{ company('legal_name') }}</strong><br>
+                                                @foreach (\App\Support\Company::addressLines() as $addressLine){{ $addressLine }}<br>@endforeach
+                                                @if (company('tin'))TIN : {{ company('tin') }}<br>@endif
+                                                Tel: {{ company('phone') }}.<br>
+                                                Email: {{ company('email') }}.
                                             </address>
                                         </div>
                                     </div>
@@ -440,7 +439,7 @@
                                         </div>
                                         <div class="col-12 col-sm-6 col-md-4">
                                             <h5 style="background: #f00d0dff;" class="row text-white">
-                                                <span class="col-12">Inv #: FWSSi{{$proforma->id}}</span>
+                                                <span class="col-12">Inv #: {{ invoice_no($proforma->id) }}</span>
                                             </h5>
                                             <address>
                                                 <span class="card-header"> Issued : </span>

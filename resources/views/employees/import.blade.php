@@ -15,7 +15,6 @@
         .imp-filter.active { background:#696cff; color:#fff; border-color:#696cff; }
     </style>
   @endsection
-  @section('side_nav')
 
 
   @section('content')
@@ -25,7 +24,7 @@
 
         @include('flash-messages')
         @if(session('completed_import'))
-            @php $done = \App\Models\EmployeeImport::find(session('completed_import')); @endphp
+            @php $done = \App\Models\DataImport::where("type", "employees")->find(session("completed_import")); @endphp
             @if($done && $done->skipped_count)
                 <div class="alert alert-warning">
                     {{ $done->skipped_count }} rows were skipped.
@@ -62,9 +61,9 @@
                     <div class="col-md-4">
                         <label class="form-label" for="approver_id"><strong>Assign to *</strong></label>
                         <select name="approver_id" id="approver_id" class="form-select @error('approver_id') is-invalid @enderror" required>
-                            <option value="" disabled @selected(! old('approver_id', $import->approver_id ?? null))>Choose...</option>
+                            <option value="" disabled @selected(! old('approver_id', isset($import) ? $import->option("approver_id") : null))>Choose...</option>
                             @foreach($approvers as $approver)
-                                <option value="{{ $approver->id }}" @selected(old('approver_id', $import->approver_id ?? null) == $approver->id)>{{ $approver->name }}</option>
+                                <option value="{{ $approver->id }}" @selected(old('approver_id', isset($import) ? $import->option("approver_id") : null) == $approver->id)>{{ $approver->name }}</option>
                             @endforeach
                         </select>
                     </div>

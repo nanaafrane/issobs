@@ -190,7 +190,7 @@ Route::resource('receipt', ReceiptController::class)->middleware('once')
         $void = $request->isMethod('GET') && $id ? \App\Models\ReceiptVoid::where('receipt_id', $id)->latest('id')->first() : null;
         abort_unless($void, 404);
 
-        return redirect()->route('receipt.voided.show', $void)->with('warning', 'Receipt FWSSR' . $id . ' was voided on ' . $void->created_at->format('d M Y') . '. This is what it recorded.');
+        return redirect()->route('receipt.voided.show', $void)->with('warning', 'Receipt ' . receipt_prefix() . $id . ' was voided on ' . $void->created_at->format('d M Y') . '. This is what it recorded.');
     });
 Route::get('receiptPending', [ReceiptController::class, 'PendingReceipts'])->name('receipt.pending');
 Route::post('receiptChannels', [ReceiptController::class, 'receiptChannels']);
@@ -468,6 +468,10 @@ Route::get('exportCategory/{month}/{category}', [SalaryController::class, 'expor
 // });
 // Monthly subscription: status page and payment. Keeps working while the system is read-only.
 // See docs/subscription.md.
+// Company setup: name, address, logo and document prefixes. docs/company-setup.md
+Route::get('company/settings', [\App\Http\Controllers\CompanySettingsController::class, 'show'])->name('company.settings');
+Route::put('company/settings', [\App\Http\Controllers\CompanySettingsController::class, 'update'])->name('company.settings.update');
+
 Route::get('billing', [\App\Http\Controllers\BillingController::class, 'index'])->name('billing');
 Route::post('billing/pay', [\App\Http\Controllers\BillingController::class, 'pay'])->name('billing.pay');
 Route::post('billing/hubtel/callback', [\App\Http\Controllers\BillingController::class, 'hubtelCallback'])

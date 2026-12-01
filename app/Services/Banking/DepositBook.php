@@ -236,7 +236,7 @@ class DepositBook
             $notApproved = $receiptIds->isEmpty() ? collect() : \App\Models\Receipt::whereIn('id', $receiptIds)
                 ->where(fn ($q) => $q->whereNull('ho_status')->orWhere('ho_status', '!=', 'approved'))->pluck('id');
             if ($notApproved->isNotEmpty()) {
-                throw ValidationException::withMessages(['cash' => 'Receipt FWSSR' . $notApproved->implode(', FWSSR')
+                throw ValidationException::withMessages(['cash' => 'Receipt ' . receipt_prefix() . $notApproved->implode(', ' . receipt_prefix())
                     . ' is not yet approved by the Finance Manager, so its money cannot be banked or spent yet.']);
             }
 
@@ -538,7 +538,7 @@ class DepositBook
 
     private function receiptList(Rows $collections): string
     {
-        $refs = $collections->map(fn ($c) => $c->receipt_id ? 'FWSSR' . $c->receipt_id : 'collection #' . $c->id)->unique()->values();
+        $refs = $collections->map(fn ($c) => $c->receipt_id ? receipt_prefix() . $c->receipt_id : 'collection #' . $c->id)->unique()->values();
         $shown = $refs->take(6)->implode(', ');
 
         return ($refs->count() === 1 ? 'receipt ' : 'receipts ') . $shown . ($refs->count() > 6 ? ' +' . ($refs->count() - 6) . ' more' : '');

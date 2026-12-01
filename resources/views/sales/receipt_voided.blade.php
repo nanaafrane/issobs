@@ -30,7 +30,7 @@
                     @forelse($voids as $v)
                         @php $r = $v->snapshot['receipt'] ?? []; @endphp
                         <tr>
-                            <td><a href="{{ route('receipt.voided.show', $v) }}"><strong>FWSSR{{ $v->receipt_id }}</strong></a></td>
+                            <td><a href="{{ route('receipt.voided.show', $v) }}"><strong>{{ receipt_no($v->receipt_id) }}</strong></a></td>
                             <td>
                                 @if($v->client)
                                     <a href="{{ route('receipt.voided.show', $v) }}">{{ $v->client->business_name ?: $v->client->name }}</a>
@@ -38,7 +38,7 @@
                             </td>
                             <td>{{ !empty($r['receipt_month']) ? \Carbon\Carbon::parse($r['receipt_month'])->format('d M Y') : '' }}</td>
                             <td class="text-end">{{ number_format($v->amount, 2) }}</td>
-                            <td class="small">{{ collect($v->snapshot['allocations'] ?? [])->map(fn ($a) => 'FWSSi' . $a['invoice_id'] . ' ' . number_format((float) $a['settled'], 2))->implode(', ') ?: '—' }}</td>
+                            <td class="small">{{ collect($v->snapshot['allocations'] ?? [])->map(fn ($a) => invoice_prefix() . $a['invoice_id'] . ' ' . number_format((float) $a['settled'], 2))->implode(', ') ?: '—' }}</td>
                             <td class="small">{{ $v->reason }}</td>
                             <td>{{ $v->voidedBy?->name }}</td>
                             <td>{{ $v->created_at->format('d M Y H:i') }}</td>

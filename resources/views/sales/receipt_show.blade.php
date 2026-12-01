@@ -129,7 +129,7 @@
                 <div class="d-flex align-items-center">
                     <img src="{{asset('img/icons/brands/issobs.png')}}" alt="ISSOBS" width="48" class="me-3">
                     <div>
-                        <h3 class="mb-0">Receipt # : FWSSR{{$receipt->id}} </h3>
+                        <h3 class="mb-0">Receipt # : {{ receipt_no($receipt->id) }} </h3>
                         <div class="text-muted small">Generated {{$receipt->created_at->format('F d, Y')}}</div>
                     </div>
                 </div>
@@ -148,7 +148,7 @@
             @if(Auth::user()->hasRole(['Finance Manager']))
             <div class="collapse mt-2" id="voidBox">
                 <div class="card border border-danger"><div class="card-body">
-                    <form method="POST" action="{{ url('receipt/' . $receipt->id) }}" onsubmit="return confirm('Void receipt FWSSR{{ $receipt->id }}? Its payments will be reversed.')">
+                    <form method="POST" action="{{ url('receipt/' . $receipt->id) }}" onsubmit="return confirm('Void receipt {{ receipt_no($receipt->id) }}? Its payments will be reversed.')">
                         @csrf
                         {!! \App\Support\SubmissionGuard::field() !!}
                         @method('DELETE')
@@ -356,7 +356,7 @@
                                 @forelse($allocs as $alloc)
                                     <div class="d-flex justify-content-between align-items-start mb-2">
                                         <div>
-                                            <a class="text-white" href="{{ url('invoice/' . $alloc->invoice_id) }}">#FWSSi{{ $alloc->invoice_id }}</a>
+                                            <a class="text-white" href="{{ url('invoice/' . $alloc->invoice_id) }}">#{{ invoice_no($alloc->invoice_id) }}</a>
                                             <div class="small text-white-50">{{ $alloc->invoice?->invoice_month?->format('M Y') }}
                                                 · {{ $alloc->invoice?->status === 'completed' ? 'paid' : 'bal ' . number_format((float) $alloc->invoice?->balance, 2) }}
                                                 @if($alloc->source === 'credit') · from credit @endif
@@ -375,7 +375,7 @@
                             @else
                                 <h6 class="text-white">Invoice details <span class="badge bg-danger ms-2">payment {{$receipt->invoice?->status }}</span> </h6>
                                 <hr>
-                                <p class="mb-1">#FWSSi{{$receipt->invoice_id}}</p>
+                                <p class="mb-1">#{{ invoice_no($receipt->invoice_id) }}</p>
                                 <p class="mb-1">Month : {{ $receipt->invoice?->invoice_month?->format('F Y') }}</p>
                                 <p class="mb-1">Amount : GH&#8373; {{ number_format((float) $receipt->invoice?->total,2) }}</p>
                                 <p class="mb-1">Balance : <strong>GH&#8373; {{ number_format((float) $receipt->invoice?->balance,2) }}</strong></p>
@@ -413,7 +413,7 @@
                                 @php $owed = max(0, round((float) $inv->total - (float) $inv->settled_sum, 2)); @endphp
                                 <tr>
                                     <td><input type="checkbox" class="form-check-input" name="invoices[{{ $inv->id }}][selected]" value="1"></td>
-                                    <td>FWSSi{{ $inv->id }}</td>
+                                    <td>{{ invoice_no($inv->id) }}</td>
                                     <td>{{ $inv->invoice_month?->format('M Y') }}</td>
                                     <td class="text-end">{{ number_format($owed, 2) }}</td>
                                     <td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end" name="invoices[{{ $inv->id }}][applied]" placeholder="auto"></td>

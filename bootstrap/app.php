@@ -26,6 +26,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // refused yet, would-be refusals are recorded. See docs/access-control.md.
         $middleware->appendToGroup('web', \App\Http\Middleware\CheckModulePermission::class);
         $middleware->appendToGroup('api', \App\Http\Middleware\CheckModulePermission::class);
+        // A new company's install: no employees, invoices or receipts until its document
+        // prefixes are saved (config/company.php, docs/company-setup.md).
+        $middleware->appendToGroup('web', \App\Http\Middleware\RequireCompanySetup::class);
         // Hubtel posts payment results from its own servers, without our CSRF token.
         $middleware->validateCsrfTokens(except: ['billing/hubtel/callback']);
         // $middleware->redirectUsersTo('/');

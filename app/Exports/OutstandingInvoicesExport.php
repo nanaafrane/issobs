@@ -35,7 +35,7 @@ class OutstandingInvoicesExport implements FromArray, WithTitle, WithEvents, Wit
         ];
         foreach ($this->rows as $r) {
             $out[] = [
-                'FWSSI' . $r->id,
+                invoice_prefix() . $r->id,
                 $r->invoice_month?->format('M Y'),
                 $r->client,
                 $r->office,
