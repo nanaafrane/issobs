@@ -45,9 +45,14 @@ return new class extends Migration
             return;
         }
 
-        $this->withZeroDatesAllowed(function () {
-            Schema::table('fields', function (Blueprint $table) {
-                $table->dropIndex(['parent_field_id']);
+        // Databases where the column was added by hand have no index on it.
+        $hasIndex = Schema::hasIndex('fields', 'fields_parent_field_id_index');
+
+        $this->withZeroDatesAllowed(function () use ($hasIndex) {
+            Schema::table('fields', function (Blueprint $table) use ($hasIndex) {
+                if ($hasIndex) {
+                    $table->dropIndex(['parent_field_id']);
+                }
                 $table->dropColumn('parent_field_id');
             });
         });
