@@ -112,6 +112,32 @@ class User extends Authenticatable
         return false;
     }
 
+    /**
+     * Does the user's role have one of these keys? $user->roleIs(Role::MANAGER).
+     * For what a role IS. For what someone MAY DO, use canDo() (docs/organisation.md).
+     */
+    public function roleIs(string ...$keys): bool
+    {
+        return (bool) $this->role?->hasKey(...$keys);
+    }
+
+    /** Is the user in one of these departments (by key)? $user->inDepartment(Department::HR). */
+    public function inDepartment(string ...$keys): bool
+    {
+        return (bool) $this->department?->hasKey(...$keys);
+    }
+
+    /** Users with this role key, optionally only in these departments (by key). */
+    public function scopeWithRoleKey($query, string|array $roles, string|array|null $departments = null)
+    {
+        $query->whereIn('role_id', \App\Models\Role::idsOf(...(array) $roles) ?: [0]);
+        if ($departments !== null) {
+            $query->whereIn('department_id', \App\Models\Department::idsOf(...(array) $departments) ?: [0]);
+        }
+
+        return $query;
+    }
+
     public function hasRole(array $roles)
     {
         if (! $this->role) {

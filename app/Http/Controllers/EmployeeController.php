@@ -549,8 +549,8 @@ class EmployeeController extends Controller
         $staff =  User::all();
         $user =  Auth::user();
 
-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
-        $headOfficemanager = $staff->whereIn('department_id', ['1','4'])->whereIn('role_id', ['1','3']);
+        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
+        $headOfficemanager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS, Department::HR))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER, Role::MANAGER));
         $assign_staff = [];
 
         if($user->role->name == 'Admin Assistant')
@@ -625,7 +625,7 @@ class EmployeeController extends Controller
 
     public function EmpSalary($id)
     {
-        if(Auth::user()->role?->id == '2' || Auth::user()->role?->id == '3')
+        if(Auth::user()->roleIs(Role::FINANCE_MANAGER, Role::MANAGER))
             {
                 $employee = employee::with('salaries.client')->findOrFail($id);
                 return view('employees.salaries', compact('employee'));
@@ -739,8 +739,8 @@ class EmployeeController extends Controller
 
         $user = Auth::user();
         $staff =  User::all();
-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
-        $finance_manager = $staff->where('department_id', '1')->where('role_id', '1');
+        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
+        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
         $assign_staff = [];
         // dd($manager);
         if($user->role->name == 'Admin Assistant')
@@ -777,8 +777,8 @@ class EmployeeController extends Controller
 
         $user = Auth::user();
         $staff =  User::all();
-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
-        $finance_manager = $staff->where('department_id', '1')->where('role_id', '1');
+        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
+        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
         $assign_staff = [];
         // dd($manager);
         if($user->role->name == 'Admin Assistant')
@@ -884,13 +884,13 @@ class EmployeeController extends Controller
         // record). Re-instating is done with "Re-instate". Same rule as bulk update.
         $statusBeforeEdit = $employee->getOriginal('status');
 
-        if(Auth::user()->role?->id == '1')
+        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
             {
                 $employee->status = 'Active';
                $employee->ho_status = 'approved';
                $employee->user_id2 = $user_id;
             }
-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
+        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
             {
                $employee->ho_status = 'pending';
                $employee->user_id2 = $staff;
@@ -899,7 +899,7 @@ class EmployeeController extends Controller
                $employee->bran_status = 'approved';
                $employee->user_id1 = $user_id;
             }
-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '27')
+        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
             {
                $employee->ho_status = null;
                $employee->bran_status = 'pending';
@@ -910,7 +910,7 @@ class EmployeeController extends Controller
 
             }
 
-        if(Auth::user()->department?->id == '4' && Auth::user()->role?->id == '27')
+        if(Auth::user()->inDepartment(Department::HR) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
             {
                $employee->ho_status = null;
                $employee->bran_status = 'pending';
@@ -949,7 +949,7 @@ class EmployeeController extends Controller
     {
 
 
-       $guards =  employee::where('client_id',$id)->where('department_id', 6)->where('status', 'Active')->get();
+       $guards =  employee::where('client_id',$id)->whereIn('role_id', Role::idsOf(Role::GUARD))->where('status', 'Active')->get();
 
        if($guards->isEmpty())
        {
@@ -1031,7 +1031,7 @@ class EmployeeController extends Controller
 
     /**
      * Terminate or re-instate, with the effective date, the reason and who asked.
-     * Head office (role 1) decides at once; anyone else's request waits for head office
+     * Head office (the invoice officer) decides at once; anyone else's request waits for head office
      * on the pending page (approve = it counts, decline = the employee's status is put back).
      * Recorded in employee_movements (the HR movements report), never in nrrit.
      */
@@ -1245,7 +1245,7 @@ class EmployeeController extends Controller
         $declined = [];
         $approvedMoves = [];
 
-        $invoice_manager =  User::where('department_id', '1')->where('role_id', '1')->first();
+        $invoice_manager =  User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->first();
         $user = Auth::user();
 
         // The buttons on the pending page are shown by role; check the same here, so a

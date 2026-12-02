@@ -312,7 +312,11 @@
                         @foreach($departments as $department)
                         <tr>
                             <td> {{$department?->id}} </td>
-                            <td> {{$department?->name}}</td>
+                            <td> {{$department?->name}}
+                                @if($department?->key)
+                                    <span class="badge bg-label-secondary ms-1" title="The system relies on this department (key: {{ $department->key }}). Renaming it is fine; it keeps working.">Standard</span>
+                                @endif
+                            </td>
                             <td>
                                 <div class="dropdown">
                                     <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown">
@@ -388,7 +392,11 @@
                         @foreach($roles as $role)
                         <tr>
                             <td> {{$role?->id}} </td>
-                            <td> {{$role?->name}}</td>
+                            <td> {{$role?->name}}
+                                @if($role?->key)
+                                    <span class="badge bg-label-secondary ms-1" title="The system relies on this role (key: {{ $role->key }}). Renaming it is fine; it keeps working.">Standard</span>
+                                @endif
+                            </td>
                             <td>
                                 <div class="dropdown">
                                     <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown">

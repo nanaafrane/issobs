@@ -202,7 +202,7 @@ class OperationsDashboard
 
     private static function guards(DashboardContext $ctx): array
     {
-        $byOffice = DB::table('employees')->where('role_id', DashboardContext::GUARD_ROLE_ID)
+        $byOffice = DB::table('employees')->where('role_id', DashboardContext::guardRoleId())
             ->when($ctx->fieldIds !== null, fn ($q) => $q->whereIn('field_id', $ctx->fieldIds ?: [0]))
             ->selectRaw("COALESCE(field_id, 0) as office_id,
                 SUM(CASE WHEN status IN ('Active','Re-Instate') THEN 1 ELSE 0 END) as active_cnt,

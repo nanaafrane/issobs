@@ -244,7 +244,7 @@ class ClientsImporter extends SpreadsheetImporter
         }
         $client->state_institution = $d['state_institution'] ? 1 : 0;
         $client->guards = (string) ($d['day_guards'] + $d['night_guards']);
-        // A running contract: active and approved at head office, as when role 1 adds a client.
+        // A running contract: active and approved at head office, as when the invoice officer adds a client.
         $client->status = 'active';
         $client->ho_status = 'approved';
         $client->user_id = $user->id;

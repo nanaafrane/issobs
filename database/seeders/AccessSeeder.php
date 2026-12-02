@@ -230,6 +230,10 @@ class AccessSeeder extends Seeder
     {
         $permissionIds = Permission::pluck('id', 'key');
         $departments = Department::pluck('id', 'name');
+        // ... and a renamed standard department by its key.
+        foreach (Department::whereNotNull('key')->get(['id', 'key']) as $d) {
+            $departments[\App\Support\Organisation::DEPARTMENTS[$d->key][0] ?? $d->key] ??= $d->id;
+        }
 
         foreach (Role::all() as $role) {
             if (RolePermission::where('role_id', $role->id)->exists()) {
@@ -240,7 +244,9 @@ class AccessSeeder extends Seeder
             $seeded = false;
             foreach (self::PROFILES as $profileKey => $profile) {
                 [$roleName, $deptName] = array_pad(explode('@', $profileKey, 2), 2, null);
-                if ($roleName !== $role->name) {
+                // Profiles are named after the standard roles; a renamed standard role is found by its key.
+                $standardName = \App\Support\Organisation::ROLES[$role->key ?? ''][0] ?? null;
+                if ($roleName !== $role->name && $roleName !== $standardName) {
                     continue;
                 }
                 if (is_string($profile)) {

@@ -70,7 +70,8 @@ class RegisterController extends Controller
             'email' => $data['email'],
             'password' => Hash::make($data['password']),
             'phone_number'=> $data['phone_number'],
-            'department_id' => 3,
+            // Self-registered users land in Guest, who see only the login page until HR places them.
+            'department_id' => \App\Models\Department::idOf(\App\Models\Department::GUEST),
         ]);
     }
 }

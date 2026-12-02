@@ -36,11 +36,11 @@ class HomeController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->department?->name == 'Guest') {
+        if ($user->inDepartment(Department::GUEST)) {
             return view('auth.login');
         }
 
-        if ($user->department?->name == 'System') {
+        if ($user->inDepartment(Department::SYSTEM)) {
             // The old system.dashboard view was given no data (500 "Undefined variable
             // $sum_invoices"). System users open on the System console.
             return redirect()->route('system.index');

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Department;
+use App\Models\Role;
 use App\Models\Client;
 use Illuminate\Http\Request;
 use App\Http\Requests\StoreClientRequest;
@@ -51,8 +53,8 @@ class ClientController extends Controller
         $user =  Auth::user();
 
         $staff =  User::all();
-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
-        $invoice_manager = $staff->where('department_id', '1')->where('role_id', '1');
+        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
+        $invoice_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
         $assign_staff = [];
 
         if($user->role->name == 'Admin Assistant')
@@ -111,14 +113,14 @@ class ClientController extends Controller
            $client->user_id = $user_id;
 
 
-            if(Auth::user()->role?->id == '1')
+            if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
                 {
                     // return "You are at head office";
                 $client->status = 'active';
                 $client->ho_status = 'approved';
                 $client->user_id2 = $user_id;
                 }
-            if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
+            if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
                 {
                     // return "You are a Manager";
                 $client->status = 'pending';
@@ -128,7 +130,7 @@ class ClientController extends Controller
                 $client->bran_status = 'approved';
                 $client->user_id1 = $user_id;
                 }
-            if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '27')
+            if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
                 {
                     // return "You are an Admin Assistance";
                 $client->status = 'pending';
@@ -216,7 +218,7 @@ class ClientController extends Controller
         }
         if ($headOffice) {
             $data['fields'] = Field::all();
-            $data['totalGuards'] = employee::where('department_id', '6')->count();
+            $data['totalGuards'] = employee::whereIn('role_id', Role::idsOf(Role::GUARD))->count();
         }
 
         return view($view, $data);
@@ -260,7 +262,7 @@ class ClientController extends Controller
         //  dd($receipts);
         $alreadyProcessed = [];
 
-        $invoice_manager =  User::where('department_id', '1')->where('role_id', '1')->first();
+        $invoice_manager =  User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->first();
         $user = Auth::user();
 
         // $invoice_manager = $staff->;
@@ -402,14 +404,13 @@ class ClientController extends Controller
         // Employees assigned to this client (based on employee.client_id)
         // $attachedEmployees = employee::where('client_id', $client->id)->where('status', 'Active')->get();
 
-        // Available employees (not assigned to this client) — limit to guards (department_id = 6) and active status
+        // Available employees (not assigned to this client) — limit to guards and active status
         // $availableEmployees = employee::where(function($q) use ($client) {
         //     $q->where('client_id', '!=', $client->id)->orWhereNull('client_id');
-        // })->where('department_id', 6)->where('status', 'Active')->get();
         $user = Auth::user();
         $staff =  User::all();
-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
-        $finance_manager = $staff->where('department_id', '1')->where('role_id', '1');
+        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
+        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
         $assign_staff = [];
         // dd($manager);
         if($user->role->name == 'Admin Assistant')
@@ -489,7 +490,7 @@ class ClientController extends Controller
         $client->status_date = $month->format('Y-m-d');
         $user_id = Auth::id();
 
-        if(Auth::user()->role?->id == '1')
+        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
             {
                 // return "You are at head office";
             // $client->status = 'terminated';
@@ -502,7 +503,7 @@ class ClientController extends Controller
             return redirect('clientTerminated')->with('info', $client->id. ' '.'Client Has Been Terminated !.');
 
             }
-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
+        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
             {
                 // return "You are a Manager";
             // $client->status = 'pending';
@@ -580,7 +581,6 @@ class ClientController extends Controller
      */
     public function clientAttachGuards($client_id)
     {
-    //    $guards =  employee::where('client_id',$id)->where('department_id', 6)->where('status', 'Active')->get();
 
     //    if($guards->isEmpty())
     //    {
@@ -602,7 +602,7 @@ class ClientController extends Controller
         $client->status_date = $month;
         $user_id = Auth::id();
 
-        if(Auth::user()->role?->id == '1')
+        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
             {
                 // return "You are at head office";
             $client->status = 'active';
@@ -611,7 +611,7 @@ class ClientController extends Controller
             $client->ho_date = $month;
             $client->user_id2 = $user_id;
             }
-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
+        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
             {
                 // return "You are a Manager";
             $client->status = 're-instate';

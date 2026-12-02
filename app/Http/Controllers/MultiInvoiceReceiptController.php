@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Department;
+use App\Models\Role;
 use App\Http\Requests\StoreMultiInvoiceReceiptRequest;
 use App\Models\Bank;
 use App\Models\Client;
@@ -220,11 +222,11 @@ class MultiInvoiceReceiptController extends Controller
         $staff = User::all();
 
         if ($user?->role?->name == 'Admin Assistant') {
-            return $staff->where('department_id', '7')->where('role_id', '3')
+            return $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER))
                 ->filter(fn ($u) => $u->field_id == $user->field_id);
         }
         if ($user?->role?->name == 'Manager') {
-            return $staff->where('department_id', '1')->where('role_id', '2');
+            return $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::FINANCE_MANAGER));
         }
 
         return collect();

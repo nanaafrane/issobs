@@ -14,8 +14,15 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-        Client::factory()->count(20)->create();
+        // What every install needs: the standard departments and roles (with their keys),
+        // then their default permissions (docs/organisation.md, docs/access-control.md).
+        // (ExpenseTypeSeeder is First Watch's own offices and expense types: run it by name there.)
+        $this->call([OrganisationSeeder::class, AccessSeeder::class]);
+
+        // Sample clients only on a developer's machine, never on a company's install.
+        if (app()->environment('local')) {
+            Client::factory()->count(20)->create();
+        }
 
         // User::factory()->create([
         //     'name' => 'Test User',

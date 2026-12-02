@@ -287,13 +287,14 @@ class SalaryReportController extends Controller
         $catMap = DB::table('categories')->whereBetween('category_month', $range)
             ->selectRaw('client_id, category_month, MIN(name) as name')->groupBy('client_id', 'category_month');
 
+        $guardRole = (int) (\App\Models\Role::idOrNull(\App\Models\Role::GUARD) ?? 0); // an int: safe inside the SQL
         $payroll = DB::table('salaries')
             ->joinSub($catMap, 'c', fn ($j) => $j->on('c.client_id', '=', 'salaries.client_id')->on('c.category_month', '=', 'salaries.salary_month'))
             ->whereBetween('salaries.salary_month', $range)
             ->selectRaw("c.name,
                 COUNT(DISTINCT CASE WHEN salaries.payment_status IN {$live} THEN salaries.client_id END) as clients,
                 COUNT(CASE WHEN salaries.payment_status IN {$live} THEN 1 END) as payslips,
-                COUNT(CASE WHEN salaries.payment_status IN {$live} AND salaries.role_id = 7 THEN 1 END) as guard_payslips,
+                COUNT(CASE WHEN salaries.payment_status IN {$live} AND salaries.role_id = {$guardRole} THEN 1 END) as guard_payslips,
                 COALESCE(SUM(CASE WHEN salaries.payment_status IN {$live} THEN salaries.net_salary END),0) as net,
                 COALESCE(SUM(CASE WHEN salaries.payment_status IN {$live} THEN salaries.net_salary END),0) as ctc")
             ->groupBy('c.name')->get()->keyBy('name');
@@ -366,7 +367,7 @@ class SalaryReportController extends Controller
             ['label' => 'Bank payments missing bank or account number', 'count' => $q()->whereRaw("LOWER(TRIM(payment_type)) = 'bank'")->where(fn ($w) => $w->whereNull('bank_id')->orWhereNull('account_number')->orWhere('account_number', ''))->count()],
             ['label' => 'Payroll rows with no client', 'count' => $q()->whereNull('client_id')->count()],
             ['label' => 'Payroll rows with net salary not yet computed', 'count' => $q()->whereRaw('payment_status IN '.self::LIVE)->whereNull('net_salary')->count()],
-            ['label' => 'Guards rejected (client not invoiced)', 'count' => $q()->where('payment_status', 'rejected')->where('role_id', 7)->count()],
+            ['label' => 'Guards rejected (client not invoiced)', 'count' => $q()->where('payment_status', 'rejected')->whereIn('role_id', \App\Models\Role::idsOf(\App\Models\Role::GUARD))->count()],
             ['label' => 'Duplicate payslips (same employee, same month)', 'count' => DB::query()->fromSub(
                 $q()->selectRaw('employee_id, salary_month')->groupBy('employee_id', 'salary_month')->havingRaw('COUNT(*) > 1'), 'd'
             )->count()],

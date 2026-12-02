@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Department;
+use App\Models\Role;
 use App\Models\Client;
 use App\Models\employee;
 use App\Models\Field;
@@ -42,18 +44,16 @@ class EmployeeCreator
      */
     public static function workflowFor(User $user, bool $forUpdate = false): ?array
     {
-        $role = (string) $user->role?->id;
-        $dept = (string) $user->department?->id;
         $w = [];
 
-        if ($role === '1') {
+        if ($user->roleIs(Role::INVOICE_OFFICER)) {
             $w = ['status' => 'Active', 'ho_status' => 'approved', 'user_id2' => $user->id];
         }
-        if ($dept === '7' && $role === '3') {
+        if ($user->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::MANAGER)) {
             $w = array_merge($w, ['ho_status' => 'pending', 'user_id2' => 'APPROVER', 'status' => 'Pending',
                 'bran_status' => 'approved', 'user_id1' => $user->id]);
         }
-        if (($dept === '7' || $dept === '4') && $role === '27') {
+        if ($user->inDepartment(Department::ADMINISTRATION, Department::HR) && $user->roleIs(Role::ADMIN_ASSISTANT)) {
             $w = array_merge($w, ['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending',
                 'assit_status' => 'pending']);
             if ($forUpdate) {
@@ -88,10 +88,10 @@ class EmployeeCreator
         $staff = User::all();
         $list = collect();
         if ($user->role?->name === 'Admin Assistant') {
-            $list = $staff->where('department_id', '7')->where('role_id', '3');
+            $list = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
         }
         if ($user->role?->name === 'Manager') {
-            $list = $staff->whereIn('department_id', ['1', '4'])->whereIn('role_id', ['1', '3']);
+            $list = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS, Department::HR))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER, Role::MANAGER));
         }
 
         // The form shows only approvers in the user's own field office, except for Managers.

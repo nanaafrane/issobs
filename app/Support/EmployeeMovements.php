@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Department;
+use App\Models\Role;
 use App\Models\employee;
 use App\Models\EmployeeMovement;
 use App\Models\User;
@@ -62,19 +64,19 @@ class EmployeeMovements
 
     /**
      * Who decides terminations / re-instatements at once (and approves other people's
-     * requests): head office (role 1, Invoice) and an HR manager - the same people who
+     * requests): head office (the invoice officer) and an HR manager - the same people who
      * approve on the pending employees page. Anyone else's request waits for them.
      */
     public static function canDecide(?User $user): bool
     {
-        return $user !== null && ((string) $user->role?->id === '1' || $user->hasRole(['Invoice'])
+        return $user !== null && ($user->roleIs(Role::INVOICE_OFFICER) || $user->hasRole(['Invoice'])
             || ($user->hasRole(['Manager']) && $user->hasPermission('HR')));
     }
 
     /** The head-office user a request is assigned to when the requester picks nobody. */
     public static function defaultApprover(): ?int
     {
-        $id = User::where('department_id', '1')->where('role_id', '1')->value('id');
+        $id = User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->value('id');
 
         return $id ? (int) $id : null;
     }

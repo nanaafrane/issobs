@@ -143,11 +143,9 @@ final class GoLive
     /** Which sign-off this user can give, or null. */
     public static function slotFor(User $user): ?string
     {
-        $role = mb_strtolower(trim((string) $user->role?->name));
-
         return match (true) {
-            $role === 'finance manager' => 'finance',
-            $role === 'director' => 'director',
+            $user->roleIs(\App\Models\Role::FINANCE_MANAGER) => 'finance',
+            $user->roleIs(\App\Models\Role::DIRECTOR) => 'director',
             default => null,
         };
     }

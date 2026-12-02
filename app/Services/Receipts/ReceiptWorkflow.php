@@ -2,6 +2,8 @@
 
 namespace App\Services\Receipts;
 
+use App\Models\Department;
+use App\Models\Role;
 use App\Models\category;
 use App\Models\Client;
 use App\Models\Invoice;
@@ -18,8 +20,8 @@ class ReceiptWorkflow
     /**
      * Same routing as ReceiptController::createReceipt():
      *  - Finance Manager (role 2): approved at head office straight away.
-     *  - Branch Manager (dept 7, role 3): branch approved, head office pending with $staff.
-     *  - Branch staff (dept 7, role 27): branch + collector pending, assigned to $staff.
+     *  - Branch Manager (Administration, Manager): branch approved, head office pending with $staff.
+     *  - Branch staff (Administration, Admin Assistant): branch + collector pending, assigned to $staff.
      */
     public function applyApproval(Receipt $receipt, $staff = null): void
     {
@@ -33,13 +35,13 @@ class ReceiptWorkflow
 
             return;
         }
-        if ($user?->department?->id == '7' && $user?->role?->id == '3') {
+        if ($user?->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::MANAGER)) {
             $receipt->ho_status = 'pending';
             $receipt->user_id2 = $staff;
             $receipt->bran_status = 'approved';
             $receipt->user_id1 = $userId;
         }
-        if ($user?->department?->id == '7' && $user?->role?->id == '27') {
+        if ($user?->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::ADMIN_ASSISTANT)) {
             $receipt->bran_status = 'pending';
             $receipt->user_id1 = $staff;
             $receipt->coll_status = 'pending';
@@ -79,7 +81,7 @@ class ReceiptWorkflow
     /** Head-office approvers (role 2 / config/access.php): their receipts and edits need no approval. */
     public static function isHeadOfficeApprover($user): bool
     {
-        return $user && ($user->role?->id == '2' || \App\Support\Access\HeadOffice::isApprover($user));
+        return $user && ($user->roleIs(Role::FINANCE_MANAGER) || \App\Support\Access\HeadOffice::isApprover($user));
     }
 
     /** Only receipts approved at head office reach the bank accounts and Bank Deposit. */

@@ -52,8 +52,11 @@ class DashboardContext
     /** Same periods, names and calendar rules as the receipts report. */
     public const PERIODS = ReceiptReport::PERIODS;
 
-    /** The role every guard has (the id the rest of the system already uses for guards). */
-    public const GUARD_ROLE_ID = 7;
+    /** The guard role's ID at this install (0 when there is none, which matches no one). */
+    public static function guardRoleId(): int
+    {
+        return \App\Models\Role::idOrNull(\App\Models\Role::GUARD) ?? 0;
+    }
 
     /** Roles that see the company-wide figures on every dashboard they can open. */
     public const HEAD_OFFICE_ROLES = ['Invoice', 'Finance Manager', 'Director', 'Internal Auditor'];

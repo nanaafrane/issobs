@@ -107,7 +107,7 @@ class HrDashboard
             ->when($ctx->fieldIds !== null, fn ($q) => $q->whereIn('employees.field_id', $ctx->fieldIds ?: [0]));
 
         $total = $active()->count();
-        $guards = $active()->where('role_id', DashboardContext::GUARD_ROLE_ID)->count();
+        $guards = $active()->where('role_id', DashboardContext::guardRoleId())->count();
 
         $gender = $active()->selectRaw("LOWER(COALESCE(NULLIF(TRIM(gender), ''), 'not recorded')) as gender_key, COUNT(*) as cnt")
             ->groupBy('gender_key')->pluck('cnt', 'gender_key')
@@ -128,7 +128,7 @@ class HrDashboard
         usort($missing, fn ($a, $b) => $b['value'] <=> $a['value']);
 
         // Guards not posted to any client: on the books but not on a roster.
-        $unposted = $active()->where('role_id', DashboardContext::GUARD_ROLE_ID)->whereNull('client_id')->count();
+        $unposted = $active()->where('role_id', DashboardContext::guardRoleId())->whereNull('client_id')->count();
 
         return [
             'active' => $total,

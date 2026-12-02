@@ -1365,7 +1365,7 @@ class SalaryController extends Controller
             'branch' => $employee->paymentInfo?->branch,
             'basic_salary' => $employee->basic_salary,
             'allowances' => $employee->allowances,
-            'payment_status' => ((int) $employee->role_id === 7 && ! isset($invoicedClients[$employee->client_id])) ? 'rejected' : 'pending',
+            'payment_status' => ((int) $employee->role_id === Role::idOrNull(Role::GUARD) && ! isset($invoicedClients[$employee->client_id])) ? 'rejected' : 'pending',
             'user_id' => Auth::id(),
             'created_at' => $now,
             'updated_at' => $now,

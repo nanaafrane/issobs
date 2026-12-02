@@ -80,6 +80,10 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
 6. Remove `hasRole()` and `hasPermission()`.
 
+Before step 4: departments and roles have stable keys, and no numeric role or department ID is
+left in the code (docs/organisation.md). Where code must know what a role *is*, it uses
+`$user->roleIs(Role::...)`; checks of what someone *may do* become permissions here.
+
 ## Directors, the Executive dashboard, head-office approvals
 
 **Directors see reports only** (since 2026-11-27): `reports` and `print` in every module,
