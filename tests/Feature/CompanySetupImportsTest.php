@@ -108,10 +108,11 @@ class CompanySetupImportsTest extends TestCase
 
     public function test_the_list_shows_every_import_in_order(): void
     {
-        $this->assertSame(['field_offices', 'banks', 'services', 'clients', 'opening_invoices', 'client_credit'], array_keys(Importers::setup()));
+        $this->assertSame(['field_offices', 'banks', 'services', 'clients', 'opening_invoices', 'client_credit', 'creditors', 'undeposited_cash', 'vehicles'], array_keys(Importers::setup()));
 
         $this->actingAs($this->fm)->get(route('setup.import'))->assertOk()
-            ->assertSeeInOrder(['Field offices', 'Banks and cash accounts', 'Services', 'Clients', 'Open invoices', 'Client credit', 'Employees']);
+            ->assertSeeInOrder(['Company settings', 'Field offices', 'Banks and cash accounts', 'Services', 'Clients', 'Open invoices', 'Client credit',
+                'Creditors', 'Cash waiting to be banked', 'Vehicles', 'Employees', 'Reconcile and go live']);
 
         $director = $this->user('Administration', 'Director');
         $this->actingAs($director)->get(route('setup.import'))->assertOk()->assertSee('Only the Finance Manager can import');

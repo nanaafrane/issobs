@@ -89,7 +89,15 @@ abstract class SpreadsheetImporter implements Importer
 
     public function refusal(User $user): ?string
     {
-        return Access::for($user)->allows('setup.import') ? null : 'Only the Finance Manager can import company data.';
+        if (! Access::for($user)->allows('setup.import')) {
+            return 'Only the Finance Manager can import company data.';
+        }
+        if ($this instanceof OpeningBalance && \App\Support\GoLive::isLive()) {
+            return 'The company went live on ' . \App\Support\GoLive::liveSince()->format('j M Y')
+                . ': opening balances are locked. Correct them with the normal screens (a receipt, an adjustment, a creditor entry).';
+        }
+
+        return null;
     }
 
     public function optionRules(User $user): array

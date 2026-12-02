@@ -134,7 +134,8 @@
                         <div class="col-md-5">
                             <p class="cs-section">Cut-over date</p>
                             <label class="form-label" for="cutover_date">The day the old system's books close</label>
-                            <input type="date" name="cutover_date" id="cutover_date" value="{{ $val('cutover_date') }}" class="form-control @error('cutover_date') is-invalid @enderror" {{ $ro }}>
+                            <input type="date" name="cutover_date" id="cutover_date" value="{{ $val('cutover_date') }}" class="form-control @error('cutover_date') is-invalid @enderror" {{ $ro }} @if(\App\Support\GoLive::isLive()) readonly @endif>
+                            @if(\App\Support\GoLive::isLive())<div class="cs-hint text-muted mt-1"><i class="bx bx-lock-alt"></i> Locked: the company went live on {{ \App\Support\GoLive::liveSince()->format('j M Y') }}.</div>@endif
                             <div class="cs-hint text-muted mt-1">Opening balances (open invoices, bank, creditors) are imported as at this date. Leave blank on a company already using ISSOBS.</div>
                         </div>
                     </div>

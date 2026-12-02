@@ -22,6 +22,9 @@ class Collection extends Model
         'cash_deposit_id',
         'momo_deposit_id',
         'deposit_note',
+        'origin',       // 'opening' = cash / MoMo brought from the old system, waiting to be banked
+        'note',
+        'import_id',
     ];
 
 

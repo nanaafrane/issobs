@@ -57,6 +57,8 @@ return [
         \App\Http\Controllers\DataImportController::class . '@show' => 'import',
         \App\Http\Controllers\DataImportController::class . '@confirm' => 'import',
         \App\Http\Controllers\DataImportController::class . '@errors' => 'import',
+        // A Director signs off the opening figures with only "view" (the page checks the role).
+        \App\Http\Controllers\GoLiveController::class . '@sign' => 'view',
         // Pending lists are pages; approving happens on the POST routes.
         \App\Http\Controllers\ClientController::class . '@clientPending' => 'view',
         \App\Http\Controllers\EmployeeController::class . '@employeesPending' => 'view',

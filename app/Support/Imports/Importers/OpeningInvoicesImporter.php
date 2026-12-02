@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  * old number, original amount, what was paid and the tax already withheld are kept for the
  * record; the tax still to be withheld pre-fills the receipt.
  */
-class OpeningInvoicesImporter extends SpreadsheetImporter implements HasControlTotal, AfterImport
+class OpeningInvoicesImporter extends SpreadsheetImporter implements \App\Support\Imports\OpeningBalance, HasControlTotal, AfterImport
 {
     use FindsClients;
 

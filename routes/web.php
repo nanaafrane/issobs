@@ -484,6 +484,11 @@ Route::controller(\App\Http\Controllers\DataImportController::class)->prefix('se
 });
 // WHT clients withheld in the old system on invoices still open at cut-over, and its certificates.
 Route::get('setup/wht-before-golive', [\App\Http\Controllers\OpeningBalancesController::class, 'whtCertificates'])->name('opening.wht');
+// Reconcile the opening figures with the old system, sign off and go live.
+Route::get('setup/go-live', [\App\Http\Controllers\GoLiveController::class, 'show'])->name('setup.golive');
+Route::put('setup/go-live/figures', [\App\Http\Controllers\GoLiveController::class, 'updateFigures'])->name('setup.golive.figures');
+Route::post('setup/go-live/sign', [\App\Http\Controllers\GoLiveController::class, 'sign'])->name('setup.golive.sign');
+Route::post('setup/go-live', [\App\Http\Controllers\GoLiveController::class, 'goLive'])->name('setup.golive.go');
 Route::put('setup/wht-before-golive/{invoice}', [\App\Http\Controllers\OpeningBalancesController::class, 'updateWhtCertificate'])->name('opening.wht.update');
 
 Route::get('billing', [\App\Http\Controllers\BillingController::class, 'index'])->name('billing');

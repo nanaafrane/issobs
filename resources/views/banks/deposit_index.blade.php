@@ -164,7 +164,7 @@
                                             @if($c->receipt_id)<a href="{{ url('receipt', $c->receipt_id) }}">{{ receipt_no($c->receipt_id) }}</a>@else #{{ $c->id }} @endif
                                             @if(strcasecmp((string) $c->status, 'Part deposited') === 0)<span class="badge bg-label-info ms-1">part deposited</span>@endif
                                         </td>
-                                        <td>{{ $c->client_name ?? $c->paid_by }}</td>
+                                        <td>{{ $c->client_name ?? $c->paid_by ?? $c->note }}</td>
                                         <td>{{ $c->office }}</td>
                                         <td data-order="{{ $c->created_at?->timestamp }}">
                                             {{ $c->created_at?->format('d M Y') }}
@@ -306,7 +306,7 @@
                     <thead><tr><th>Receipt</th><th>Client</th><th>Office</th><th>Received</th><th class="text-end">Cash</th><th class="text-end">MoMo</th></tr></thead>
                     <tbody>
                     @foreach($pending as $c)
-                        <tr><td>@if($c->receipt_id)<a href="{{ url('receipt', $c->receipt_id) }}">{{ receipt_no($c->receipt_id) }}</a>@endif</td><td>{{ $c->client_name ?? $c->paid_by }}</td><td>{{ $c->office }}</td>
+                        <tr><td>@if($c->receipt_id)<a href="{{ url('receipt', $c->receipt_id) }}">{{ receipt_no($c->receipt_id) }}</a>@endif</td><td>{{ $c->client_name ?? $c->paid_by ?? $c->note }}</td><td>{{ $c->office }}</td>
                             <td>{{ $c->created_at?->format('d M Y') }}</td><td class="text-end">{{ $c->cash_due > 0 ? number_format($c->cash_due, 2) : '' }}</td><td class="text-end">{{ $c->momo_due + $c->wallet_due > 0 ? number_format($c->momo_due + $c->wallet_due, 2) : '' }}@if($c->wallet_due > 0)<div class="dp-ref">in wallet</div>@endif</td></tr>
                     @endforeach
                     </tbody>

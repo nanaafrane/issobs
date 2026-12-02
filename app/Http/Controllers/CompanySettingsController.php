@@ -89,7 +89,8 @@ class CompanySettingsController extends Controller
         foreach (array_keys(self::FIELDS) as $key) {
             $values[$key] = trim((string) ($data[$key] ?? ''));
         }
-        $values['cutover_date'] = $data['cutover_date'] ?? '';
+        // The cut-over date is what the opening balances are dated: it stays once the company is live.
+        $values['cutover_date'] = \App\Support\GoLive::isLive() ? Company::get('cutover_date') : ($data['cutover_date'] ?? '');
         foreach (Company::PREFIX_KEYS as $key) {
             $values[$key] = trim($data[$key]);
         }

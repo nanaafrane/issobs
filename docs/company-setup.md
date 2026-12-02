@@ -80,7 +80,10 @@ For a new company, in this order (the page lists them, with what is already done
 | 4 | Clients | Client code, **Business name**, Branch / site, Contact person, **Field office**, **Phone**, Phone 2, Email, Address, GPS address, **Rate**, **Day guards**, **Night guards**, **Contract start date**, State institution, Payroll category, Use credit automatically, Scope of work | Clients › Add, but **active and approved** (running contracts). Guards per shift become the staffing plan from the start month; the payroll category is set for the cut-over month. |
 | 5 | Open invoices | Client code or **Client**, **Old invoice number** (or B/F), **Invoice month**, Due date, **Original total**, **Still owed**, WHT already withheld, WHT certificate no., 7% VAT already withheld, WHT still to be withheld, 7% VAT still to be withheld, Guards billed, Note | An invoice per row (below). Has a control total: the old aged-debtors total. |
 | 6 | Client credit | Client code or **Client**, **Credit**, Date received, Reference | A credit-only receipt per client (below). Has a control total. Option: use it on the client's open invoices straight away. |
-| 7 | Employees | Employees › Bulk upload | |
+| 7 | Creditors | **Creditor name**, **Kind**, Owed at cut-over, Balance date, Phone, Email, Notes | Accounts › Creditors › Add (`CreditorBook::create`): what is owed becomes the opening balance. Control total. |
+| 8 | Cash waiting to be banked | **Office**, Cash, MoMo, Collected on, What it is | A collection with no receipt (`collections.origin = 'opening'`): it waits on Bank Deposit and reaches a bank only on a deposit slip. Control total. |
+| 9 | Vehicles | **Registration no.**, Name, **Type**, **Fuel**, **Office**, Driver employee no., Driver name, Tank, Odometer at cut-over, Status, Notes | Fleet › Vehicles › Add. Plates that differ only in spaces or dashes are the same vehicle. |
+| 10 | Employees | Employees › Bulk upload | |
 
 * Each template has an Instructions sheet (every column explained, with an example), dropdowns that list only
   what exists in this company's ISSOBS, and a "Row check" column.
@@ -121,12 +124,44 @@ invoices, or at import with *Use the credit on each client's open invoices now*)
 7% VAT withheld in the old system; certificates still to collect first, and a box to record each certificate number
 as it arrives (`setup.edit`).
 
+## The onboarding hub, reconcile and go live
+
+**Company setup** (`/setup/import`, user menu › Import data) is the hub: every step in order — Company settings,
+the nine imports, Employees, Reconcile and go live — each done or not (an import counts as done once it was
+imported or its records already exist), "12 steps, 5 done" progress, *Continue: <next step>*, and the control
+totals beside it.
+
+**Reconcile and go live** (`/setup/go-live`, `App\Support\GoLive`):
+
+| Control | ISSOBS figure (at the cut-over date) |
+|---|---|
+| Receivables (open invoices) | Σ `invoices.total` of opening invoices |
+| Client credit | Σ `receipts.opening_amount` of opening credit |
+| Bank, cash and MoMo accounts | Σ `banks.opening_balance` |
+| Cash and MoMo waiting to be banked | Σ cash + MoMo of opening collections |
+| Creditors | Σ `creditors.opening_balance` |
+
+1. The Finance Manager types each figure from the old system's reports (`setup.edit`). Each shows *Matches*, *Short*
+   / *Over* by how much, or *Old figure needed*; a control with nothing on either side needs nothing.
+2. Receivables by office and age band (not yet due, 1–30, 31–60, 61–90, over 90 days) as at the cut-over date, laid
+   out like the old aged-debtors report, to compare office by office.
+3. When everything matches, the **Finance Manager** and a **Director** each sign ("I have checked these figures
+   against the old system"). A sign-off is for those figures: if anything changes afterwards (another import, a typed
+   figure), it no longer counts and the page asks for it again.
+4. **Go live** (Finance Manager, once both sign-offs are valid). After that the opening-balance imports (accounts,
+   open invoices, client credit, creditors, cash waiting to be banked — `Imports\OpeningBalance`) are refused, and the
+   cut-over date in Company settings is locked. Offices, services, clients, vehicles and employees can still be
+   imported. Corrections go through the normal screens.
+
+Kept in `company_settings`: `control_<key>`, `signoff_finance`, `signoff_director` (who, when, a hash of the
+figures), `golive_at`, `golive_by`.
+
 Adding a kind: extend `App\Support\Imports\SpreadsheetImporter` (columns as `Sheets\Column`, lists for the
 dropdowns, `checkRows()`, `save()`, `existingCount()`), implement `HasControlTotal` when rows carry an amount,
 and list it in `config/imports.php`. The template, reader, preview screen and error report come with it.
 
-Next (see the onboarding proposal): creditors, undeposited cash, vehicles, and the Onboarding hub with reconciliation
-(by office and age band against the old aged-debtors report) and go-live.
+Not built: undoing a whole upload before go-live (today: correct with the normal screens, or delete the records
+by hand while nothing depends on them).
 
 Tests: `tests/Feature/CompanySettingsTest.php`, `ImportEngineTest.php`, `EmployeeBulkUploadTest.php`,
-`CompanySetupImportsTest.php`, `OpeningBalancesTest.php`.
+`CompanySetupImportsTest.php`, `OpeningBalancesTest.php`, `GoLiveTest.php`.

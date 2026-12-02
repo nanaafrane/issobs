@@ -231,6 +231,7 @@ return [
                 \App\Http\Controllers\CompanySettingsController::class,
                 \App\Http\Controllers\DataImportController::class,
                 \App\Http\Controllers\OpeningBalancesController::class,
+                \App\Http\Controllers\GoLiveController::class,
             ],
         ],
 

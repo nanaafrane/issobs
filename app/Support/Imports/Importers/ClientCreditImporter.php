@@ -23,7 +23,7 @@ use Carbon\Carbon;
  * Apply credit on the receipt, automatically on new invoices, or straight away on the
  * client's open invoices when the upload asks for it.
  */
-class ClientCreditImporter extends SpreadsheetImporter implements HasControlTotal, AfterImport
+class ClientCreditImporter extends SpreadsheetImporter implements \App\Support\Imports\OpeningBalance, HasControlTotal, AfterImport
 {
     use FindsClients;
 

@@ -17,7 +17,7 @@ use App\Support\Offices;
  * (same rules as Accounts › Add). A bank account can name the offices that pay into it
  * (their "office bank"). The balances are checked against the total the user types.
  */
-class BanksImporter extends SpreadsheetImporter implements HasControlTotal
+class BanksImporter extends SpreadsheetImporter implements \App\Support\Imports\OpeningBalance, HasControlTotal
 {
     private const KIND_LABELS = ['Bank account' => 'bank', 'Cash on hand' => 'cash', 'MoMo wallet' => 'momo'];
 

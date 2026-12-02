@@ -7,6 +7,10 @@ use App\Support\Imports\ImportProblem;
 use App\Support\Imports\ImportRunner;
 use App\Support\Imports\Importers;
 use App\Support\Imports\SpreadsheetImporter;
+use App\Support\Access\Access;
+use App\Support\Company;
+use Carbon\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -23,21 +27,68 @@ class DataImportController extends Controller
         $this->middleware('auth');
     }
 
-    /** Every import, in the order a new company does them, with what has been done. */
+    /**
+     * The onboarding hub: every step in order (settings, each import, employees, reconcile and
+     * go live) with what is done, progress, and the control totals against the old system.
+     */
     public function index()
     {
         $user = Auth::user();
         $importers = Importers::setup();
-        $existing = array_map(fn ($i) => $i->existingCount(), $importers);
         $done = DataImport::whereIn('type', array_keys($importers))->where('status', DataImport::COMPLETED)
             ->selectRaw('type, SUM(created_count) as created, MAX(completed_at) as last_at, COUNT(*) as uploads')
             ->groupBy('type')->get()->keyBy('type');
+        $live = \App\Support\GoLive::liveSince();
+        $refusal = reset($importers) ? (Access::for($user)->allows('setup.import') ? null : 'Only the Finance Manager can import company data.') : null;
+
+        $steps = [[
+            'key' => 'settings', 'label' => 'Company settings',
+            'detail' => Company::prefixesSaved()
+                ? trim(Company::get('legal_name') . ' · prefixes ' . Company::employeePrefix() . ' / ' . Company::invoicePrefix() . ' / ' . Company::receiptPrefix(), ' ·')
+                : 'Name, address, logo, document prefixes and the cut-over date.',
+            'done' => Company::prefixesSaved() && Company::get('legal_name') !== '',
+            'url' => route('company.settings'), 'action' => Company::prefixesSaved() ? 'View' : 'Start',
+        ]];
+        foreach ($importers as $type => $importer) {
+            $d = $done->get($type);
+            $existing = $importer->existingCount();
+            $locked = $importer->refusal($user);
+            $steps[] = [
+                'key' => $type, 'label' => $importer->label(),
+                'detail' => $d
+                    ? number_format($d->created) . ' imported in ' . $d->uploads . ' ' . Str::plural('upload', $d->uploads) . ' · last ' . Carbon::parse($d->last_at)->format('j M Y, H:i')
+                    : $importer->description() . ($existing ? ' · ' . number_format($existing) . ' already in ISSOBS' : ''),
+                'done' => (bool) $d || $existing > 0,
+                'url' => $locked && $refusal === null ? null : route('setup.import.type', $type),
+                'action' => $d || $existing ? 'Import more' : 'Start',
+                'locked' => $refusal === null ? $locked : null,
+                'waits_for' => collect($importer->dependsOn())->keys()->filter(fn ($dep) => isset($importers[$dep]) && $importers[$dep]->existingCount() === 0)
+                    ->map(fn ($dep) => $importers[$dep]->label())->values()->all(),
+            ];
+        }
+        $employees = \App\Models\employee::count();
+        $steps[] = [
+            'key' => 'employees', 'label' => 'Employees',
+            'detail' => $employees ? number_format($employees) . ' in ISSOBS · Employees › Bulk upload' : 'Staff, pay details and the clients they are posted to: Employees › Bulk upload.',
+            'done' => $employees > 0, 'url' => route('employees.import'), 'action' => $employees ? 'Open' : 'Start',
+        ];
+        $steps[] = [
+            'key' => 'golive', 'label' => 'Reconcile and go live',
+            'detail' => $live ? 'Live since ' . $live->format('j M Y') . '. Opening balances are locked.'
+                : 'Check every figure against the old system, sign off, go live.',
+            'done' => (bool) $live, 'url' => route('setup.golive'), 'action' => $live ? 'View' : 'Open',
+        ];
+
+        $next = collect($steps)->first(fn ($s) => ! $s['done'] && $s['url']);
 
         return view('imports.index', [
-            'importers' => $importers,
-            'done' => $done,
-            'existing' => $existing,
-            'refusal' => reset($importers) ? reset($importers)->refusal($user) : null,
+            'steps' => $steps,
+            'doneCount' => collect($steps)->where('done', true)->count(),
+            'next' => $next,
+            'refusal' => $refusal,
+            'controls' => \App\Support\GoLive::controls(),
+            'live' => $live,
+            'cutover' => Company::get('cutover_date'),
         ]);
     }
 

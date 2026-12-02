@@ -99,7 +99,7 @@
                         @endphp
                         <tr>
                             <td>@if($c->receipt_id)<a href="{{ url('receipt', $c->receipt_id) }}">{{ receipt_no($c->receipt_id) }}</a>@else #{{ $c->id }} @endif</td>
-                            <td>{{ $c->client_name }}</td>
+                            <td>{{ $c->client_name ?? $c->note }}</td>
                             <td>{{ $c->office }}</td>
                             <td class="dp-num">{{ $cashHere ? $gh($cashAmt) : '' }}</td>
                             <td class="dp-num">{{ $momoHere ? $gh($c->momo_amount) : '' }}@if($momoHere && $c->momo_ref)<div class="dp-ref">ID {{ $c->momo_ref }}</div>@endif</td>
