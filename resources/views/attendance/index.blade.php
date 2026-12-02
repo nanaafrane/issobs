@@ -18,6 +18,8 @@
           'noPlan' => $rows->whereNull('plan')->count(),
       ];
       $isToday = $date->isToday();
+      // "Marking for" stays inside the month picked at the top.
+      [$dateMin, $dateMax] = \App\Http\Controllers\AttendanceController::markingBounds($month);
       // Column visibility: [index, label, shown by default]. Indexes match <thead> and columns[] below.
       $optional = [[4, 'Field', true], [5, 'Plan', false], [6, 'Required', false], [7, 'Posted', false], [8, 'Shortage', true],
                    [9, 'Worked', false], [10, 'Absent', false], [11, 'Uncovered', true], [12, 'QR', false]];
@@ -32,10 +34,9 @@
           </div>
           <div class="d-flex gap-2 align-items-end">
               <form method="get" class="d-flex gap-2 align-items-end">
-                  <input type="hidden" name="date" value="{{ $date->toDateString() }}">
                   <div>
                       <label class="form-label small mb-1" for="month">Month</label>
-                      <input type="month" id="month" name="month" class="form-control form-control-sm" value="{{ $month->format('Y-m') }}" onchange="this.form.submit()">
+                      <input type="month" id="month" name="month" class="form-control form-control-sm" value="{{ $month->format('Y-m') }}" max="{{ now()->format('Y-m') }}" onchange="this.form.submit()">
                   </div>
               </form>
               <a href="{{ route('attendance.review') }}" class="btn btn-sm {{ $pending ? 'btn-warning' : 'btn-outline-secondary' }}">
@@ -69,7 +70,7 @@
                       <label class="form-label small mb-1" for="att-date">Marking for</label>
                       <div class="input-group input-group-sm">
                           <button type="button" class="btn btn-outline-secondary" id="att-prev" title="Day before" aria-label="Day before"><i class="bx bx-chevron-left"></i></button>
-                          <input type="date" id="att-date" class="form-control" value="{{ $date->toDateString() }}" max="{{ now()->toDateString() }}">
+                          <input type="date" id="att-date" class="form-control" value="{{ $date->toDateString() }}" min="{{ $dateMin->toDateString() }}" max="{{ $dateMax->toDateString() }}">
                           <button type="button" class="btn btn-outline-secondary" id="att-next" title="Day after" aria-label="Day after"><i class="bx bx-chevron-right"></i></button>
                       </div>
                   </div>
@@ -119,8 +120,8 @@
                   <thead class="table-light">
                       <tr>
                           <th>Client</th>
-                          <th title="Guards marked out of guards posted, by shift. Any status counts: present, absent, off, sick or pass.">{{ $isToday ? 'Today' : 'Marked' }}</th>
-                          <th>This week<br><span class="fw-normal text-muted">Mon – Sun</span></th>
+                          <th title="Guards marked out of guards posted, by shift. Any status counts: present, absent, off, sick or pass.">{{ $isToday ? 'Today' : $date->format('D j M') }}</th>
+                          <th><span id="mk-week-label">{{ $date->copy()->startOfWeek()->isSameDay(now()->startOfWeek()) ? 'This week' : 'Week of ' . $date->copy()->startOfWeek()->format('j M') }}</span><br><span class="fw-normal text-muted">Mon – Sun</span></th>
                           <th>Staffing</th>
                           <th>Field</th>
                           <th class="text-center">Plan</th>
@@ -234,30 +235,53 @@
       $('.js-mark').on('click', function () { chip('.js-mark', 'marking', String($(this).data('marking'))); });
       $('.js-staff').on('click', function () { chip('.js-staff', 'staff', String($(this).data('staff'))); });
 
-      // Marking day: picker and arrows; never after today.
-      const today = $('#att-date').attr('max');
+      // Marking day: inside the month picked at the top, never after today. Stepping past
+      // either end of the month (arrows, or a date typed in) opens that month instead.
+      const $date = $('#att-date');
+      const minDay = $date.attr('min'), maxDay = $date.attr('max'), today = @json(now()->toDateString());
+      function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+      function paintArrows(v) {
+          $('#att-prev').attr('title', v <= minDay ? 'Last day of the month before' : 'Day before');
+          $('#att-next').prop('disabled', v >= today)
+              .attr('title', v >= maxDay && v < today ? 'First day of the next month' : 'Day after');
+      }
       function setDate(v) {
-          if (!v || v > today) v = today;
+          if (!v) v = maxDay;
+          if (v > today) v = today;
+          if (v < minDay || v > maxDay) {   // another month: reload so the month figures follow
+              const url = new URL(window.location.href);
+              url.searchParams.set('month', v.slice(0, 7));
+              url.searchParams.set('date', v);
+              window.location = url.toString();
+              return;
+          }
           filters.date = v;
-          $('#att-date').val(v);
-          $('#att-next').prop('disabled', v >= today);
-          const d = new Date(v + 'T00:00:00');
-          const label = v === today ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+          $date.val(v);
+          paintArrows(v);
+          const d = new Date(v + 'T00:00:00');   // "Mon 30 Nov", as the server writes it
+          const label = v === today ? 'Today' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() + ' '
+              + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
           $('#mk-day-label').text(label);
-          $(table.column(1).header()).find('.dt-column-title').text(v === today ? 'Today' : label);
+          $(table.column(1).header()).find('.dt-column-title').text(label);
+          const mon = new Date(d), monNow = new Date(today + 'T00:00:00');
+          mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+          monNow.setDate(monNow.getDate() - (monNow.getDay() + 6) % 7);
+          $('#mk-week-label').text(ymd(mon) === ymd(monNow) ? 'This week'
+              : 'Week of ' + mon.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][mon.getMonth()]);
           const url = new URL(window.location.href);
-          if (v === today) url.searchParams.delete('date'); else url.searchParams.set('date', v);
+          if (v === maxDay) url.searchParams.delete('date'); else url.searchParams.set('date', v);
           history.replaceState(null, '', url);
           table.draw();
       }
       function shift(days) {
           const d = new Date(filters.date + 'T00:00:00');
           d.setDate(d.getDate() + days);
-          setDate(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+          setDate(ymd(d));
       }
-      $('#att-date').on('change', function () { setDate(this.value); });
+      $date.on('change', function () { setDate(this.value); });
       $('#att-prev').on('click', function () { shift(-1); });
-      $('#att-next').on('click', function () { shift(1); }).prop('disabled', filters.date >= today);
+      $('#att-next').on('click', function () { shift(1); });
+      paintArrows(filters.date);
   });
   </script>
   @endsection

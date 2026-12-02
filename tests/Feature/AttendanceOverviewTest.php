@@ -175,6 +175,25 @@ class AttendanceOverviewTest extends TestCase
         $this->assertSame('2026-12-02', $get(['date' => '2027-01-01'])['date']);
     }
 
+    public function test_marking_date_follows_the_month_picked(): void
+    {
+        $this->client('Alpha Bank');
+        $date = fn (array $q) => $this->actingAs($this->user)
+            ->getJson(route('attendance.data', $q + ['draw' => 1, 'start' => 0, 'length' => 25]))->assertOk()->json('date');
+
+        $this->assertSame('2026-12-02', $date(['month' => '2026-12']));                         // this month: today
+        $this->assertSame('2026-11-30', $date(['month' => '2026-11']));                         // past month: its last day
+        $this->assertSame('2026-11-12', $date(['month' => '2026-11', 'date' => '2026-11-12']));  // a day in the month is kept
+        $this->assertSame('2026-11-30', $date(['month' => '2026-11', 'date' => '2026-12-01']));  // outside the month: its last day
+        $this->assertSame('2026-12-02', $date(['month' => '2027-01']));                         // future month: today
+
+        // The picker only offers the month's days.
+        $this->actingAs($this->user)->get(route('attendance.index', ['month' => '2026-11']))
+            ->assertOk()->assertSee('min="2026-11-01" max="2026-11-30"', false);
+        $this->actingAs($this->user)->get(route('attendance.index'))
+            ->assertOk()->assertSee('min="2026-12-01" max="2026-12-02"', false);
+    }
+
     public function test_overview_page_renders(): void
     {
         $this->client('Alpha Bank');

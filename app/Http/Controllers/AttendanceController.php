@@ -49,7 +49,7 @@ class AttendanceController extends Controller
     public function index(Request $request)
     {
         $month = $this->month($request);
-        $date = $this->markingDate($request);
+        $date = $this->markingDate($request, $month);
         $clients = Roster::clientsFor(Auth::user())
             ->with('field:id,name')
             ->orderByRaw('COALESCE(business_name, name)')
@@ -109,7 +109,7 @@ class AttendanceController extends Controller
     public function data(Request $request)
     {
         $month = $this->month($request);
-        $date = $this->markingDate($request);
+        $date = $this->markingDate($request, $month);
         $base = Roster::clientsFor(Auth::user())->with('field:id,name');
         $recordsTotal = (clone $base)->count();
 
@@ -198,13 +198,36 @@ class AttendanceController extends Controller
         return -count(array_filter($week, fn ($d) => in_array($d['state'], [MarkingWeek::NONE, MarkingWeek::PART], true)));
     }
 
-    /** The day the overview checks marking for: ?date=YYYY-MM-DD, never after today. */
-    private function markingDate(Request $request): Carbon
+    /**
+     * The day the overview checks marking for: ?date=YYYY-MM-DD inside the chosen month, never
+     * after today. With no date, or one outside the month: today for this month, the month's
+     * last day for a past month (a future month has nothing to mark yet: today).
+     */
+    private function markingDate(Request $request, Carbon $month): Carbon
     {
+        $today = Carbon::today();
+        [$first, $last] = self::markingBounds($month);
         $d = (string) $request->query('date', $request->input('date', ''));
-        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) ? Carbon::parse($d)->startOfDay() : Carbon::today();
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) ? Carbon::parse($d)->startOfDay() : null;
 
-        return $date->gt(Carbon::today()) ? Carbon::today() : $date;
+        if (! $date || $date->lt($first) || $date->gt($last)) {
+            $date = $last->copy();
+        }
+
+        return $date->gt($today) ? $today : $date;
+    }
+
+    /** First and last day the "Marking for" picker allows for a month (never past today). */
+    public static function markingBounds(Carbon $month): array
+    {
+        $today = Carbon::today();
+        $first = $month->copy()->startOfMonth()->startOfDay();
+        $last = $month->copy()->endOfMonth()->startOfDay();
+        if ($last->gt($today)) {
+            $last = $today->copy();
+        }
+
+        return [$first->gt($last) ? $last->copy() : $first, $last];
     }
 
     // ---------------------------------------------------------------- one client's month
