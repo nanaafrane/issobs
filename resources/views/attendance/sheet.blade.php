@@ -98,6 +98,9 @@
                       The day and night rows at the bottom show each shift: <span class="att-present">staffed</span> <span class="att-moved" style="font-style:normal">relief</span> <span class="att-pending">double duty</span> <span class="att-absent">vacant</span>.</span>
               </div>
               <div class="d-flex gap-2">
+                  @if($month->isSameMonth(now()))
+                      <button type="button" id="att-jump" class="btn btn-sm btn-primary" title="Scroll to today's column"><i class="bx bx-calendar-check"></i> Today: {{ now()->format('D j M') }}</button>
+                  @endif
                   <button type="button" id="att-refresh" class="btn btn-sm btn-outline-primary d-none" onclick="location.reload()"><i class="bx bx-refresh"></i> Refresh totals</button>
                   <form method="post" action="{{ route('attendance.pins', $client->id) }}" target="_blank" class="d-flex gap-1">
                       @csrf
@@ -117,7 +120,7 @@
               <table class="att-grid" id="att-grid">
                   <thead>
                       <tr>
-                          <th class="sticky-col text-start">Guard</th>
+                          <th class="sticky-col text-start">Guard <span class="fw-normal text-muted ms-1">{{ $month->format('F Y') }}</span></th>
                           <th>Shift</th>
                           <th title="Attendance PIN the guard types with their employee number">PIN</th>
                           <th class="tot" title="Present shifts">Wkd</th>
@@ -125,8 +128,9 @@
                           <th class="tot" title="Marked absent">Abs</th>
                           <th class="tot" title="Days so far with nothing recorded">Blank</th>
                           @foreach($sheet->days as $d)
-                              <th class="{{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }} {{ $d['date']->toDateString() === $today ? 'today' : '' }}">
-                                  <div class="fw-normal text-muted" style="font-size:.65rem">{{ substr($d['weekday'], 0, 2) }}</div>{{ $d['day'] }}</th>
+                              <th class="day-h {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }} {{ $d['date']->toDateString() === $today ? 'today' : '' }} {{ $d['future'] ? 'future' : '' }}"
+                                  data-date="{{ $d['date']->toDateString() }}" title="{{ $d['date']->format('l j F Y') }}{{ $d['date']->toDateString() === $today ? ' (today)' : '' }}">
+                                  <div class="fw-normal wd">{{ $d['date']->toDateString() === $today ? 'Today' : substr($d['weekday'], 0, 2) }}</div>{{ $d['day'] }}</th>
                           @endforeach
                       </tr>
                   </thead>
@@ -195,7 +199,7 @@
                               @php($cell = $row['cells'][$n] ?? [])
                               @php($away = $cell ? [] : ($row['away'][$n] ?? []))
                               @php($awayJson = $awayInfo($away))
-                              <td class="cell {{ $away ? 'att-moved' : \App\Support\Attendance\MonthSheet::css($cell) }} {{ $d['future'] ? 'future' : '' }} {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }}"
+                              <td class="cell {{ $away ? 'att-moved' : \App\Support\Attendance\MonthSheet::css($cell) }} {{ $d['future'] ? 'future' : '' }} {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }} {{ $d['date']->toDateString() === $today ? 'today' : '' }}"
                                   data-date="{{ $d['date']->toDateString() }}" data-recs='@json($cellJson($cell))'
                                   @if($away) title="{{ \App\Support\Attendance\MonthSheet::awayTitle($away) }}" data-away='@json($awayJson)' @endif
                                   >{{ $away ? \App\Support\Attendance\MonthSheet::AWAY_CODE : \App\Support\Attendance\MonthSheet::code($cell) }}</td>
@@ -328,7 +332,7 @@
   {{-- Cell editor --}}
   <div id="att-pop">
       <div class="d-flex justify-content-between align-items-start mb-1">
-          <div><div class="fw-semibold small" id="pop-name"></div><div id="pop-phone" style="font-size:.72rem"></div><div class="text-muted" style="font-size:.72rem" id="pop-date"></div></div>
+          <div><div class="pop-date-line"><span id="pop-date"></span> <span id="pop-when" class="badge"></span></div><div class="fw-semibold small" id="pop-name"></div><div id="pop-phone" style="font-size:.72rem"></div></div>
           <button type="button" class="btn-close btn-sm" id="pop-close" aria-label="Close"></button>
       </div>
       <div class="btn-group btn-group-sm w-100 mb-2" role="group">
@@ -373,6 +377,29 @@
       const sheetUrl = @json(url('attendance'));
       const pop = document.getElementById('att-pop');
       let current = null;   // {td, employee, date}
+
+      // Which date am I on? Hovering a cell lights up its date header and guard row; the cell
+      // being edited keeps that until the popup closes.
+      const grid = document.getElementById('att-grid');
+      const head = date => grid.querySelector('thead th.day-h[data-date="' + date + '"]');
+      function mark(td, cls, on) {
+          if (!td) return;
+          td.classList.toggle(cls, on);
+          const th = head(td.dataset.date);
+          th && th.classList.toggle(cls, on);
+          grid.querySelectorAll('td.cell[data-date="' + td.dataset.date + '"]').forEach(c => c !== td && c.classList.toggle(cls + '-col', on));
+          td.closest('tr').classList.toggle(cls + '-row', on);
+      }
+      let hovered = null, active = null;
+      grid.addEventListener('mouseover', ev => {
+          const td = ev.target.closest('td.cell');
+          if (td === hovered) return;
+          mark(hovered, 'hover', false);
+          hovered = td;
+          mark(td, 'hover', true);
+      });
+      grid.addEventListener('mouseleave', () => { mark(hovered, 'hover', false); hovered = null; });
+      function setActive(td) { mark(active, 'active', false); active = td; mark(td, 'active', true); }
 
       function post(url, body) {
           return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(body) })
@@ -447,7 +474,13 @@
           document.getElementById('pop-name').textContent = tr.dataset.name;
           const ph = tr.dataset.phone;
           document.getElementById('pop-phone').innerHTML = ph ? '<a class="text-muted" href="tel:' + ph.replace(/\D+/g, '') + '"><i class="bx bx-phone"></i> ' + esc(ph) + '</a>' : '';
-          document.getElementById('pop-date').textContent = new Date(td.dataset.date + 'T00:00').toDateString();
+          const dd = new Date(td.dataset.date + 'T00:00');
+          document.getElementById('pop-date').textContent = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dd.getDay()] + ' ' + dd.getDate() + ' '
+              + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dd.getMonth()] + ' ' + dd.getFullYear();
+          const when = document.getElementById('pop-when'), todayStr = @json($today);
+          when.textContent = td.dataset.date === todayStr ? 'Today' : (td.dataset.date > todayStr ? 'Future' : '');
+          when.className = 'badge ' + (td.dataset.date === todayStr ? 'bg-primary' : td.dataset.date > todayStr ? 'bg-label-secondary' : 'd-none');
+          setActive(td);
           document.getElementById('pop-err').textContent = '';
           showInfo();
           const rect = td.getBoundingClientRect();
@@ -458,8 +491,8 @@
           pop.style.top = (rect.bottom + window.scrollY + 4) + 'px';
       });
       document.querySelectorAll('input[name=pop-shift]').forEach(i => i.addEventListener('change', showInfo));
-      document.getElementById('pop-close').onclick = () => { pop.style.display = 'none'; };
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.style.display = 'none'; });
+      document.getElementById('pop-close').onclick = () => { pop.style.display = 'none'; setActive(null); };
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') { pop.style.display = 'none'; setActive(null); } });
 
       pop.querySelectorAll('[data-status]').forEach(btn => btn.addEventListener('click', function () {
           const status = this.dataset.status;
@@ -507,6 +540,13 @@
   });
   // Open on today's column (from the overview, the work is usually today's).
   (function () {
+      var jump = document.getElementById('att-jump');
+      jump && jump.addEventListener('click', function () {
+          var th = document.querySelector('#att-grid thead th.today'), box = th && th.closest('.table-responsive');
+          var name = document.querySelector('#att-grid thead .sticky-col');
+          if (box) { box.scrollTo({ left: Math.max(0, th.offsetLeft - (name ? name.offsetWidth : 0) - th.offsetWidth * 3), behavior: 'smooth' }); }
+          th && th.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 600 });
+      });
       var th = document.querySelector('#att-grid thead th.today');
       var box = th && th.closest('.table-responsive');
       var name = document.querySelector('#att-grid thead .sticky-col');

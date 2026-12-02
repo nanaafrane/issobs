@@ -42,7 +42,24 @@
     .att-grid td.cell:hover { outline: 2px solid #696cff; outline-offset: -2px; }
     .att-grid td.cell.future { background: #fafafa; color: #b8bec6; }
     .att-grid th.we, .att-grid td.we { background-image: linear-gradient(rgba(105,108,255,.05), rgba(105,108,255,.05)); }
-    .att-grid th.today { background: #e7e7ff; }
+    .att-grid th.day-h .wd { font-size: .65rem; color: #8592a3; }
+    .att-grid th.day-h.future { color: #b8bec6; }
+    /* Today: solid header, outlined column. */
+    .att-grid thead th.today { background: #696cff; color: #fff; }
+    .att-grid thead th.today .wd { color: #fff; font-weight: 600; text-transform: uppercase; font-size: .55rem; letter-spacing: .02em; }
+    .att-grid td.cell.today { box-shadow: inset 2px 0 0 #696cff, inset -2px 0 0 #696cff; }
+    .att-grid td.cell.today:not([class*="att-"]) { background: #f3f3ff; }
+    .att-grid tbody tr:last-child td.cell.today { box-shadow: inset 2px 0 0 #696cff, inset -2px 0 0 #696cff, inset 0 -2px 0 #696cff; }
+    /* Crosshair: the hovered cell's date header and guard row; the cell being edited keeps it. */
+    .att-grid thead th.hover:not(.today) { background: #d9dbff; color: #4346d3; }
+    .att-grid thead th.active { background: #4346d3 !important; color: #fff; }
+    .att-grid thead th.active .wd { color: #fff; }
+    .att-grid td.cell.hover-col:not([class*="att-"]), .att-grid td.cell.active-col:not([class*="att-"]) { background: #f6f6ff; }
+    .att-grid tr.hover-row > td.sticky-col, .att-grid tr.active-row > td.sticky-col { background: #eef0ff; }
+    .att-grid tr.hover-row > td.sticky-col { box-shadow: inset 3px 0 0 #a5a7ff; }
+    .att-grid tr.active-row > td.sticky-col { box-shadow: inset 3px 0 0 #4346d3; }
+    .att-grid td.cell.active { outline: 2px solid #4346d3; outline-offset: -2px; }
+    #att-pop .pop-date-line { font-size: .95rem; font-weight: 700; color: #384551; line-height: 1.3; }
     .att-present { color: #1b7a3a; background-color: #e9f7ee !important; }
     .att-absent { color: #c62828; background-color: #fdecec !important; }
     .att-leave { color: #5f5fb3; background-color: #efeffd !important; }
