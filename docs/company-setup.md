@@ -65,11 +65,38 @@ Every Excel import goes **upload → preview (nothing saved) → confirm** throu
 * only the person who uploaded a file can open, confirm or download it.
 
 A kind of import is one class implementing `App\Support\Imports\Importer` (its template, reading, checking and
-saving one row), listed in `config/imports.php`. Today: `employees` (`EmployeesImporter`, used by
-Employees › Bulk upload, unchanged on screen). New-employee uploads that were in `employee_imports` were copied
+saving one row), listed in `config/imports.php`. New-employee uploads that were in `employee_imports` were copied
 to `data_imports` with the same ids; `employee_imports` is still used by **Bulk update**.
 
-Next (see the onboarding proposal): clients, opening invoices, client credit, banks, creditors, undeposited cash,
-vehicles, and the Onboarding hub with reconciliation and go-live.
+## Company setup › Import data (`/setup/import`)
 
-Tests: `tests/Feature/CompanySettingsTest.php`, `ImportEngineTest.php`, `EmployeeBulkUploadTest.php`.
+For a new company, in this order (the page lists them, with what is already done and what is already in ISSOBS):
+
+| # | Import | Template columns (red = required) | Saved like |
+|---|---|---|---|
+| 1 | Field offices | **Office name**, Part of office, Office phone | Field offices › Add. A sub-office's parent can be on an earlier row. |
+| 2 | Banks and cash accounts | **Account type**, **Account name**, Bank branch, Account or wallet number, Who holds the cash, Office, Offices that bank here, Balance at cut-over, Balance date | Accounts › Add, with the opening balance. "Offices that bank here" sets each office's bank. Has a control total. |
+| 3 | Services | **Service name**, Counts as guards | Services › Add |
+| 4 | Clients | Client code, **Business name**, Branch / site, Contact person, **Field office**, **Phone**, Phone 2, Email, Address, GPS address, **Rate**, **Day guards**, **Night guards**, **Contract start date**, State institution, Payroll category, Use credit automatically, Scope of work | Clients › Add, but **active and approved** (running contracts). Guards per shift become the staffing plan from the start month; the payroll category is set for the cut-over month. |
+| 5 | Employees | Employees › Bulk upload | |
+
+* Each template has an Instructions sheet (every column explained, with an example), dropdowns that list only
+  what exists in this company's ISSOBS, and a "Row check" column.
+* Matching is forgiving: any case, extra spaces or punctuation ("ECOBANK - Spintex" = "Ecobank Spintex"), and a
+  near miss gets "did you mean …". Amounts accept "12,500.00", "GHS 12500", "(1,000)"; dates 31/12/2026,
+  2026-12-31 or Excel dates; phones 0244123456 or +233 24 412 3456.
+* **Control total** (banks; open invoices and client credit next): type the total from your records on the upload
+  form; the preview shows whether the ready rows add up to it, and by how much they are short or over.
+* **Client code** (`clients.code`, unique): the client's ID in the old system. The opening invoices and client
+  credit imports will find clients by it first.
+* Who: `setup.import` (Finance Manager by default; System users). Everyone else sees the list but cannot import.
+
+Adding a kind: extend `App\Support\Imports\SpreadsheetImporter` (columns as `Sheets\Column`, lists for the
+dropdowns, `checkRows()`, `save()`, `existingCount()`), implement `HasControlTotal` when rows carry an amount,
+and list it in `config/imports.php`. The template, reader, preview screen and error report come with it.
+
+Next (see the onboarding proposal): opening invoices, client credit, creditors, undeposited cash, vehicles, and the
+Onboarding hub with reconciliation and go-live.
+
+Tests: `tests/Feature/CompanySettingsTest.php`, `ImportEngineTest.php`, `EmployeeBulkUploadTest.php`,
+`CompanySetupImportsTest.php`.

@@ -18,7 +18,10 @@
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
         <h4 class="fw-bold py-3 mb-1"><span class="text-muted fw-light"><i class="bx bx-buildings"></i> Company setup /</span> Settings</h4>
-        <p class="text-muted mb-3">Who the company is and how its documents are numbered. Invoices, receipts, statements, salary sheets, ID cards and posters print these.</p>
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <p class="text-muted mb-0">Who the company is and how its documents are numbered. Invoices, receipts, statements, salary sheets, ID cards and posters print these.</p>
+            <a href="{{ route('setup.import') }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-import me-1"></i> Import data</a>
+        </div>
 
         @include('flash-messages')
         @if($errors->any())

@@ -45,6 +45,7 @@ class ImportRunner
             'stored_path' => $stored,
             'status' => DataImport::PREVIEWED,
             'options' => $options ?: null,
+            'expected_total' => isset($options['expected_total']) && $options['expected_total'] !== '' ? round((float) $options['expected_total'], 2) : null,
         ]);
     }
 
@@ -63,6 +64,7 @@ class ImportRunner
                 'valid_rows' => $checked['summary']['valid'],
                 'error_rows' => $checked['summary']['errors'],
                 'warning_rows' => $checked['summary']['warnings'],
+                'actual_total' => $checked['summary']['control']['actual'] ?? null,
             ]);
         }
 
@@ -106,6 +108,7 @@ class ImportRunner
                 'created_count' => count($ids),
                 'skipped_count' => count($checked['results']) - count($ids),
                 'created_ids' => $ids,
+                'actual_total' => $checked['summary']['control']['actual'] ?? null,
                 'completed_at' => now(),
             ]);
 
@@ -151,6 +154,18 @@ class ImportRunner
         $checked = $importer->check($read['rows'], $user, $import);
         $results = $checked['results'];
         $valid = count(array_filter($results, fn ($r) => ! $r['errors']));
+
+        if ($importer instanceof HasControlTotal) {
+            $actual = round(array_sum(array_map(fn ($r) => $r['errors'] ? 0 : $importer->amountOf($r), $results)), 2);
+            $expected = $import->expected_total;
+            $checked['summary']['control'] = [
+                'label' => $importer->controlLabel(),
+                'actual' => $actual,
+                'expected' => $expected,
+                'difference' => $expected === null ? null : round($actual - $expected, 2),
+                'with_errors' => round(array_sum(array_map(fn ($r) => $r['errors'] ? $importer->amountOf($r) : 0, $results)), 2),
+            ];
+        }
 
         return [
             'rows' => $read['rows'],

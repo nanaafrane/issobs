@@ -49,6 +49,14 @@ return [
      | "no module check" (a lookup shared by other modules' forms, for example).
      */
     'routes' => [
+        // Company setup › Import data: the list is a view; everything else needs "import".
+        \App\Http\Controllers\DataImportController::class . '@index' => 'view',
+        \App\Http\Controllers\DataImportController::class . '@upload' => 'import',
+        \App\Http\Controllers\DataImportController::class . '@template' => 'import',
+        \App\Http\Controllers\DataImportController::class . '@preview' => 'import',
+        \App\Http\Controllers\DataImportController::class . '@show' => 'import',
+        \App\Http\Controllers\DataImportController::class . '@confirm' => 'import',
+        \App\Http\Controllers\DataImportController::class . '@errors' => 'import',
         // Pending lists are pages; approving happens on the POST routes.
         \App\Http\Controllers\ClientController::class . '@clientPending' => 'view',
         \App\Http\Controllers\EmployeeController::class . '@employeesPending' => 'view',

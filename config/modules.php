@@ -229,6 +229,7 @@ return [
             ],
             'controllers' => [
                 \App\Http\Controllers\CompanySettingsController::class,
+                \App\Http\Controllers\DataImportController::class,
             ],
         ],
 

@@ -12,5 +12,12 @@
 */
 
 return [
+    // Company setup › Import data, in the order a new company does them.
+    'field_offices' => \App\Support\Imports\Importers\FieldOfficesImporter::class,
+    'banks' => \App\Support\Imports\Importers\BanksImporter::class,
+    'services' => \App\Support\Imports\Importers\ServicesImporter::class,
+    'clients' => \App\Support\Imports\Importers\ClientsImporter::class,
+
+    // Employees › Bulk upload (its own screen and permission).
     'employees' => \App\Support\Imports\Importers\EmployeesImporter::class,
 ];

@@ -14,6 +14,7 @@ class Client extends Model
     use HasFactory;
 
     protected $fillable = [
+        'code',             // the client's ID in the company's old system (clients import)
         'name',
         'phone_number',
         'phone_number1',

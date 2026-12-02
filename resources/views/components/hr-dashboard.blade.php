@@ -125,6 +125,9 @@
                                     <li>
                                         <a class="dropdown-item" href="{{ route('company.settings') }}"><i class="bx bx-buildings me-2"></i> Company settings</a>
                                     </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('setup.import') }}"><i class="bx bx-import me-2"></i> Import data</a>
+                                    </li>
                                     @endif
                                     @if (app(\App\Support\Subscription::class)->canManage(Auth::user()))
                                     <li>

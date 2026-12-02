@@ -17,6 +17,24 @@ final class Importers
         return app($class);
     }
 
+    /**
+     * The Company setup imports (Company setup › Import data), in order.
+     *
+     * @return array<string, SpreadsheetImporter>
+     */
+    public static function setup(): array
+    {
+        $out = [];
+        foreach (self::types() as $type) {
+            $importer = self::make($type);
+            if ($importer instanceof SpreadsheetImporter) {
+                $out[$type] = $importer;
+            }
+        }
+
+        return $out;
+    }
+
     /** @return list<string> */
     public static function types(): array
     {

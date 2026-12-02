@@ -472,6 +472,16 @@ Route::get('exportCategory/{month}/{category}', [SalaryController::class, 'expor
 // Company setup: name, address, logo and document prefixes. docs/company-setup.md
 Route::get('company/settings', [\App\Http\Controllers\CompanySettingsController::class, 'show'])->name('company.settings');
 Route::put('company/settings', [\App\Http\Controllers\CompanySettingsController::class, 'update'])->name('company.settings.update');
+// Company setup › Import data: offices, accounts, services, clients from Excel (config/imports.php).
+Route::controller(\App\Http\Controllers\DataImportController::class)->prefix('setup/import')->name('setup.import')->group(function () {
+    Route::get('/', 'index');
+    Route::get('{type}', 'upload')->name('.type');
+    Route::get('{type}/template', 'template')->name('.template');
+    Route::post('{type}', 'preview')->name('.preview');
+    Route::get('{type}/{import}', 'show')->name('.show')->whereNumber('import');
+    Route::post('{type}/{import}/confirm', 'confirm')->name('.confirm')->whereNumber('import');
+    Route::get('{type}/{import}/errors', 'errors')->name('.errors')->whereNumber('import');
+});
 
 Route::get('billing', [\App\Http\Controllers\BillingController::class, 'index'])->name('billing');
 Route::post('billing/pay', [\App\Http\Controllers\BillingController::class, 'pay'])->name('billing.pay');
