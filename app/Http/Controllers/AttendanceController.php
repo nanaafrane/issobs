@@ -7,13 +7,16 @@ use App\Models\Attendance;
 use App\Models\Client;
 use App\Models\employee;
 use App\Support\Attendance\KioskRecorder;
+use App\Support\Attendance\MarkingWeek;
 use App\Support\Attendance\MonthOverview;
 use App\Support\Attendance\MonthSheet;
+use App\Support\Attendance\OverviewCells;
 use App\Support\Attendance\Roster;
 use App\Support\Attendance\ScanRecorder;
 use App\Support\Attendance\ShiftClock;
 use App\Support\Attendance\ShiftPlans;
 use App\Support\Attendance\ShiftReasons;
+use App\Support\Attendance\StaffingMonth;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -39,20 +42,169 @@ class AttendanceController extends Controller
 
     // ---------------------------------------------------------------- overview
 
+    /**
+     * The page: month totals and filter counts. The client rows are loaded by the
+     * server-side DataTable (data()), so search, paging and sorting happen on the server.
+     */
     public function index(Request $request)
     {
         $month = $this->month($request);
+        $date = $this->markingDate($request);
         $clients = Roster::clientsFor(Auth::user())
             ->with('field:id,name')
             ->orderByRaw('COALESCE(business_name, name)')
             ->get();
 
         $rows = MonthOverview::rows($clients, $month);
-        $staffing = \App\Support\Attendance\StaffingMonth::forClients($clients, $month);
+        $staffing = StaffingMonth::forClients($clients, $month);
         $pending = Attendance::where('status', Attendance::PENDING)->whereNull('overtime_id')
             ->whereIn('client_id', $clients->pluck('id')->all() ?: [0])->count();
 
-        return view('attendance.index', compact('rows', 'month', 'pending', 'staffing'));
+        $staffCounts = array_fill_keys(array_keys(self::STAFF_FILTERS), 0);
+        foreach ($staffing as $st) {
+            foreach (self::staffKeys($st) as $k) {
+                $staffCounts[$k]++;
+            }
+        }
+        $fields = $clients->pluck('field')->filter()->unique('id')->sortBy('name')->pluck('name', 'id');
+
+        return view('attendance.index', compact('rows', 'month', 'date', 'pending', 'staffing', 'staffCounts', 'fields'));
+    }
+
+    /** Staffing filter chips on the overview: key => label. */
+    public const STAFF_FILTERS = [
+        'short' => 'Short',
+        'vacant' => 'Vacant shifts',
+        'double' => 'Double duty',
+        'missing' => 'Double duty not on overtime',
+        'no_plan' => 'No plan',
+    ];
+
+    /** Marking filter chips on the overview: key => label. */
+    public const MARKING_FILTERS = [
+        'unmarked' => 'Not marked',
+        'partial' => 'Partly marked',
+        'marked' => 'Fully marked',
+    ];
+
+    /** Which staffing filters one StaffingMonth row falls under (a client can be short and double). */
+    public static function staffKeys(array $st): array
+    {
+        return array_keys(array_filter([
+            'short' => $st['has_plan'] && $st['shortage'] > 0,
+            'vacant' => $st['status'] === StaffingMonth::VACANT,
+            'double' => $st['totals']['double'] > 0,
+            'missing' => $st['double_pay']['missing'] > 0,
+            'no_plan' => $st['status'] === StaffingMonth::NO_PLAN,
+        ]));
+    }
+
+    /**
+     * Server-side DataTable for the overview. Column indexes match the <thead> in
+     * attendance.index. Clients are searched in SQL; marking (cheap) is worked out for
+     * every matching client so the table can sort and filter on it; the month figures and
+     * staffing are only worked out for every client when a sort or filter needs them,
+     * otherwise just for the page shown.
+     */
+    public function data(Request $request)
+    {
+        $month = $this->month($request);
+        $date = $this->markingDate($request);
+        $base = Roster::clientsFor(Auth::user())->with('field:id,name');
+        $recordsTotal = (clone $base)->count();
+
+        if ($fieldId = (int) $request->input('field_id')) {
+            $base->where('field_id', $fieldId);
+        }
+        $q = trim((string) data_get($request->input('search'), 'value', ''));
+        if ($q !== '') {
+            $like = '%' . addcslashes($q, '\\%_') . '%';
+            $base->where(fn ($w) => $w->where('business_name', 'like', $like)->orWhere('name', 'like', $like)
+                ->orWhere('branch', 'like', $like)->orWhereHas('field', fn ($f) => $f->where('name', 'like', $like)));
+        }
+        $clients = $base->orderByRaw('COALESCE(business_name, name)')->get()->keyBy('id');
+        $marking = MarkingWeek::forClients($clients->keys()->all(), $date);
+
+        // Marking chip counts follow the search and field, not the other chips.
+        $markCounts = array_fill_keys(array_keys(self::MARKING_FILTERS), 0);
+        foreach ($marking as $m) {
+            if ($k = MarkingWeek::filterKey($m['today']['state'])) {
+                $markCounts[$k]++;
+            }
+        }
+
+        $staffing = null;
+        $staff = (string) $request->input('staff', '');
+        if (isset(self::STAFF_FILTERS[$staff])) {
+            $staffing = StaffingMonth::forClients($clients->values(), $month);
+            $clients = $clients->filter(fn ($c) => in_array($staff, self::staffKeys($staffing[$c->id]), true));
+        }
+        $mark = (string) $request->input('marking', '');
+        if (isset(self::MARKING_FILTERS[$mark])) {
+            $clients = $clients->filter(fn ($c) => MarkingWeek::filterKey($marking[$c->id]['today']['state']) === $mark);
+        }
+
+        // Sorting. Month-figure columns need MonthOverview for every client; the rest do not.
+        $col = (int) data_get($request->input('order'), '0.column', 1);
+        $dir = strtolower((string) data_get($request->input('order'), '0.dir', 'asc')) === 'desc' ? -1 : 1;
+        $monthCols = [6 => 'required', 7 => 'posted', 8 => 'shortage', 9 => 'worked', 10 => 'absent'];
+        $overview = isset($monthCols[$col]) ? MonthOverview::rows($clients->values(), $month)->keyBy(fn ($r) => $r['client']->id) : null;
+        $name = fn ($c) => mb_strtolower(trim(($c->business_name ?: $c->name) . ' ' . $c->branch));
+        $key = match (true) {
+            $col === 0 => fn ($c) => [$name($c)],
+            $col === 1 => fn ($c) => [self::markRank($marking[$c->id]['today']), $name($c)],
+            $col === 2 => fn ($c) => [self::weekRank($marking[$c->id]['week']), $name($c)],
+            $col === 4 => fn ($c) => [mb_strtolower($c->field->name ?? ''), $name($c)],
+            isset($monthCols[$col]) => fn ($c) => [$overview[$c->id][$monthCols[$col]], $name($c)],
+            default => fn ($c) => [$name($c)],
+        };
+        $sorted = $clients->values()->sort(fn ($a, $b) => $dir * ($key($a)[0] <=> $key($b)[0]) ?: ($key($a)[1] ?? '') <=> ($key($b)[1] ?? ''))->values();
+
+        $recordsFiltered = $sorted->count();
+        $length = (int) $request->input('length', 25);
+        $page = $length < 0 ? $sorted : $sorted->slice(max(0, (int) $request->input('start', 0)), max(1, min($length, 2000)))->values();
+
+        $ids = $page->pluck('id')->all();
+        $overview = $overview ?: MonthOverview::rows($page, $month)->keyBy(fn ($r) => $r['client']->id);
+        $staffing = $staffing ?: StaffingMonth::forClients($page, $month);
+        $pending = $ids ? Attendance::where('status', Attendance::PENDING)->whereNull('overtime_id')->whereIn('client_id', $ids)
+            ->selectRaw('client_id, COUNT(*) as n')->groupBy('client_id')->pluck('n', 'client_id')->all() : [];
+
+        $data = $page->map(fn (Client $c) => OverviewCells::row(
+            $c, $overview[$c->id], $staffing[$c->id], $marking[$c->id], $month, (int) ($pending[$c->id] ?? 0)
+        ))->values();
+
+        return response()->json([
+            'draw' => (int) $request->input('draw', 1),
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsFiltered,
+            'data' => $data,
+            'counts' => $markCounts,
+            'date' => $date->toDateString(),
+        ]);
+    }
+
+    /** Sort key for "Today": nothing marked first, then the least marked, finished and empty last. */
+    private static function markRank(array $day): float
+    {
+        $order = [MarkingWeek::NONE => 0, MarkingWeek::PART => 1, MarkingWeek::REVIEW => 2, MarkingWeek::DONE => 3, MarkingWeek::EMPTY => 4];
+
+        return ($order[$day['state']] ?? 5) + ($day['posted'] ? $day['marked'] / $day['posted'] / 2 : 0);
+    }
+
+    /** Sort key for "This week": days so far not fully marked, most first (ascending). */
+    private static function weekRank(array $week): int
+    {
+        return -count(array_filter($week, fn ($d) => in_array($d['state'], [MarkingWeek::NONE, MarkingWeek::PART], true)));
+    }
+
+    /** The day the overview checks marking for: ?date=YYYY-MM-DD, never after today. */
+    private function markingDate(Request $request): Carbon
+    {
+        $d = (string) $request->query('date', $request->input('date', ''));
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) ? Carbon::parse($d)->startOfDay() : Carbon::today();
+
+        return $date->gt(Carbon::today()) ? Carbon::today() : $date;
     }
 
     // ---------------------------------------------------------------- one client's month

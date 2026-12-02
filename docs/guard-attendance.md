@@ -102,7 +102,7 @@ month in the old sheet's layout.
 
 | Where | What |
 |---|---|
-| Side menu › **Guard Attendance** | every client you can see (your field; head office sees all): plan, posted by shift, shortage, worked, absent, *uncovered guard-shifts* (shift slots in the plan nobody was present for, so far this month) |
+| Side menu › **Guard Attendance** | every client you can see (your field; head office sees all), in a server-side table (search by client, branch or field; paging; sorting). **Today**: guards marked out of guards posted, split day / night / rotating; any status counts (present, absent, off, sick, pass), because the point is that the supervisor has dealt with the guard. **This week**: a square per day, Monday to Sunday (green all marked, amber some, red none, blue marked but scans awaiting review, dashed not yet due). Rows with nothing marked sort first and have a red edge; chips filter by *Not marked / Partly marked / Fully marked* and by this month's staffing. *Marking for* checks an earlier day. Month columns (plan, posted by shift, shortage, worked, absent, *uncovered guard-shifts*) stay, some behind *Columns*. See `MarkingWeek` and `AttendanceController@data` |
 | Attendance › client | monthly grid, per-day cover against the plan, shift plan + history, site location (*Use my location* while standing at the post), QR poster, kiosk, ID cards, PIN / phone actions per guard |
 | Attendance › Review sign-ins | held sign-ins with the reasons and a map link; approve / reject / trust phone |
 | `/attend/{token}` | the page the QR opens (public, no login) |

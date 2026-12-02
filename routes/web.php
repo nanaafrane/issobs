@@ -102,6 +102,7 @@ Route::get('terminateClient/{id}', [ClientController::class, 'terminateClient'])
 Route::get('reinstateClient/{id}', [ClientController::class, 'clientReinstate'])->name('clients.clientReinstate');
 // Guard attendance (operations). See docs/guard-attendance.md.
 Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance.index');
+Route::get('attendance/data', [AttendanceController::class, 'data'])->name('attendance.data');
 Route::get('attendance/review', [AttendanceController::class, 'review'])->name('attendance.review');
 Route::post('attendance/review/{attendance}', [AttendanceController::class, 'decide'])->whereNumber('attendance')->name('attendance.decide');
 Route::get('attendance/{client}', [AttendanceController::class, 'show'])->whereNumber('client')->name('attendance.show');

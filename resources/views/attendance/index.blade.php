@@ -1,6 +1,7 @@
 <x-hr-dashboard>
 
   @section('css')
+    <link rel="stylesheet" href="{{ asset('libs/datatables/2.3.3/css/dataTables.dataTables.css') }}" />
     @include('attendance._styles')
   @endsection
 
@@ -16,15 +17,10 @@
           'uncovered' => $staffing->sum(fn ($s) => $s['has_plan'] ? $s['totals']['vacant_guard_shifts'] : 0), 'absent' => $rows->sum('absent'),
           'noPlan' => $rows->whereNull('plan')->count(),
       ];
-      // Filter chips: how many clients in each staffing state (one client can be short and double, etc.).
-      $filters = [
-          'all' => ['All clients', $staffing->count()],
-          'short' => ['Short', $staffing->filter(fn ($s) => $s['has_plan'] && $s['shortage'] > 0)->count()],
-          'vacant' => ['Vacant shifts', $staffing->where('status', 'vacant')->count()],
-          'double' => ['Double duty', $staffing->filter(fn ($s) => $s['totals']['double'] > 0)->count()],
-          'missing' => ['Double duty not on overtime', $staffing->filter(fn ($s) => $s['double_pay']['missing'] > 0)->count()],
-          'no_plan' => ['No plan', $staffing->where('status', 'no_plan')->count()],
-      ];
+      $isToday = $date->isToday();
+      // Column visibility: [index, label, shown by default]. Indexes match <thead> and columns[] below.
+      $optional = [[4, 'Field', true], [5, 'Plan', false], [6, 'Required', false], [7, 'Posted', false], [8, 'Shortage', true],
+                   [9, 'Worked', false], [10, 'Absent', false], [11, 'Uncovered', true], [12, 'QR', false]];
   @endphp
   <div class="container-xxl flex-grow-1 container-p-y">
       @include('attendance._flash')
@@ -32,10 +28,11 @@
       <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
           <div>
               <h4 class="mb-1">Guard attendance</h4>
-              <div class="text-muted small">Each client's shift plan, the guards posted there, and how {{ $month->format('F Y') }} is going.</div>
+              <div class="text-muted small">Who still needs marking, each client's shift plan, and how {{ $month->format('F Y') }} is going.</div>
           </div>
           <div class="d-flex gap-2 align-items-end">
               <form method="get" class="d-flex gap-2 align-items-end">
+                  <input type="hidden" name="date" value="{{ $date->toDateString() }}">
                   <div>
                       <label class="form-label small mb-1" for="month">Month</label>
                       <input type="month" id="month" name="month" class="form-control form-control-sm" value="{{ $month->format('Y-m') }}" onchange="this.form.submit()">
@@ -58,18 +55,72 @@
           <div class="alert alert-info py-2 small">{{ $tot['noPlan'] }} client(s) have no shift plan yet, so shortages can't be worked out for them. Open the client and set how many day and night guards they need.</div>
       @endif
 
-      <div class="staff-filters mb-3" role="group" aria-label="Show clients">
-          @foreach($filters as $key => [$label, $n])
-              <button type="button" class="staff-filter {{ $key === 'all' ? 'active' : '' }}" data-filter="{{ $key }}" @disabled($key !== 'all' && ! $n)>{{ $label }}<span class="n">{{ $n }}</span></button>
-          @endforeach
-      </div>
-
       <div class="card">
+          <div class="card-body pb-2">
+              <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                  <div class="flex-grow-1" style="min-width: 220px; max-width: 420px;">
+                      <label class="form-label small mb-1" for="att-search">Search</label>
+                      <div class="input-group input-group-sm">
+                          <span class="input-group-text"><i class="bx bx-search"></i></span>
+                          <input type="search" id="att-search" class="form-control" placeholder="Client, branch or field" autocomplete="off">
+                      </div>
+                  </div>
+                  <div>
+                      <label class="form-label small mb-1" for="att-date">Marking for</label>
+                      <div class="input-group input-group-sm">
+                          <button type="button" class="btn btn-outline-secondary" id="att-prev" title="Day before" aria-label="Day before"><i class="bx bx-chevron-left"></i></button>
+                          <input type="date" id="att-date" class="form-control" value="{{ $date->toDateString() }}" max="{{ now()->toDateString() }}">
+                          <button type="button" class="btn btn-outline-secondary" id="att-next" title="Day after" aria-label="Day after"><i class="bx bx-chevron-right"></i></button>
+                      </div>
+                  </div>
+                  @if($fields->count() > 1)
+                      <div>
+                          <label class="form-label small mb-1" for="att-field">Field</label>
+                          <select id="att-field" class="form-select form-select-sm">
+                              <option value="">All fields</option>
+                              @foreach($fields as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach
+                          </select>
+                      </div>
+                  @endif
+                  <div class="dropdown ms-auto">
+                      <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                          <i class="bx bx-columns"></i> Columns
+                      </button>
+                      <div class="dropdown-menu dropdown-menu-end p-2" style="min-width: 180px;">
+                          @foreach($optional as [$i, $label, $on])
+                              <label class="dropdown-item d-flex align-items-center gap-2 small mb-0">
+                                  <input type="checkbox" class="form-check-input m-0 js-col" data-col="{{ $i }}" data-default="{{ $on ? 1 : 0 }}" @checked($on)> {{ $label }}
+                              </label>
+                          @endforeach
+                      </div>
+                  </div>
+              </div>
+
+              <div class="mk-chips mb-2" role="group" aria-label="Filter by marking">
+                  <span class="mk-chips-label" id="mk-day-label">{{ $isToday ? 'Today' : $date->format('D j M') }}</span>
+                  <button type="button" class="staff-filter js-mark active" data-marking="" aria-pressed="true">All</button>
+                  @foreach(\App\Http\Controllers\AttendanceController::MARKING_FILTERS as $key => $label)
+                      <button type="button" class="staff-filter js-mark mk-chip-{{ $key }}" data-marking="{{ $key }}" aria-pressed="false">
+                          <i class="mk-dot"></i>{{ $label }}<span class="n" data-count="{{ $key }}">…</span>
+                      </button>
+                  @endforeach
+              </div>
+              <div class="mk-chips mb-2" role="group" aria-label="Filter by staffing this month">
+                  <span class="mk-chips-label">{{ $month->format('M Y') }}</span>
+                  <button type="button" class="staff-filter js-staff active" data-staff="" aria-pressed="true">All<span class="n">{{ $staffing->count() }}</span></button>
+                  @foreach(\App\Http\Controllers\AttendanceController::STAFF_FILTERS as $key => $label)
+                      <button type="button" class="staff-filter js-staff" data-staff="{{ $key }}" aria-pressed="false" @disabled(! $staffCounts[$key])>{{ $label }}<span class="n">{{ $staffCounts[$key] }}</span></button>
+                  @endforeach
+              </div>
+          </div>
+
           <div class="table-responsive">
-              <table class="table table-sm table-hover mb-0 att-overview">
+              <table id="att-table" class="table table-sm table-hover mb-0 att-overview" data-source="{{ route('attendance.data') }}" style="width: 100%;">
                   <thead class="table-light">
                       <tr>
                           <th>Client</th>
+                          <th title="Guards marked out of guards posted, by shift. Any status counts: present, absent, off, sick or pass.">{{ $isToday ? 'Today' : 'Marked' }}</th>
+                          <th>This week<br><span class="fw-normal text-muted">Mon – Sun</span></th>
                           <th>Staffing</th>
                           <th>Field</th>
                           <th class="text-center">Plan</th>
@@ -82,70 +133,132 @@
                           <th class="text-center">QR</th>
                       </tr>
                   </thead>
-                  <tbody>
-                  @forelse($rows as $r)
-                      @php($c = $r['client'])
-                      @php($st = $staffing[$c->id])
-                      <tr data-staff="{{ implode(' ', array_filter([
-                              $st['has_plan'] && $st['shortage'] > 0 ? 'short' : null, $st['status'] === 'vacant' ? 'vacant' : null,
-                              $st['totals']['double'] > 0 ? 'double' : null, $st['double_pay']['missing'] > 0 ? 'missing' : null,
-                              $st['status'] === 'no_plan' ? 'no_plan' : null])) }}">
-                          <td>
-                              <a href="{{ route('attendance.show', ['client' => $c->id, 'month' => $month->format('Y-m')]) }}" class="fw-semibold">{{ $c->business_name ?: $c->name }}</a>
-                              @if($c->branch)<div class="small text-muted">{{ $c->branch }}</div>@endif
-                          </td>
-                          <td>
-                              <x-staffing-chip :s="$st" :client="$c" />
-                              @if($st['double_pay']['missing'])<div class="small text-danger mt-1">{{ $st['double_pay']['missing'] }} double {{ $st['double_pay']['missing'] === 1 ? 'duty' : 'duties' }} with no overtime</div>@endif
-                          </td>
-                          <td class="small">{{ $c->field->name ?? '' }}</td>
-                          <td class="text-center small">{{ $r['plan'] ? $r['plan']->patternLabel() : '' }}@unless($r['plan'])<span class="badge bg-label-secondary">Not set</span>@endunless</td>
-                          <td class="text-end">{{ $r['plan'] ? $r['required_day'] . ' / ' . $r['required_night'] : '' }}</td>
-                          <td class="text-end">
-                              {{ $r['posted_by_shift']['day'] }} / {{ $r['posted_by_shift']['night'] }} / {{ $r['posted_by_shift']['rotate'] }}
-                              @if($r['posted_by_shift']['unset'])<span class="badge bg-label-warning ms-1" title="Guards posted here with no shift set">+{{ $r['posted_by_shift']['unset'] }} no shift</span>@endif
-                          </td>
-                          <td class="text-end">@if($r['plan'])<span class="{{ $r['shortage'] ? 'text-danger fw-semibold' : 'text-success' }}">{{ $r['shortage'] ?: 'Nil' }}</span>@endif</td>
-                          <td class="text-end">{{ $r['worked'] }}</td>
-                          <td class="text-end">{{ $r['absent'] ?: '' }}</td>
-                          <td class="text-end">
-                              @if($st['has_plan'])
-                                  @php($vac = $st['totals']['vacant_guard_shifts'])
-                                  <span class="{{ $vac ? 'text-warning fw-semibold' : 'text-success' }}">{{ $vac }}</span>
-                              @endif
-                              @if($r['pending'])<span class="badge bg-warning ms-1" title="Sign-ins waiting for review">{{ $r['pending'] }} ?</span>@endif
-                          </td>
-                          <td class="text-center">
-                              @if($r['has_qr'])<i class="bx bx-qr text-success" title="QR poster issued"></i>@else<span class="text-muted small">none</span>@endif
-                              @unless($r['has_site'])<i class="bx bx-map text-muted" title="Site location not set, distance not checked"></i>@endunless
-                          </td>
-                      </tr>
-                  @empty
-                      <tr><td colspan="11" class="text-center text-muted py-4">No active clients for your field.</td></tr>
-                  @endforelse
-                  </tbody>
+                  <tbody>{{-- Rows are loaded by the server-side DataTable (attendance.data). --}}</tbody>
               </table>
           </div>
+          <div class="card-footer small text-muted d-flex flex-wrap gap-3 mk-legend">
+              <span><i class="mk-sq mk-done"></i>All marked</span>
+              <span><i class="mk-sq mk-review"></i>All marked, scans awaiting review</span>
+              <span><i class="mk-sq mk-part"></i>Partly marked</span>
+              <span><i class="mk-sq mk-none"></i>Nothing marked</span>
+              <span><i class="mk-sq mk-empty"></i>No guards posted</span>
+              <span><i class="mk-sq mk-future"></i>Not yet due</span>
+          </div>
       </div>
-      <div class="text-center text-muted small py-3 d-none" id="staff-none">No clients match this filter.</div>
   </div>
   @include('partials.staffing_panel')
+  @endsection
+
+  @section('scripts')
+  <script src="{{ asset('libs/datatables/2.3.3/js/dataTables.js') }}"></script>
+  @include('partials.dt_compact')
   <script>
-  (function () {
-      var rows = document.querySelectorAll('.att-overview tbody tr[data-staff]');
-      document.querySelectorAll('.staff-filter').forEach(function (b) {
-          b.addEventListener('click', function () {
-              document.querySelectorAll('.staff-filter').forEach(function (x) { x.classList.toggle('active', x === b); });
-              var f = b.dataset.filter, shown = 0;
-              rows.forEach(function (tr) {
-                  var on = f === 'all' || (' ' + tr.dataset.staff + ' ').indexOf(' ' + f + ' ') !== -1;
-                  tr.classList.toggle('d-none', !on);
-                  if (on) { shown++; }
-              });
-              document.getElementById('staff-none').classList.toggle('d-none', shown > 0);
-          });
+  $(function () {
+      const filters = { marking: '', staff: '', field_id: '', date: $('#att-date').val() };
+      const COLS_KEY = 'att-overview-cols';
+      let savedCols = {};
+      try { savedCols = JSON.parse(localStorage.getItem(COLS_KEY) || '{}') || {}; } catch (e) { savedCols = {}; }
+
+      const table = new DataTable('#att-table', {
+          processing: true,
+          serverSide: true,
+          pageLength: 25,
+          lengthMenu: [10, 25, 50, 100, 250],
+          searchDelay: 350,
+          order: [[1, 'asc']],   // nothing marked first
+          ajax: DtCompact.ajax({
+              url: $('#att-table').data('source'),
+              data: function (d) {
+                  d.month = @json($month->format('Y-m'));
+                  d.date = filters.date;
+                  d.marking = filters.marking;
+                  d.staff = filters.staff;
+                  d.field_id = filters.field_id;
+              },
+              dataSrc: function (json) {
+                  Object.keys(json.counts || {}).forEach(function (k) { $('[data-count="' + k + '"]').text(json.counts[k]); });
+                  return json.data;
+              },
+          }),
+          columns: [
+              { data: 'client' },
+              { data: 'today' },
+              { data: 'week' },
+              { data: 'staffing', orderable: false },
+              { data: 'field' },
+              { data: 'plan', orderable: false, className: 'text-center' },
+              { data: 'required', className: 'text-end' },
+              { data: 'posted', className: 'text-end' },
+              { data: 'shortage', className: 'text-end' },
+              { data: 'worked', className: 'text-end' },
+              { data: 'absent', className: 'text-end' },
+              { data: 'uncovered', orderable: false, className: 'text-end' },
+              { data: 'qr', orderable: false, className: 'text-center' },
+          ],
+          columnDefs: [{ targets: [6, 7, 8, 9, 10], orderSequence: ['desc', 'asc'] }],
+          layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
+          language: {
+              emptyTable: 'No active clients for your field.',
+              zeroRecords: 'No clients match. Try another search or filter.',
+              info: 'Showing _START_ to _END_ of _TOTAL_ clients',
+              infoFiltered: '(of _MAX_)',
+              lengthMenu: 'Show _MENU_ clients',
+          },
       });
-  })();
+
+      // Columns: defaults, then what this browser last chose.
+      $('.js-col').each(function () {
+          const i = $(this).data('col');
+          const on = savedCols[i] !== undefined ? !!savedCols[i] : $(this).data('default') === 1;
+          this.checked = on;
+          table.column(i).visible(on, false);
+      });
+      table.columns.adjust();
+      $('.js-col').on('change', function () {
+          savedCols[$(this).data('col')] = this.checked ? 1 : 0;
+          try { localStorage.setItem(COLS_KEY, JSON.stringify(savedCols)); } catch (e) { /* private mode */ }
+          table.column($(this).data('col')).visible(this.checked);
+      });
+
+      $('#att-search').on('input', function () { table.search(this.value).draw(); });
+      $('#att-field').on('change', function () { filters.field_id = this.value; table.draw(); });
+
+      function chip(group, attr, value) {
+          filters[attr] = value;
+          $(group).each(function () {
+              const on = String($(this).data(attr)) === value;
+              $(this).toggleClass('active', on).attr('aria-pressed', on ? 'true' : 'false');
+          });
+          table.draw();
+      }
+      $('.js-mark').on('click', function () { chip('.js-mark', 'marking', String($(this).data('marking'))); });
+      $('.js-staff').on('click', function () { chip('.js-staff', 'staff', String($(this).data('staff'))); });
+
+      // Marking day: picker and arrows; never after today.
+      const today = $('#att-date').attr('max');
+      function setDate(v) {
+          if (!v || v > today) v = today;
+          filters.date = v;
+          $('#att-date').val(v);
+          $('#att-next').prop('disabled', v >= today);
+          const d = new Date(v + 'T00:00:00');
+          const label = v === today ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+          $('#mk-day-label').text(label);
+          $(table.column(1).header()).find('.dt-column-title').text(v === today ? 'Today' : label);
+          const url = new URL(window.location.href);
+          if (v === today) url.searchParams.delete('date'); else url.searchParams.set('date', v);
+          history.replaceState(null, '', url);
+          table.draw();
+      }
+      function shift(days) {
+          const d = new Date(filters.date + 'T00:00:00');
+          d.setDate(d.getDate() + days);
+          setDate(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+      }
+      $('#att-date').on('change', function () { setDate(this.value); });
+      $('#att-prev').on('click', function () { shift(-1); });
+      $('#att-next').on('click', function () { shift(1); }).prop('disabled', filters.date >= today);
+  });
   </script>
   @endsection
 </x-hr-dashboard>

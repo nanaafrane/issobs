@@ -6,6 +6,33 @@
     .att-metric.warn .v { color: #c77c02; }
     .att-overview td, .att-overview th { vertical-align: middle; white-space: nowrap; }
 
+    /* Overview: marking for the day and the week (App\Support\Attendance\MarkingWeek). */
+    .att-overview tbody tr.mk-row > td:first-child { border-left: 4px solid transparent; }
+    .att-overview tbody tr.mk-none > td:first-child { border-left-color: #ef7b7b; }
+    .att-overview tbody tr.mk-part > td:first-child { border-left-color: #f2b84b; }
+    .att-overview tbody tr.mk-review > td:first-child { border-left-color: #7cc6e6; }
+    .att-overview tbody tr.mk-none { background: #fffafa; }
+    .mk-n { font-size: .8rem; color: #8592a3; }
+    .mk-n b { font-weight: 700; }
+    .mk-n-none { color: #c62828; } .mk-n-part { color: #a86a00; } .mk-n-done { color: #1b7a3a; }
+    .mk-sep { color: #c4cad2; margin: 0 .35rem; }
+    .mk-week { display: inline-flex; gap: 3px; }
+    .mk-sq { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; background: #f1f2f4; flex: none; }
+    .mk-sq small { font-size: .6rem; line-height: 1; color: rgba(0,0,0,.45); font-weight: 600; }
+    .mk-sq.mk-done { background: #7fcf98; } .mk-sq.mk-review { background: #7cc6e6; }
+    .mk-sq.mk-part { background: #f2b84b; } .mk-sq.mk-none { background: #ef7b7b; }
+    .mk-sq.mk-empty { background: #e4e6ea; }
+    .mk-sq.mk-future { background: transparent; border: 1px dashed #c4cad2; }
+    .mk-sq.mk-future small { color: #b8bec6; }
+    .mk-sq.mk-sel { outline: 2px solid #696cff; outline-offset: 1px; }
+    .mk-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+    .mk-legend .mk-sq { width: 12px; height: 12px; border-radius: 3px; }
+    .mk-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+    .mk-chips-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: #8592a3; min-width: 5.5rem; }
+    .mk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .35rem; }
+    .mk-chip-unmarked .mk-dot { background: #ef7b7b; } .mk-chip-partial .mk-dot { background: #f2b84b; } .mk-chip-marked .mk-dot { background: #7fcf98; }
+    #att-table_wrapper .dt-length, #att-table_wrapper .dt-info, #att-table_wrapper .dt-paging { padding: .5rem 1rem; font-size: .85rem; }
+
     .att-grid { border-collapse: separate; border-spacing: 0; font-size: .78rem; }
     .att-grid th, .att-grid td { border-right: 1px solid #eceef1; border-bottom: 1px solid #eceef1; padding: .25rem .35rem; white-space: nowrap; background: #fff; }
     .att-grid thead th { position: sticky; top: 0; z-index: 2; background: #f5f5f9; text-align: center; font-weight: 600; }

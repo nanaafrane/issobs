@@ -505,6 +505,15 @@
           document.querySelector('input[name=until_month]').required = on;
       });
   });
+  // Open on today's column (from the overview, the work is usually today's).
+  (function () {
+      var th = document.querySelector('#att-grid thead th.today');
+      var box = th && th.closest('.table-responsive');
+      var name = document.querySelector('#att-grid thead .sticky-col');
+      if (box && th.offsetLeft > box.clientWidth) {
+          box.scrollLeft = th.offsetLeft - (name ? name.offsetWidth : 0) - th.offsetWidth * 3;
+      }
+  })();
   </script>
   @endsection
 </x-hr-dashboard>
