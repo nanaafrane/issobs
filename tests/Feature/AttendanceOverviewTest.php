@@ -202,4 +202,12 @@ class AttendanceOverviewTest extends TestCase
             ->assertSee('Marking for')
             ->assertSee(route('attendance.data'), false);
     }
+
+    public function test_operations_user_sees_attendance_even_when_not_in_management_menu(): void
+    {
+        $this->actingAs($this->user)->get(route('attendance.index'))
+            ->assertOk()
+            ->assertSee(route('attendance.index'), false)
+            ->assertSee('data-i18n="Attendance">Guard Attendance</div>', false);
+    }
 }

@@ -1,0 +1,1655 @@
+From b17ce81d3d8c383cc949c6a03d9782f7c66f2c63 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 19:33:50 +0000
+Subject: [PATCH] Refer to departments and roles by stable key, not ID
+
+Departments and roles get a stable key (roles.key, departments.key), so code
+no longer depends on First Watch's IDs (different at every install) or names
+(renamed on screen).
+
+- Migration keys existing rows by name; new standard-named rows get the key.
+- App\Support\Organisation: the standard set, keying by name, report.
+- Role/Department constants, idOf()/idsOf(); User::roleIs(), inDepartment(),
+  withRoleKey().
+- php artisan roles:keys: list, --set, --standard, --first-watch check.
+- OrganisationSeeder in DatabaseSeeder; sample clients only locally.
+- AccessSeeder finds renamed standard roles by key.
+- All hard-coded role/department IDs replaced; routing unchanged
+  (OrganisationRoutingTest written against the old code, passes as is).
+- Guards are role "guard" everywhere (was department 6 in two counts).
+- "Standard" badge on the Departments & Roles screen.
+- docs/organisation.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K5ksjZ1kBhra3xYgTAUTBh
+---
+ app/Console/Commands/RolesKeys.php            |  97 ++++++++++
+ .../Controllers/Auth/RegisterController.php   |   3 +-
+ app/Http/Controllers/ClientController.php     |  32 +--
+ app/Http/Controllers/EmployeeController.php   |  28 +--
+ app/Http/Controllers/HomeController.php       |   4 +-
+ .../MultiInvoiceReceiptController.php         |   6 +-
+ app/Http/Controllers/SalaryController.php     |   2 +-
+ .../Controllers/SalaryReportController.php    |   5 +-
+ app/Models/Concerns/HasStableKey.php          |  67 +++++++
+ app/Models/Department.php                     |  23 ++-
+ app/Models/Role.php                           |  21 +-
+ app/Models/User.php                           |  26 +++
+ app/Services/Receipts/ReceiptWorkflow.php     |  12 +-
+ app/Support/Dashboards/DashboardContext.php   |   7 +-
+ app/Support/Dashboards/HrDashboard.php        |   4 +-
+ .../Dashboards/OperationsDashboard.php        |   2 +-
+ app/Support/EmployeeCreator.php               |  14 +-
+ app/Support/EmployeeMovements.php             |   8 +-
+ app/Support/GoLive.php                        |   6 +-
+ .../Imports/Importers/ClientsImporter.php     |   2 +-
+ app/Support/Organisation.php                  | 183 ++++++++++++++++++
+ ...90000_add_key_to_roles_and_departments.php |  40 ++++
+ database/seeders/AccessSeeder.php             |   8 +-
+ database/seeders/DatabaseSeeder.php           |  11 +-
+ database/seeders/OrganisationSeeder.php       |  18 ++
+ docs/access-control.md                        |   4 +
+ docs/organisation.md                          |  86 ++++++++
+ resources/views/department/index.blade.php    |  12 +-
+ tests/Feature/EmployeeBulkUploadTest.php      |   2 +-
+ tests/Feature/OrganisationKeysTest.php        | 139 +++++++++++++
+ tests/Feature/OrganisationRoutingTest.php     | 130 +++++++++++++
+ 31 files changed, 925 insertions(+), 77 deletions(-)
+ create mode 100644 app/Console/Commands/RolesKeys.php
+ create mode 100644 app/Models/Concerns/HasStableKey.php
+ create mode 100644 app/Support/Organisation.php
+ create mode 100644 database/migrations/2026_12_06_090000_add_key_to_roles_and_departments.php
+ create mode 100644 database/seeders/OrganisationSeeder.php
+ create mode 100644 docs/organisation.md
+ create mode 100644 tests/Feature/OrganisationKeysTest.php
+ create mode 100644 tests/Feature/OrganisationRoutingTest.php
+
+diff --git a/app/Console/Commands/RolesKeys.php b/app/Console/Commands/RolesKeys.php
+new file mode 100644
+index 0000000..59f8b31
+--- /dev/null
++++ b/app/Console/Commands/RolesKeys.php
+@@ -0,0 +1,97 @@
++<?php
++
++namespace App\Console\Commands;
++
++use App\Models\Department;
++use App\Models\Role;
++use App\Support\Organisation;
++use Illuminate\Console\Command;
++use Illuminate\Support\Facades\DB;
++
++/**
++ * Check and fix the stable keys of departments and roles (docs/organisation.md).
++ *
++ *   php artisan roles:keys                          list every department and role with its key
++ *   php artisan roles:keys --set=role:27=admin_assistant --set=department:7=administration
++ *   php artisan roles:keys --standard               create missing standard departments / roles
++ *   php artisan roles:keys --first-watch            also check the IDs the old code hard-coded
++ *                                                   (First Watch's install only)
++ *
++ * Exit code 1 when, with --first-watch, a key is not on the ID the old code used.
++ */
++class RolesKeys extends Command
++{
++    protected $signature = 'roles:keys
++        {--set=* : kind:id=key, e.g. role:27=admin_assistant (empty key removes it: role:27=)}
++        {--standard : create the standard departments and roles that are missing}
++        {--first-watch : check the keys sit on the IDs the old code hard-coded (First Watch only)}';
++
++    protected $description = 'List, check and set the stable keys of departments and roles';
++
++    public function handle(): int
++    {
++        foreach ((array) $this->option('set') as $spec) {
++            if (! preg_match('/^(role|department):(\d+)=([a-z_]*)$/', $spec, $m)) {
++                $this->error("\"$spec\" is not kind:id=key (e.g. role:27=admin_assistant).");
++
++                return self::FAILURE;
++            }
++            [, $kind, $id, $key] = $m;
++            $model = $kind === 'role' ? Role::class : Department::class;
++            $catalogue = $kind === 'role' ? Organisation::ROLES : Organisation::DEPARTMENTS;
++            if ($key !== '' && ! isset($catalogue[$key])) {
++                $this->error("\"$key\" is not a standard $kind key: " . implode(', ', array_keys($catalogue)) . '.');
++
++                return self::FAILURE;
++            }
++            if (! $model::whereKey($id)->exists()) {
++                $this->error("No $kind has ID $id.");
++
++                return self::FAILURE;
++            }
++            DB::transaction(function () use ($model, $id, $key) {
++                if ($key !== '') {
++                    $model::where('key', $key)->where('id', '!=', $id)->update(['key' => null]);
++                }
++                $model::whereKey($id)->update(['key' => $key === '' ? null : $key]);
++            });
++            $model::flushKeys();
++            $this->info("$kind $id: key " . ($key === '' ? 'removed' : "set to $key") . '.');
++        }
++
++        if ($this->option('standard')) {
++            $created = Organisation::ensureStandardSet();
++            foreach ($created as $kind => $names) {
++                foreach ($names as $name) {
++                    $this->info("Created $kind: $name");
++                }
++            }
++        } else {
++            Organisation::assignKeysByName();
++        }
++
++        foreach (['departments' => Department::class, 'roles' => Role::class] as $label => $model) {
++            $this->line('');
++            $this->line(ucfirst($label));
++            $this->table(['ID', 'Name', 'Key', 'Users'], $model::orderBy('id')->get()->map(fn ($r) => [
++                $r->id, $r->name, $r->key ?? '-',
++                DB::table('users')->where($label === 'roles' ? 'role_id' : 'department_id', $r->id)->count(),
++            ])->all());
++        }
++
++        $firstWatch = (bool) $this->option('first-watch');
++        $problems = array_filter(Organisation::report($firstWatch), fn ($r) => $r['problem'] !== null);
++        foreach ($problems as $p) {
++            $p['serious'] ? $this->error("{$p['kind']} {$p['key']} ({$p['name']}): {$p['problem']}.")
++                : $this->line("<comment>{$p['kind']} {$p['key']} ({$p['name']}):</comment> {$p['problem']}.");
++        }
++        if (array_filter($problems, fn ($p) => $p['serious'])) {
++            $this->line('Fix with --set=kind:id=key (e.g. --set=role:27=admin_assistant), then run this again.');
++
++            return self::FAILURE;
++        }
++        $this->info($firstWatch ? 'Every key matches the IDs the old code used: routing is unchanged.' : 'Keys checked.');
++
++        return self::SUCCESS;
++    }
++}
+diff --git a/app/Http/Controllers/Auth/RegisterController.php b/app/Http/Controllers/Auth/RegisterController.php
+index bff5bb3..ea8bec4 100644
+--- a/app/Http/Controllers/Auth/RegisterController.php
++++ b/app/Http/Controllers/Auth/RegisterController.php
+@@ -70,7 +70,8 @@ protected function create(array $data)
+             'email' => $data['email'],
+             'password' => Hash::make($data['password']),
+             'phone_number'=> $data['phone_number'],
+-            'department_id' => 3,
++            // Self-registered users land in Guest, who see only the login page until HR places them.
++            'department_id' => \App\Models\Department::idOf(\App\Models\Department::GUEST),
+         ]);
+     }
+ }
+diff --git a/app/Http/Controllers/ClientController.php b/app/Http/Controllers/ClientController.php
+index 8e8b385..3268235 100644
+--- a/app/Http/Controllers/ClientController.php
++++ b/app/Http/Controllers/ClientController.php
+@@ -2,6 +2,8 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use App\Models\Department;
++use App\Models\Role;
+ use App\Models\Client;
+ use Illuminate\Http\Request;
+ use App\Http\Requests\StoreClientRequest;
+@@ -51,8 +53,8 @@ public function create()
+         $user =  Auth::user();
+ 
+         $staff =  User::all();
+-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
+-        $invoice_manager = $staff->where('department_id', '1')->where('role_id', '1');
++        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
++        $invoice_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
+         $assign_staff = [];
+ 
+         if($user->role->name == 'Admin Assistant')
+@@ -111,14 +113,14 @@ public function store(StoreClientRequest $request)
+            $client->user_id = $user_id;
+ 
+ 
+-            if(Auth::user()->role?->id == '1')
++            if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
+                 {
+                     // return "You are at head office";
+                 $client->status = 'active';
+                 $client->ho_status = 'approved';
+                 $client->user_id2 = $user_id;
+                 }
+-            if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
++            if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
+                 {
+                     // return "You are a Manager";
+                 $client->status = 'pending';
+@@ -128,7 +130,7 @@ public function store(StoreClientRequest $request)
+                 $client->bran_status = 'approved';
+                 $client->user_id1 = $user_id;
+                 }
+-            if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '27')
++            if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
+                 {
+                     // return "You are an Admin Assistance";
+                 $client->status = 'pending';
+@@ -216,7 +218,7 @@ private function clientList(string $view, \Closure $filter, bool $standardAndSta
+         }
+         if ($headOffice) {
+             $data['fields'] = Field::all();
+-            $data['totalGuards'] = employee::where('department_id', '6')->count();
++            $data['totalGuards'] = employee::whereIn('role_id', Role::idsOf(Role::GUARD))->count();
+         }
+ 
+         return view($view, $data);
+@@ -260,7 +262,7 @@ public function clientAproval(Request $request)
+         //  dd($receipts);
+         $alreadyProcessed = [];
+ 
+-        $invoice_manager =  User::where('department_id', '1')->where('role_id', '1')->first();
++        $invoice_manager =  User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->first();
+         $user = Auth::user();
+ 
+         // $invoice_manager = $staff->;
+@@ -402,14 +404,13 @@ public function edit(Client $client)
+         // Employees assigned to this client (based on employee.client_id)
+         // $attachedEmployees = employee::where('client_id', $client->id)->where('status', 'Active')->get();
+ 
+-        // Available employees (not assigned to this client) — limit to guards (department_id = 6) and active status
++        // Available employees (not assigned to this client) — limit to guards and active status
+         // $availableEmployees = employee::where(function($q) use ($client) {
+         //     $q->where('client_id', '!=', $client->id)->orWhereNull('client_id');
+-        // })->where('department_id', 6)->where('status', 'Active')->get();
+         $user = Auth::user();
+         $staff =  User::all();
+-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
+-        $finance_manager = $staff->where('department_id', '1')->where('role_id', '1');
++        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
++        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
+         $assign_staff = [];
+         // dd($manager);
+         if($user->role->name == 'Admin Assistant')
+@@ -489,7 +490,7 @@ public function terminateClient(Request $request, int $id)
+         $client->status_date = $month->format('Y-m-d');
+         $user_id = Auth::id();
+ 
+-        if(Auth::user()->role?->id == '1')
++        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
+             {
+                 // return "You are at head office";
+             // $client->status = 'terminated';
+@@ -502,7 +503,7 @@ public function terminateClient(Request $request, int $id)
+             return redirect('clientTerminated')->with('info', $client->id. ' '.'Client Has Been Terminated !.');
+ 
+             }
+-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
++        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
+             {
+                 // return "You are a Manager";
+             // $client->status = 'pending';
+@@ -580,7 +581,6 @@ public function destroy(Client $client)
+      */
+     public function clientAttachGuards($client_id)
+     {
+-    //    $guards =  employee::where('client_id',$id)->where('department_id', 6)->where('status', 'Active')->get();
+ 
+     //    if($guards->isEmpty())
+     //    {
+@@ -602,7 +602,7 @@ public function clientReinstate(Request $request, int $id)
+         $client->status_date = $month;
+         $user_id = Auth::id();
+ 
+-        if(Auth::user()->role?->id == '1')
++        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
+             {
+                 // return "You are at head office";
+             $client->status = 'active';
+@@ -611,7 +611,7 @@ public function clientReinstate(Request $request, int $id)
+             $client->ho_date = $month;
+             $client->user_id2 = $user_id;
+             }
+-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
++        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
+             {
+                 // return "You are a Manager";
+             $client->status = 're-instate';
+diff --git a/app/Http/Controllers/EmployeeController.php b/app/Http/Controllers/EmployeeController.php
+index 9f6afa8..4827bf4 100644
+--- a/app/Http/Controllers/EmployeeController.php
++++ b/app/Http/Controllers/EmployeeController.php
+@@ -549,8 +549,8 @@ public function create()
+         $staff =  User::all();
+         $user =  Auth::user();
+ 
+-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
+-        $headOfficemanager = $staff->whereIn('department_id', ['1','4'])->whereIn('role_id', ['1','3']);
++        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
++        $headOfficemanager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS, Department::HR))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER, Role::MANAGER));
+         $assign_staff = [];
+ 
+         if($user->role->name == 'Admin Assistant')
+@@ -625,7 +625,7 @@ public function EmpViewPayInfo($id)
+ 
+     public function EmpSalary($id)
+     {
+-        if(Auth::user()->role?->id == '2' || Auth::user()->role?->id == '3')
++        if(Auth::user()->roleIs(Role::FINANCE_MANAGER, Role::MANAGER))
+             {
+                 $employee = employee::with('salaries.client')->findOrFail($id);
+                 return view('employees.salaries', compact('employee'));
+@@ -739,8 +739,8 @@ public function show(employee $employee)
+ 
+         $user = Auth::user();
+         $staff =  User::all();
+-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
+-        $finance_manager = $staff->where('department_id', '1')->where('role_id', '1');
++        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
++        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
+         $assign_staff = [];
+         // dd($manager);
+         if($user->role->name == 'Admin Assistant')
+@@ -777,8 +777,8 @@ public function edit(employee $employee)
+ 
+         $user = Auth::user();
+         $staff =  User::all();
+-        $manager = $staff->where('department_id', '7')->where('role_id', '3');
+-        $finance_manager = $staff->where('department_id', '1')->where('role_id', '1');
++        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
++        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
+         $assign_staff = [];
+         // dd($manager);
+         if($user->role->name == 'Admin Assistant')
+@@ -884,13 +884,13 @@ public function update(UpdateemployeeRequest $request, employee $employee)
+         // record). Re-instating is done with "Re-instate". Same rule as bulk update.
+         $statusBeforeEdit = $employee->getOriginal('status');
+ 
+-        if(Auth::user()->role?->id == '1')
++        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
+             {
+                 $employee->status = 'Active';
+                $employee->ho_status = 'approved';
+                $employee->user_id2 = $user_id;
+             }
+-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '3')
++        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
+             {
+                $employee->ho_status = 'pending';
+                $employee->user_id2 = $staff;
+@@ -899,7 +899,7 @@ public function update(UpdateemployeeRequest $request, employee $employee)
+                $employee->bran_status = 'approved';
+                $employee->user_id1 = $user_id;
+             }
+-        if(Auth::user()->department?->id == '7' && Auth::user()->role?->id == '27')
++        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
+             {
+                $employee->ho_status = null;
+                $employee->bran_status = 'pending';
+@@ -910,7 +910,7 @@ public function update(UpdateemployeeRequest $request, employee $employee)
+ 
+             }
+ 
+-        if(Auth::user()->department?->id == '4' && Auth::user()->role?->id == '27')
++        if(Auth::user()->inDepartment(Department::HR) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
+             {
+                $employee->ho_status = null;
+                $employee->bran_status = 'pending';
+@@ -949,7 +949,7 @@ public function GuardClient($id)
+     {
+ 
+ 
+-       $guards =  employee::where('client_id',$id)->where('department_id', 6)->where('status', 'Active')->get();
++       $guards =  employee::where('client_id',$id)->whereIn('role_id', Role::idsOf(Role::GUARD))->where('status', 'Active')->get();
+ 
+        if($guards->isEmpty())
+        {
+@@ -1031,7 +1031,7 @@ public function employeeReinstate(Request $request, $id)
+ 
+     /**
+      * Terminate or re-instate, with the effective date, the reason and who asked.
+-     * Head office (role 1) decides at once; anyone else's request waits for head office
++     * Head office (the invoice officer) decides at once; anyone else's request waits for head office
+      * on the pending page (approve = it counts, decline = the employee's status is put back).
+      * Recorded in employee_movements (the HR movements report), never in nrrit.
+      */
+@@ -1245,7 +1245,7 @@ public function employeesAproval(Request $request)
+         $declined = [];
+         $approvedMoves = [];
+ 
+-        $invoice_manager =  User::where('department_id', '1')->where('role_id', '1')->first();
++        $invoice_manager =  User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->first();
+         $user = Auth::user();
+ 
+         // The buttons on the pending page are shown by role; check the same here, so a
+diff --git a/app/Http/Controllers/HomeController.php b/app/Http/Controllers/HomeController.php
+index b6bff0a..8f16ef8 100644
+--- a/app/Http/Controllers/HomeController.php
++++ b/app/Http/Controllers/HomeController.php
+@@ -36,11 +36,11 @@ public function index(Request $request)
+     {
+         $user = Auth::user();
+ 
+-        if ($user->department?->name == 'Guest') {
++        if ($user->inDepartment(Department::GUEST)) {
+             return view('auth.login');
+         }
+ 
+-        if ($user->department?->name == 'System') {
++        if ($user->inDepartment(Department::SYSTEM)) {
+             // The old system.dashboard view was given no data (500 "Undefined variable
+             // $sum_invoices"). System users open on the System console.
+             return redirect()->route('system.index');
+diff --git a/app/Http/Controllers/MultiInvoiceReceiptController.php b/app/Http/Controllers/MultiInvoiceReceiptController.php
+index 130b5f3..5a34a89 100644
+--- a/app/Http/Controllers/MultiInvoiceReceiptController.php
++++ b/app/Http/Controllers/MultiInvoiceReceiptController.php
+@@ -2,6 +2,8 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use App\Models\Department;
++use App\Models\Role;
+ use App\Http\Requests\StoreMultiInvoiceReceiptRequest;
+ use App\Models\Bank;
+ use App\Models\Client;
+@@ -220,11 +222,11 @@ private function assignableStaff()
+         $staff = User::all();
+ 
+         if ($user?->role?->name == 'Admin Assistant') {
+-            return $staff->where('department_id', '7')->where('role_id', '3')
++            return $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER))
+                 ->filter(fn ($u) => $u->field_id == $user->field_id);
+         }
+         if ($user?->role?->name == 'Manager') {
+-            return $staff->where('department_id', '1')->where('role_id', '2');
++            return $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::FINANCE_MANAGER));
+         }
+ 
+         return collect();
+diff --git a/app/Http/Controllers/SalaryController.php b/app/Http/Controllers/SalaryController.php
+index 76393af..0190f07 100644
+--- a/app/Http/Controllers/SalaryController.php
++++ b/app/Http/Controllers/SalaryController.php
+@@ -1365,7 +1365,7 @@ public function store(StoreSalaryRequest $request)
+             'branch' => $employee->paymentInfo?->branch,
+             'basic_salary' => $employee->basic_salary,
+             'allowances' => $employee->allowances,
+-            'payment_status' => ((int) $employee->role_id === 7 && ! isset($invoicedClients[$employee->client_id])) ? 'rejected' : 'pending',
++            'payment_status' => ((int) $employee->role_id === Role::idOrNull(Role::GUARD) && ! isset($invoicedClients[$employee->client_id])) ? 'rejected' : 'pending',
+             'user_id' => Auth::id(),
+             'created_at' => $now,
+             'updated_at' => $now,
+diff --git a/app/Http/Controllers/SalaryReportController.php b/app/Http/Controllers/SalaryReportController.php
+index 7b1ae37..7c3973a 100644
+--- a/app/Http/Controllers/SalaryReportController.php
++++ b/app/Http/Controllers/SalaryReportController.php
+@@ -287,13 +287,14 @@ private function categoryEconomics(Carbon $from, Carbon $to)
+         $catMap = DB::table('categories')->whereBetween('category_month', $range)
+             ->selectRaw('client_id, category_month, MIN(name) as name')->groupBy('client_id', 'category_month');
+ 
++        $guardRole = (int) (\App\Models\Role::idOrNull(\App\Models\Role::GUARD) ?? 0); // an int: safe inside the SQL
+         $payroll = DB::table('salaries')
+             ->joinSub($catMap, 'c', fn ($j) => $j->on('c.client_id', '=', 'salaries.client_id')->on('c.category_month', '=', 'salaries.salary_month'))
+             ->whereBetween('salaries.salary_month', $range)
+             ->selectRaw("c.name,
+                 COUNT(DISTINCT CASE WHEN salaries.payment_status IN {$live} THEN salaries.client_id END) as clients,
+                 COUNT(CASE WHEN salaries.payment_status IN {$live} THEN 1 END) as payslips,
+-                COUNT(CASE WHEN salaries.payment_status IN {$live} AND salaries.role_id = 7 THEN 1 END) as guard_payslips,
++                COUNT(CASE WHEN salaries.payment_status IN {$live} AND salaries.role_id = {$guardRole} THEN 1 END) as guard_payslips,
+                 COALESCE(SUM(CASE WHEN salaries.payment_status IN {$live} THEN salaries.net_salary END),0) as net,
+                 COALESCE(SUM(CASE WHEN salaries.payment_status IN {$live} THEN salaries.net_salary END),0) as ctc")
+             ->groupBy('c.name')->get()->keyBy('name');
+@@ -366,7 +367,7 @@ private function dataQuality(Carbon $from, Carbon $to): array
+             ['label' => 'Bank payments missing bank or account number', 'count' => $q()->whereRaw("LOWER(TRIM(payment_type)) = 'bank'")->where(fn ($w) => $w->whereNull('bank_id')->orWhereNull('account_number')->orWhere('account_number', ''))->count()],
+             ['label' => 'Payroll rows with no client', 'count' => $q()->whereNull('client_id')->count()],
+             ['label' => 'Payroll rows with net salary not yet computed', 'count' => $q()->whereRaw('payment_status IN '.self::LIVE)->whereNull('net_salary')->count()],
+-            ['label' => 'Guards rejected (client not invoiced)', 'count' => $q()->where('payment_status', 'rejected')->where('role_id', 7)->count()],
++            ['label' => 'Guards rejected (client not invoiced)', 'count' => $q()->where('payment_status', 'rejected')->whereIn('role_id', \App\Models\Role::idsOf(\App\Models\Role::GUARD))->count()],
+             ['label' => 'Duplicate payslips (same employee, same month)', 'count' => DB::query()->fromSub(
+                 $q()->selectRaw('employee_id, salary_month')->groupBy('employee_id', 'salary_month')->havingRaw('COUNT(*) > 1'), 'd'
+             )->count()],
+diff --git a/app/Models/Concerns/HasStableKey.php b/app/Models/Concerns/HasStableKey.php
+new file mode 100644
+index 0000000..9e3966d
+--- /dev/null
++++ b/app/Models/Concerns/HasStableKey.php
+@@ -0,0 +1,67 @@
++<?php
++
++namespace App\Models\Concerns;
++
++use RuntimeException;
++
++/**
++ * A stable key on a department or role ("finance_manager", "hr"): what code refers to it by,
++ * the same at every company's install, unchanged when people rename it on screen. It is set
++ * by App\Support\Organisation (migration, seeder, php artisan roles:keys), never by a form.
++ * docs/organisation.md
++ */
++trait HasStableKey
++{
++    /** @var array<class-string, array<string, int>> */
++    private static array $keyIds = [];
++
++    /** The ID of the row with this key at this install. Throws when no row has it. */
++    public static function idOf(string $key): int
++    {
++        $id = self::idOrNull($key);
++        if ($id === null) {
++            throw new RuntimeException(class_basename(static::class) . " \"$key\" is missing at this install. Run: php artisan roles:keys");
++        }
++
++        return $id;
++    }
++
++    public static function idOrNull(string $key): ?int
++    {
++        if (! isset(self::$keyIds[static::class])) {
++            self::$keyIds[static::class] = static::query()->whereNotNull('key')->pluck('id', 'key')->map(fn ($id) => (int) $id)->all();
++        }
++
++        return self::$keyIds[static::class][$key] ?? null;
++    }
++
++    /** @param string ...$keys @return list<int> IDs of those keys that exist */
++    public static function idsOf(string ...$keys): array
++    {
++        return array_values(array_filter(array_map(fn ($k) => self::idOrNull($k), $keys)));
++    }
++
++    public static function flushKeys(): void
++    {
++        unset(self::$keyIds[static::class]);
++    }
++
++    /** Is this row one of these keys? */
++    public function hasKey(string ...$keys): bool
++    {
++        return $this->key !== null && in_array($this->key, $keys, true);
++    }
++
++    protected static function bootHasStableKey(): void
++    {
++        // A new "Guard" (or other standard name) gets the standard key, if no row has it yet.
++        // Renaming later never changes a key.
++        static::creating(function ($model) {
++            if ($model->key === null) {
++                $model->key = \App\Support\Organisation::freeKeyForName($model);
++            }
++        });
++        static::saved(fn () => static::flushKeys());
++        static::deleted(fn () => static::flushKeys());
++    }
++}
+diff --git a/app/Models/Department.php b/app/Models/Department.php
+index e2efab9..58ae533 100644
+--- a/app/Models/Department.php
++++ b/app/Models/Department.php
+@@ -2,17 +2,28 @@
+ 
+ namespace App\Models;
+ 
++use App\Models\Concerns\HasStableKey;
+ use Illuminate\Database\Eloquent\Model;
+ 
++/**
++ * A department. Code refers to the standard ones by key (Department::HR), never by ID or
++ * name: see App\Support\Organisation and docs/organisation.md.
++ */
+ class Department extends Model
+ {
+-    //
++    use HasStableKey;
++
++    public const SYSTEM = 'system';
++    /** Self-registered users, who see only the login page until placed. */
++    public const GUEST = 'guest';
++    public const ACCOUNTS = 'accounts';
++    public const HR = 'hr';
++    public const OPERATIONS = 'operations';
++    /** The field offices. */
++    public const ADMINISTRATION = 'administration';
++
++    // "key" is not fillable on purpose: forms never set it.
+     protected $fillable = [
+         'name'
+     ];
+-
+-    // public function roles()
+-    // {
+-    //     return $this->hasMany(Role::class);
+-    // }
+ }
+diff --git a/app/Models/Role.php b/app/Models/Role.php
+index d473eac..0111d0a 100644
+--- a/app/Models/Role.php
++++ b/app/Models/Role.php
+@@ -2,11 +2,29 @@
+ 
+ namespace App\Models;
+ 
++use App\Models\Concerns\HasStableKey;
+ use Illuminate\Database\Eloquent\Model;
+ 
++/**
++ * A role. Code refers to the standard ones by key (Role::FINANCE_MANAGER), never by ID or
++ * name: see App\Support\Organisation and docs/organisation.md.
++ */
+ class Role extends Model
+ {
+-    //
++    use HasStableKey;
++
++    public const INVOICE_OFFICER = 'invoice_officer';
++    public const FINANCE_MANAGER = 'finance_manager';
++    public const MANAGER = 'manager';
++    public const ADMIN_ASSISTANT = 'admin_assistant';
++    public const OFFICER = 'officer';
++    public const DIRECTOR = 'director';
++    public const INTERNAL_AUDITOR = 'internal_auditor';
++    public const GUARD = 'guard';
++    public const DRIVER = 'driver';
++    public const RIDER = 'rider';
++
++    // "key" is not fillable on purpose: forms never set it.
+     protected $fillable = [
+         'name',
+         'department_id'
+@@ -16,5 +34,4 @@ public function department()
+     {
+         return $this->belongsTo(Department::class);
+     }
+-
+ }
+diff --git a/app/Models/User.php b/app/Models/User.php
+index 11ac171..a4be7ea 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -112,6 +112,32 @@ public function hasPermission($department)
+         return false;
+     }
+ 
++    /**
++     * Does the user's role have one of these keys? $user->roleIs(Role::MANAGER).
++     * For what a role IS. For what someone MAY DO, use canDo() (docs/organisation.md).
++     */
++    public function roleIs(string ...$keys): bool
++    {
++        return (bool) $this->role?->hasKey(...$keys);
++    }
++
++    /** Is the user in one of these departments (by key)? $user->inDepartment(Department::HR). */
++    public function inDepartment(string ...$keys): bool
++    {
++        return (bool) $this->department?->hasKey(...$keys);
++    }
++
++    /** Users with this role key, optionally only in these departments (by key). */
++    public function scopeWithRoleKey($query, string|array $roles, string|array|null $departments = null)
++    {
++        $query->whereIn('role_id', \App\Models\Role::idsOf(...(array) $roles) ?: [0]);
++        if ($departments !== null) {
++            $query->whereIn('department_id', \App\Models\Department::idsOf(...(array) $departments) ?: [0]);
++        }
++
++        return $query;
++    }
++
+     public function hasRole(array $roles)
+     {
+         if (! $this->role) {
+diff --git a/app/Services/Receipts/ReceiptWorkflow.php b/app/Services/Receipts/ReceiptWorkflow.php
+index 4692dba..ff88430 100644
+--- a/app/Services/Receipts/ReceiptWorkflow.php
++++ b/app/Services/Receipts/ReceiptWorkflow.php
+@@ -2,6 +2,8 @@
+ 
+ namespace App\Services\Receipts;
+ 
++use App\Models\Department;
++use App\Models\Role;
+ use App\Models\category;
+ use App\Models\Client;
+ use App\Models\Invoice;
+@@ -18,8 +20,8 @@ class ReceiptWorkflow
+     /**
+      * Same routing as ReceiptController::createReceipt():
+      *  - Finance Manager (role 2): approved at head office straight away.
+-     *  - Branch Manager (dept 7, role 3): branch approved, head office pending with $staff.
+-     *  - Branch staff (dept 7, role 27): branch + collector pending, assigned to $staff.
++     *  - Branch Manager (Administration, Manager): branch approved, head office pending with $staff.
++     *  - Branch staff (Administration, Admin Assistant): branch + collector pending, assigned to $staff.
+      */
+     public function applyApproval(Receipt $receipt, $staff = null): void
+     {
+@@ -33,13 +35,13 @@ public function applyApproval(Receipt $receipt, $staff = null): void
+ 
+             return;
+         }
+-        if ($user?->department?->id == '7' && $user?->role?->id == '3') {
++        if ($user?->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::MANAGER)) {
+             $receipt->ho_status = 'pending';
+             $receipt->user_id2 = $staff;
+             $receipt->bran_status = 'approved';
+             $receipt->user_id1 = $userId;
+         }
+-        if ($user?->department?->id == '7' && $user?->role?->id == '27') {
++        if ($user?->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::ADMIN_ASSISTANT)) {
+             $receipt->bran_status = 'pending';
+             $receipt->user_id1 = $staff;
+             $receipt->coll_status = 'pending';
+@@ -79,7 +81,7 @@ public function applyEditApproval(Receipt $receipt): void
+     /** Head-office approvers (role 2 / config/access.php): their receipts and edits need no approval. */
+     public static function isHeadOfficeApprover($user): bool
+     {
+-        return $user && ($user->role?->id == '2' || \App\Support\Access\HeadOffice::isApprover($user));
++        return $user && ($user->roleIs(Role::FINANCE_MANAGER) || \App\Support\Access\HeadOffice::isApprover($user));
+     }
+ 
+     /** Only receipts approved at head office reach the bank accounts and Bank Deposit. */
+diff --git a/app/Support/Dashboards/DashboardContext.php b/app/Support/Dashboards/DashboardContext.php
+index 07bffea..a45407a 100644
+--- a/app/Support/Dashboards/DashboardContext.php
++++ b/app/Support/Dashboards/DashboardContext.php
+@@ -52,8 +52,11 @@ class DashboardContext
+     /** Same periods, names and calendar rules as the receipts report. */
+     public const PERIODS = ReceiptReport::PERIODS;
+ 
+-    /** The role every guard has (the id the rest of the system already uses for guards). */
+-    public const GUARD_ROLE_ID = 7;
++    /** The guard role's ID at this install (0 when there is none, which matches no one). */
++    public static function guardRoleId(): int
++    {
++        return \App\Models\Role::idOrNull(\App\Models\Role::GUARD) ?? 0;
++    }
+ 
+     /** Roles that see the company-wide figures on every dashboard they can open. */
+     public const HEAD_OFFICE_ROLES = ['Invoice', 'Finance Manager', 'Director', 'Internal Auditor'];
+diff --git a/app/Support/Dashboards/HrDashboard.php b/app/Support/Dashboards/HrDashboard.php
+index 1fabdd5..5bc2b6e 100644
+--- a/app/Support/Dashboards/HrDashboard.php
++++ b/app/Support/Dashboards/HrDashboard.php
+@@ -107,7 +107,7 @@ private static function workforce(DashboardContext $ctx): array
+             ->when($ctx->fieldIds !== null, fn ($q) => $q->whereIn('employees.field_id', $ctx->fieldIds ?: [0]));
+ 
+         $total = $active()->count();
+-        $guards = $active()->where('role_id', DashboardContext::GUARD_ROLE_ID)->count();
++        $guards = $active()->where('role_id', DashboardContext::guardRoleId())->count();
+ 
+         $gender = $active()->selectRaw("LOWER(COALESCE(NULLIF(TRIM(gender), ''), 'not recorded')) as gender_key, COUNT(*) as cnt")
+             ->groupBy('gender_key')->pluck('cnt', 'gender_key')
+@@ -128,7 +128,7 @@ private static function workforce(DashboardContext $ctx): array
+         usort($missing, fn ($a, $b) => $b['value'] <=> $a['value']);
+ 
+         // Guards not posted to any client: on the books but not on a roster.
+-        $unposted = $active()->where('role_id', DashboardContext::GUARD_ROLE_ID)->whereNull('client_id')->count();
++        $unposted = $active()->where('role_id', DashboardContext::guardRoleId())->whereNull('client_id')->count();
+ 
+         return [
+             'active' => $total,
+diff --git a/app/Support/Dashboards/OperationsDashboard.php b/app/Support/Dashboards/OperationsDashboard.php
+index 4a52bf7..89548d9 100644
+--- a/app/Support/Dashboards/OperationsDashboard.php
++++ b/app/Support/Dashboards/OperationsDashboard.php
+@@ -202,7 +202,7 @@ private static function clientRows(DashboardContext $ctx, $clients)
+ 
+     private static function guards(DashboardContext $ctx): array
+     {
+-        $byOffice = DB::table('employees')->where('role_id', DashboardContext::GUARD_ROLE_ID)
++        $byOffice = DB::table('employees')->where('role_id', DashboardContext::guardRoleId())
+             ->when($ctx->fieldIds !== null, fn ($q) => $q->whereIn('field_id', $ctx->fieldIds ?: [0]))
+             ->selectRaw("COALESCE(field_id, 0) as office_id,
+                 SUM(CASE WHEN status IN ('Active','Re-Instate') THEN 1 ELSE 0 END) as active_cnt,
+diff --git a/app/Support/EmployeeCreator.php b/app/Support/EmployeeCreator.php
+index 7f828ae..84be468 100644
+--- a/app/Support/EmployeeCreator.php
++++ b/app/Support/EmployeeCreator.php
+@@ -2,6 +2,8 @@
+ 
+ namespace App\Support;
+ 
++use App\Models\Department;
++use App\Models\Role;
+ use App\Models\Client;
+ use App\Models\employee;
+ use App\Models\Field;
+@@ -42,18 +44,16 @@ public static function hasColumn(string $table, string $column): bool
+      */
+     public static function workflowFor(User $user, bool $forUpdate = false): ?array
+     {
+-        $role = (string) $user->role?->id;
+-        $dept = (string) $user->department?->id;
+         $w = [];
+ 
+-        if ($role === '1') {
++        if ($user->roleIs(Role::INVOICE_OFFICER)) {
+             $w = ['status' => 'Active', 'ho_status' => 'approved', 'user_id2' => $user->id];
+         }
+-        if ($dept === '7' && $role === '3') {
++        if ($user->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::MANAGER)) {
+             $w = array_merge($w, ['ho_status' => 'pending', 'user_id2' => 'APPROVER', 'status' => 'Pending',
+                 'bran_status' => 'approved', 'user_id1' => $user->id]);
+         }
+-        if (($dept === '7' || $dept === '4') && $role === '27') {
++        if ($user->inDepartment(Department::ADMINISTRATION, Department::HR) && $user->roleIs(Role::ADMIN_ASSISTANT)) {
+             $w = array_merge($w, ['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending',
+                 'assit_status' => 'pending']);
+             if ($forUpdate) {
+@@ -88,10 +88,10 @@ public static function approversFor(User $user): Collection
+         $staff = User::all();
+         $list = collect();
+         if ($user->role?->name === 'Admin Assistant') {
+-            $list = $staff->where('department_id', '7')->where('role_id', '3');
++            $list = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
+         }
+         if ($user->role?->name === 'Manager') {
+-            $list = $staff->whereIn('department_id', ['1', '4'])->whereIn('role_id', ['1', '3']);
++            $list = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS, Department::HR))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER, Role::MANAGER));
+         }
+ 
+         // The form shows only approvers in the user's own field office, except for Managers.
+diff --git a/app/Support/EmployeeMovements.php b/app/Support/EmployeeMovements.php
+index b56a338..50ff217 100644
+--- a/app/Support/EmployeeMovements.php
++++ b/app/Support/EmployeeMovements.php
+@@ -2,6 +2,8 @@
+ 
+ namespace App\Support;
+ 
++use App\Models\Department;
++use App\Models\Role;
+ use App\Models\employee;
+ use App\Models\EmployeeMovement;
+ use App\Models\User;
+@@ -62,19 +64,19 @@ public static function reasonLabel(?string $reason): string
+ 
+     /**
+      * Who decides terminations / re-instatements at once (and approves other people's
+-     * requests): head office (role 1, Invoice) and an HR manager - the same people who
++     * requests): head office (the invoice officer) and an HR manager - the same people who
+      * approve on the pending employees page. Anyone else's request waits for them.
+      */
+     public static function canDecide(?User $user): bool
+     {
+-        return $user !== null && ((string) $user->role?->id === '1' || $user->hasRole(['Invoice'])
++        return $user !== null && ($user->roleIs(Role::INVOICE_OFFICER) || $user->hasRole(['Invoice'])
+             || ($user->hasRole(['Manager']) && $user->hasPermission('HR')));
+     }
+ 
+     /** The head-office user a request is assigned to when the requester picks nobody. */
+     public static function defaultApprover(): ?int
+     {
+-        $id = User::where('department_id', '1')->where('role_id', '1')->value('id');
++        $id = User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->value('id');
+ 
+         return $id ? (int) $id : null;
+     }
+diff --git a/app/Support/GoLive.php b/app/Support/GoLive.php
+index 82b532a..a55b92c 100644
+--- a/app/Support/GoLive.php
++++ b/app/Support/GoLive.php
+@@ -143,11 +143,9 @@ public static function signatures(): array
+     /** Which sign-off this user can give, or null. */
+     public static function slotFor(User $user): ?string
+     {
+-        $role = mb_strtolower(trim((string) $user->role?->name));
+-
+         return match (true) {
+-            $role === 'finance manager' => 'finance',
+-            $role === 'director' => 'director',
++            $user->roleIs(\App\Models\Role::FINANCE_MANAGER) => 'finance',
++            $user->roleIs(\App\Models\Role::DIRECTOR) => 'director',
+             default => null,
+         };
+     }
+diff --git a/app/Support/Imports/Importers/ClientsImporter.php b/app/Support/Imports/Importers/ClientsImporter.php
+index e1a720d..971819d 100644
+--- a/app/Support/Imports/Importers/ClientsImporter.php
++++ b/app/Support/Imports/Importers/ClientsImporter.php
+@@ -244,7 +244,7 @@ public function save(array $result, User $user, DataImport $import): int
+         }
+         $client->state_institution = $d['state_institution'] ? 1 : 0;
+         $client->guards = (string) ($d['day_guards'] + $d['night_guards']);
+-        // A running contract: active and approved at head office, as when role 1 adds a client.
++        // A running contract: active and approved at head office, as when the invoice officer adds a client.
+         $client->status = 'active';
+         $client->ho_status = 'approved';
+         $client->user_id = $user->id;
+diff --git a/app/Support/Organisation.php b/app/Support/Organisation.php
+new file mode 100644
+index 0000000..24fc67d
+--- /dev/null
++++ b/app/Support/Organisation.php
+@@ -0,0 +1,183 @@
++<?php
++
++namespace App\Support;
++
++use App\Models\Department;
++use App\Models\Role;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use Illuminate\Support\Str;
++
++/**
++ * The standard departments and roles every ISSOBS install has, each with a stable key.
++ *
++ * Code refers to a department or role by its key (Role::GUARD, Department::HR), never by
++ * its ID (which differs at every company's install) or its name (which people rename on
++ * the Departments & Roles screen). Keys say what a role IS (a guard, the Finance Manager);
++ * what someone MAY DO is a permission (docs/access-control.md).
++ *
++ * A company can add its own departments and roles; those have no key.
++ * docs/organisation.md
++ */
++final class Organisation
++{
++    /** key => [name, other names it is known by] */
++    public const DEPARTMENTS = [
++        Department::SYSTEM => ['System', []],
++        Department::GUEST => ['Guest', ['Guests']],
++        Department::ACCOUNTS => ['Accounts', ['Finance', 'Accounts Department']],
++        Department::HR => ['HR', ['Human Resources', 'Human Resource']],
++        Department::OPERATIONS => ['Operations', ['Operation']],
++        Department::ADMINISTRATION => ['Administration', ['Admin', 'Field Offices']],
++    ];
++
++    /** key => [name, other names, department key for a new install] */
++    public const ROLES = [
++        Role::INVOICE_OFFICER => ['Invoice', ['Invoice Officer', 'Invoicing'], Department::ACCOUNTS],
++        Role::FINANCE_MANAGER => ['Finance Manager', [], Department::ACCOUNTS],
++        Role::MANAGER => ['Manager', [], null],
++        Role::ADMIN_ASSISTANT => ['Admin Assistant', ['Administrative Assistant'], null],
++        Role::OFFICER => ['Officer', [], null],
++        Role::DIRECTOR => ['Director', [], Department::ADMINISTRATION],
++        Role::INTERNAL_AUDITOR => ['Internal Auditor', ['Auditor'], Department::ACCOUNTS],
++        Role::GUARD => ['Guard', ['Security Guard', 'Guards'], Department::OPERATIONS],
++        Role::DRIVER => ['Driver', [], Department::OPERATIONS],
++        Role::RIDER => ['Rider', ['Dispatch Rider'], Department::OPERATIONS],
++    ];
++
++    /**
++     * What First Watch's code used to hard-code, by ID, before keys (December 2026). The
++     * roles:keys command checks that the keys on those IDs match, so the routing that the
++     * IDs drove (who approves new employees, clients and receipts) is unchanged.
++     */
++    public const FIRST_WATCH_IDS = [
++        'departments' => [1 => Department::ACCOUNTS, 3 => Department::GUEST, 4 => Department::HR, 6 => Department::OPERATIONS, 7 => Department::ADMINISTRATION],
++        'roles' => [1 => Role::INVOICE_OFFICER, 2 => Role::FINANCE_MANAGER, 3 => Role::MANAGER, 7 => Role::GUARD, 27 => Role::ADMIN_ASSISTANT],
++    ];
++
++    /** Lower case, single spaces: "  FINANCE  manager " == "finance manager". */
++    public static function normalise(?string $name): string
++    {
++        return trim(preg_replace('/\s+/', ' ', Str::lower((string) $name)));
++    }
++
++    /**
++     * Give every standard department and role that has no key yet its key, found by name
++     * (or a known other name). Never changes a key already set, never takes a key another
++     * row has. Returns what it set: ["roles" => [id => key], "departments" => [...]].
++     */
++    public static function assignKeysByName(): array
++    {
++        $set = ['departments' => [], 'roles' => []];
++        foreach (['departments' => [Department::class, self::DEPARTMENTS], 'roles' => [Role::class, self::ROLES]] as $kind => [$model, $catalogue]) {
++            if (! Schema::hasColumn((new $model())->getTable(), 'key')) {
++                continue;
++            }
++            $taken = $model::whereNotNull('key')->pluck('key')->flip()->all();
++            $rows = $model::whereNull('key')->get(['id', 'name']);
++            foreach ($catalogue as $key => $entry) {
++                if (isset($taken[$key])) {
++                    continue;
++                }
++                $names = array_map([self::class, 'normalise'], array_merge([$entry[0]], $entry[1]));
++                $match = $rows->first(fn ($r) => in_array(self::normalise($r->name), $names, true));
++                if ($match) {
++                    DB::table($kind)->where('id', $match->id)->update(['key' => $key]);
++                    $set[$kind][$match->id] = $key;
++                    $taken[$key] = true;
++                    $rows = $rows->reject(fn ($r) => $r->id === $match->id);
++                }
++            }
++        }
++        Role::flushKeys();
++        Department::flushKeys();
++
++        return $set;
++    }
++
++    /**
++     * Create any standard department or role that is missing (a new company's install), then
++     * key the ones that exist by name. Existing names, IDs and keys are never changed.
++     */
++    public static function ensureStandardSet(): array
++    {
++        self::assignKeysByName();
++        $created = ['departments' => [], 'roles' => []];
++
++        foreach (self::DEPARTMENTS as $key => [$name]) {
++            if (! Department::where('key', $key)->exists()) {
++                $d = new Department();
++                $d->name = self::freeName(Department::class, $name);
++                $d->key = $key;
++                $d->save();
++                $created['departments'][] = $d->name;
++            }
++        }
++        Department::flushKeys();
++        foreach (self::ROLES as $key => [$name, , $deptKey]) {
++            if (! Role::where('key', $key)->exists()) {
++                $r = new Role();
++                $r->name = self::freeName(Role::class, $name);
++                $r->key = $key;
++                $r->department_id = $deptKey ? (string) Department::idOf($deptKey) : null;
++                $r->save();
++                $created['roles'][] = $r->name;
++            }
++        }
++        Role::flushKeys();
++
++        return $created;
++    }
++
++    /**
++     * Every standard key and which row has it. With $firstWatch (that install only: at any
++     * other company the old IDs mean nothing), also whether the IDs the old code hard-coded
++     * still carry the same keys.
++     *
++     * @return list<array{kind: string, key: string, name: string, id: ?int, row_name: ?string, problem: ?string, serious: bool}>
++     */
++    public static function report(bool $firstWatch = false): array
++    {
++        $out = [];
++        foreach (['departments' => [Department::class, self::DEPARTMENTS], 'roles' => [Role::class, self::ROLES]] as $kind => [$model, $catalogue]) {
++            $byKey = $model::whereNotNull('key')->get(['id', 'name', 'key'])->keyBy('key');
++            $legacy = array_flip(self::FIRST_WATCH_IDS[$kind]);
++            foreach ($catalogue as $key => $entry) {
++                $row = $byKey->get($key);
++                $problem = $row ? null : 'not at this install (php artisan roles:keys --standard adds it)';
++                $serious = false;
++                if ($firstWatch && isset($legacy[$key]) && (! $row || (int) $row->id !== $legacy[$key])) {
++                    $problem = "the old code used ID {$legacy[$key]} for this; " . ($row ? "the key is on ID {$row->id}" : 'no row has the key');
++                    $serious = true;
++                }
++                $out[] = ['kind' => Str::singular($kind), 'key' => $key, 'name' => $entry[0], 'id' => $row?->id, 'row_name' => $row?->name, 'problem' => $problem, 'serious' => $serious];
++            }
++        }
++
++        return $out;
++    }
++
++    /** The standard key for a new row's name, when no other row has that key yet. */
++    public static function freeKeyForName(Role|Department $model): ?string
++    {
++        $catalogue = $model instanceof Role ? self::ROLES : self::DEPARTMENTS;
++        if (! Schema::hasColumn($model->getTable(), 'key')) {
++            return null;
++        }
++        $name = self::normalise($model->name);
++        foreach ($catalogue as $key => $entry) {
++            $names = array_map([self::class, 'normalise'], array_merge([$entry[0]], $entry[1]));
++            if (in_array($name, $names, true)) {
++                return $model::query()->where('key', $key)->exists() ? null : $key;
++            }
++        }
++
++        return null;
++    }
++
++    /** "Manager" taken by an unrelated row? Use "Manager (standard)". */
++    private static function freeName(string $model, string $name): string
++    {
++        return $model::whereRaw('LOWER(name) = ?', [Str::lower($name)])->exists() ? $name . ' (standard)' : $name;
++    }
++}
+diff --git a/database/migrations/2026_12_06_090000_add_key_to_roles_and_departments.php b/database/migrations/2026_12_06_090000_add_key_to_roles_and_departments.php
+new file mode 100644
+index 0000000..06e2be6
+--- /dev/null
++++ b/database/migrations/2026_12_06_090000_add_key_to_roles_and_departments.php
+@@ -0,0 +1,40 @@
++<?php
++
++use App\Support\Organisation;
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * roles.key / departments.key: what the code refers to a standard role or department by
++ * ("finance_manager", "hr"), in place of its ID (different at every install) or its name
++ * (renamed on screen). Keys are given by name here; check them with php artisan roles:keys.
++ * docs/organisation.md
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        foreach (['roles', 'departments'] as $table) {
++            if (! Schema::hasColumn($table, 'key')) {
++                Schema::table($table, function (Blueprint $t) {
++                    $t->string('key', 40)->nullable()->unique()->after('name');
++                });
++            }
++        }
++
++        Organisation::assignKeysByName();
++    }
++
++    public function down(): void
++    {
++        foreach (['roles', 'departments'] as $table) {
++            if (Schema::hasColumn($table, 'key')) {
++                Schema::table($table, function (Blueprint $t) {
++                    $t->dropUnique(['key']);
++                    $t->dropColumn('key');
++                });
++            }
++        }
++    }
++};
+diff --git a/database/seeders/AccessSeeder.php b/database/seeders/AccessSeeder.php
+index 1b883d0..4fb51d7 100644
+--- a/database/seeders/AccessSeeder.php
++++ b/database/seeders/AccessSeeder.php
+@@ -230,6 +230,10 @@ public function seedRoles(): void
+     {
+         $permissionIds = Permission::pluck('id', 'key');
+         $departments = Department::pluck('id', 'name');
++        // ... and a renamed standard department by its key.
++        foreach (Department::whereNotNull('key')->get(['id', 'key']) as $d) {
++            $departments[\App\Support\Organisation::DEPARTMENTS[$d->key][0] ?? $d->key] ??= $d->id;
++        }
+ 
+         foreach (Role::all() as $role) {
+             if (RolePermission::where('role_id', $role->id)->exists()) {
+@@ -240,7 +244,9 @@ public function seedRoles(): void
+             $seeded = false;
+             foreach (self::PROFILES as $profileKey => $profile) {
+                 [$roleName, $deptName] = array_pad(explode('@', $profileKey, 2), 2, null);
+-                if ($roleName !== $role->name) {
++                // Profiles are named after the standard roles; a renamed standard role is found by its key.
++                $standardName = \App\Support\Organisation::ROLES[$role->key ?? ''][0] ?? null;
++                if ($roleName !== $role->name && $roleName !== $standardName) {
+                     continue;
+                 }
+                 if (is_string($profile)) {
+diff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php
+index d3de54f..7c9458a 100644
+--- a/database/seeders/DatabaseSeeder.php
++++ b/database/seeders/DatabaseSeeder.php
+@@ -14,8 +14,15 @@ class DatabaseSeeder extends Seeder
+      */
+     public function run(): void
+     {
+-        // User::factory(10)->create();
+-        Client::factory()->count(20)->create();
++        // What every install needs: the standard departments and roles (with their keys),
++        // then their default permissions (docs/organisation.md, docs/access-control.md).
++        // (ExpenseTypeSeeder is First Watch's own offices and expense types: run it by name there.)
++        $this->call([OrganisationSeeder::class, AccessSeeder::class]);
++
++        // Sample clients only on a developer's machine, never on a company's install.
++        if (app()->environment('local')) {
++            Client::factory()->count(20)->create();
++        }
+ 
+         // User::factory()->create([
+         //     'name' => 'Test User',
+diff --git a/database/seeders/OrganisationSeeder.php b/database/seeders/OrganisationSeeder.php
+new file mode 100644
+index 0000000..c6fd66a
+--- /dev/null
++++ b/database/seeders/OrganisationSeeder.php
+@@ -0,0 +1,18 @@
++<?php
++
++namespace Database\Seeders;
++
++use App\Support\Organisation;
++use Illuminate\Database\Seeder;
++
++/**
++ * The standard departments and roles with their keys (App\Support\Organisation). On an
++ * install that has them already it only adds keys by name; it never renames anything.
++ */
++class OrganisationSeeder extends Seeder
++{
++    public function run(): void
++    {
++        Organisation::ensureStandardSet();
++    }
++}
+diff --git a/docs/access-control.md b/docs/access-control.md
+index 35f5deb..c52d13d 100644
+--- a/docs/access-control.md
++++ b/docs/access-control.md
+@@ -80,6 +80,10 @@ ## Switching over, step by step
+ 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
+ 6. Remove `hasRole()` and `hasPermission()`.
+ 
++Before step 4: departments and roles have stable keys, and no numeric role or department ID is
++left in the code (docs/organisation.md). Where code must know what a role *is*, it uses
++`$user->roleIs(Role::...)`; checks of what someone *may do* become permissions here.
++
+ ## Directors, the Executive dashboard, head-office approvals
+ 
+ **Directors see reports only** (since 2026-11-27): `reports` and `print` in every module,
+diff --git a/docs/organisation.md b/docs/organisation.md
+new file mode 100644
+index 0000000..92527b6
+--- /dev/null
++++ b/docs/organisation.md
+@@ -0,0 +1,86 @@
++# Departments and roles: stable keys
++
++Code never refers to a department or role by its **ID** (IDs differ at every company's install:
++Guard is role 7 at First Watch but role 8 on a fresh install) or by its **name** (people rename
++roles on the Departments & Roles screen). It refers to them by a **key**, the same everywhere:
++
++```php
++$user->roleIs(Role::MANAGER)                              // what the user's role is
++$user->inDepartment(Department::ADMINISTRATION, Department::HR)
++User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->first()
++Role::idOf(Role::GUARD)       // this install's ID; throws, naming roles:keys, when missing
++Role::idsOf(Role::GUARD)      // [] when missing: whereIn('role_id', ...) then matches no one
++```
++
++Keys say what a role **is** (a guard, the Finance Manager). What someone **may do** is a
++permission (`$user->canDo('receipts.approve_ho')`, docs/access-control.md); new checks should be
++permissions. The approval routing (who a new employee, client or receipt is sent to) still
++uses keys, exactly as the old IDs did; it moves to permissions with each module (access-control
++step 4).
++
++`tests/Feature/OrganisationKeysTest` fails if a numeric role or department ID comes back into
++`app/`.
++
++## The standard set (`App\Support\Organisation`)
++
++| Departments | key | | Roles | key |
++|---|---|---|---|---|
++| System | `system` | | Invoice | `invoice_officer` |
++| Guest | `guest` | | Finance Manager | `finance_manager` |
++| Accounts | `accounts` | | Manager | `manager` |
++| HR | `hr` | | Admin Assistant | `admin_assistant` |
++| Operations | `operations` | | Officer | `officer` |
++| Administration (the field offices) | `administration` | | Director | `director` |
++| | | | Internal Auditor | `internal_auditor` |
++| | | | Guard | `guard` |
++| | | | Driver | `driver` |
++| | | | Rider | `rider` |
++
++A company can add its own departments and roles; they have no key and nothing in the code
++depends on them. Rows the system relies on show a **Standard** badge on the Departments & Roles
++screen. Renaming one is fine. No form can set or change a key.
++
++## How rows get their keys
++
++- **The migration** (`add_key_to_roles_and_departments`) keys existing rows by name, ignoring
++  case and extra spaces, plus a few known other names ("Human Resources", "Security Guard").
++  It never overwrites a key and never puts a key on two rows.
++- **A new row** whose name is a standard name gets that key if no row has it yet.
++- **A new install**: `php artisan db:seed` creates the standard set (OrganisationSeeder) and
++  then its default permissions (AccessSeeder). `php artisan roles:keys --standard` does the same
++  for the standard set on an existing install, without renaming anything.
++
++## `php artisan roles:keys`
++
++Lists every department and role with its key and number of users, and says which standard ones
++are missing.
++
++```
++php artisan roles:keys                                   # list
++php artisan roles:keys --set=role:27=admin_assistant     # put a key on a row (moves it off any other)
++php artisan roles:keys --set=role:41=                    # remove a key
++php artisan roles:keys --standard                        # add the missing standard rows
++php artisan roles:keys --first-watch                     # First Watch only, see below
++```
++
++### First Watch: check before going live
++
++The old code hard-coded First Watch's IDs:
++
++| | IDs |
++|---|---|
++| Departments | 1 Accounts, 3 Guest, 4 HR, 6 Operations, 7 Administration |
++| Roles | 1 Invoice, 2 Finance Manager, 3 Manager, 7 Guard, 27 Admin Assistant |
++
++After deploying, run `php artisan roles:keys --first-watch`. It exits with an error, naming the
++fix, if any of these keys is not on that ID, for example because role 27 was renamed and the
++migration could not find it by name. When it says **Every key matches the IDs the old code
++used**, routing is exactly as before.
++
++## Behaviour changes
++
++- **Guards are the Guard role.** "Total guards" (clients page) and "guards at this client"
++  counted everyone in department 6 (Operations). They now count role `guard`, as the dashboards
++  and payroll already did. Operations staff who are not guards are no longer counted.
++- Everything else is routed as before: `tests/Feature/OrganisationRoutingTest` was written
++  against the old code and passes unchanged.
+diff --git a/resources/views/department/index.blade.php b/resources/views/department/index.blade.php
+index 954d370..91dbcb1 100644
+--- a/resources/views/department/index.blade.php
++++ b/resources/views/department/index.blade.php
+@@ -312,7 +312,11 @@
+                         @foreach($departments as $department)
+                         <tr>
+                             <td> {{$department?->id}} </td>
+-                            <td> {{$department?->name}}</td>
++                            <td> {{$department?->name}}
++                                @if($department?->key)
++                                    <span class="badge bg-label-secondary ms-1" title="The system relies on this department (key: {{ $department->key }}). Renaming it is fine; it keeps working.">Standard</span>
++                                @endif
++                            </td>
+                             <td>
+                                 <div class="dropdown">
+                                     <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown">
+@@ -388,7 +392,11 @@ class="form-control @error('name') is-invalid @enderror"
+                         @foreach($roles as $role)
+                         <tr>
+                             <td> {{$role?->id}} </td>
+-                            <td> {{$role?->name}}</td>
++                            <td> {{$role?->name}}
++                                @if($role?->key)
++                                    <span class="badge bg-label-secondary ms-1" title="The system relies on this role (key: {{ $role->key }}). Renaming it is fine; it keeps working.">Standard</span>
++                                @endif
++                            </td>
+                             <td>
+                                 <div class="dropdown">
+                                     <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown">
+diff --git a/tests/Feature/EmployeeBulkUploadTest.php b/tests/Feature/EmployeeBulkUploadTest.php
+index ab11377..a341b0e 100644
+--- a/tests/Feature/EmployeeBulkUploadTest.php
++++ b/tests/Feature/EmployeeBulkUploadTest.php
+@@ -36,7 +36,7 @@ protected function setUp(): void
+         Storage::fake('local');
+ 
+         $dept = Department::create(['name' => 'HR']);
+-        $role = Role::forceCreate(['id' => 1, 'name' => 'Administrator']);   // role 1 creates employees as Active
++        $role = Role::forceCreate(['id' => 1, 'name' => 'Administrator', 'key' => Role::INVOICE_OFFICER]);   // the invoice officer creates employees as Active
+         Field::forceCreate(['id' => 1, 'name' => 'Accra']);
+         $this->admin = User::create([
+             'name' => 'Admin', 'email' => 'admin@example.test', 'password' => Hash::make('x'),
+diff --git a/tests/Feature/OrganisationKeysTest.php b/tests/Feature/OrganisationKeysTest.php
+new file mode 100644
+index 0000000..4d89de4
+--- /dev/null
++++ b/tests/Feature/OrganisationKeysTest.php
+@@ -0,0 +1,139 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Department;
++use App\Models\Role;
++use App\Models\User;
++use App\Support\Dashboards\DashboardContext;
++use App\Support\EmployeeCreator;
++use App\Support\Organisation;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Hash;
++use Tests\TestCase;
++
++/** Stable keys on departments and roles (docs/organisation.md). */
++class OrganisationKeysTest extends TestCase
++{
++    use RefreshDatabase;
++
++    /** Rows as they are on an install before keys: inserted straight, so nothing keys them. */
++    private function firstWatchRows(): void
++    {
++        DB::table('departments')->insert(array_map(fn ($id, $n) => ['id' => $id, 'name' => $n],
++            [1, 2, 3, 4, 5, 6, 7], ['Accounts', 'IT', 'Guest', 'HR', 'System', 'Operations', 'Administration']));
++        DB::table('roles')->insert(array_map(fn ($id, $n) => ['id' => $id, 'name' => $n],
++            [1, 2, 3, 5, 7, 27, 40], ['Invoice', 'finance  MANAGER', 'Manager', 'Director', 'Guard', 'Admin Assistant', 'Cleaner']));
++        Role::flushKeys();
++        Department::flushKeys();
++    }
++
++    public function test_existing_rows_are_keyed_by_name_and_match_the_old_ids(): void
++    {
++        $this->firstWatchRows();
++        Organisation::assignKeysByName();
++
++        $this->assertSame(2, Role::idOf(Role::FINANCE_MANAGER), 'name match ignores case and spaces');
++        $this->assertSame(27, Role::idOf(Role::ADMIN_ASSISTANT));
++        $this->assertSame(7, Role::idOf(Role::GUARD));
++        $this->assertSame(3, Department::idOf(Department::GUEST));
++        $this->assertSame(7, Department::idOf(Department::ADMINISTRATION));
++        $this->assertNull(DB::table('roles')->where('id', 40)->value('key'), 'a company\'s own role has no key');
++        $this->assertNull(DB::table('departments')->where('id', 2)->value('key'));
++
++        $this->artisan('roles:keys', ['--first-watch' => true])->expectsOutputToContain('matches the IDs the old code used')->assertExitCode(0);
++    }
++
++    public function test_a_key_on_the_wrong_id_is_reported_and_can_be_moved(): void
++    {
++        $this->firstWatchRows();
++        // Someone had renamed role 27, and an unrelated new role took the name.
++        DB::table('roles')->where('id', 27)->update(['name' => 'Office Assistant']);
++        DB::table('roles')->insert(['id' => 41, 'name' => 'Admin Assistant']);
++        Organisation::assignKeysByName();
++        $this->assertSame(41, Role::idOf(Role::ADMIN_ASSISTANT));
++
++        $this->artisan('roles:keys')->assertExitCode(0); // at another company the old IDs mean nothing
++        $this->artisan('roles:keys', ['--first-watch' => true])->expectsOutputToContain('the old code used ID 27')->assertExitCode(1);
++        $this->artisan('roles:keys', ['--set' => ['role:27=admin_assistant'], '--first-watch' => true])->assertExitCode(0);
++        $this->assertSame(27, Role::idOf(Role::ADMIN_ASSISTANT));
++        $this->assertNull(DB::table('roles')->where('id', 41)->value('key'), 'the key moves, it is never on two rows');
++
++        $this->artisan('roles:keys', ['--set' => ['role:27=not_a_key']])->assertExitCode(1);
++    }
++
++    public function test_keys_are_never_overwritten_by_name_matching(): void
++    {
++        $this->firstWatchRows();
++        DB::table('roles')->where('id', 40)->update(['key' => Role::MANAGER]); // set by hand
++        Organisation::assignKeysByName();
++
++        $this->assertSame(40, Role::idOf(Role::MANAGER));
++        $this->assertNull(DB::table('roles')->where('id', 3)->value('key'));
++    }
++
++    public function test_a_new_install_gets_the_standard_set_once(): void
++    {
++        $this->seed(\Database\Seeders\OrganisationSeeder::class);
++        $this->seed(\Database\Seeders\OrganisationSeeder::class);
++
++        $this->assertSame(count(Organisation::ROLES), Role::whereNotNull('key')->count());
++        $this->assertSame(count(Organisation::DEPARTMENTS), Department::count());
++        $this->assertSame(Department::idOf(Department::OPERATIONS), (int) Role::find(Role::idOf(Role::GUARD))->department_id);
++        $this->artisan('roles:keys')->assertExitCode(0);
++    }
++
++    public function test_the_standard_set_keeps_existing_names(): void
++    {
++        $this->firstWatchRows();
++        Organisation::ensureStandardSet();
++
++        $this->assertSame('finance  MANAGER', Role::find(2)->name);
++        $this->assertSame(7, Role::idOf(Role::GUARD));
++        $this->assertNotNull(Role::idOrNull(Role::RIDER), 'missing ones are added');
++    }
++
++    public function test_renaming_a_role_on_screen_keeps_its_key_and_the_routing(): void
++    {
++        $this->firstWatchRows();
++        Organisation::assignKeysByName();
++        $admin = User::create(['name' => 'A', 'email' => 'a@x.test', 'password' => Hash::make('x'), 'department_id' => 7, 'role_id' => 3, 'field_id' => 1]);
++
++        $this->actingAs($admin)->put('/role/3', ['name' => 'Branch Manager', 'key' => 'director'])->assertRedirect();
++
++        $this->assertSame('Branch Manager', Role::find(3)->name);
++        $this->assertSame(Role::MANAGER, Role::find(3)->key, 'a form never sets a key');
++        $this->assertSame('pending', EmployeeCreator::workflowFor($admin->fresh())['ho_status'], 'still routed as a branch manager');
++    }
++
++    public function test_guards_are_the_guard_role(): void
++    {
++        $this->firstWatchRows();
++        Organisation::assignKeysByName();
++        $this->assertSame(7, DashboardContext::guardRoleId());
++
++        DB::table('roles')->where('id', 7)->update(['key' => null]);
++        Role::flushKeys();
++        $this->assertSame(0, DashboardContext::guardRoleId(), 'no guard role matches no one');
++    }
++
++    /** The point of the change: no role or department is referred to by a number in the code. */
++    public function test_no_role_or_department_id_is_hard_coded(): void
++    {
++        $pattern = '/(role_id|department_id|role\??->id|department\??->id)[\'"]?\s*(==|===|!=|,|=)\s*[\'"]?\d+[\'"]?\s*[\),&|]/';
++        $hits = [];
++        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path()));
++        foreach ($files as $file) {
++            if ($file->getExtension() !== 'php') {
++                continue;
++            }
++            foreach (file($file->getPathname()) as $n => $line) {
++                if (preg_match($pattern, $line) && ! str_contains($line, "'id' =>")) {
++                    $hits[] = str_replace(base_path() . '/', '', $file->getPathname()) . ':' . ($n + 1) . '  ' . trim($line);
++                }
++            }
++        }
++        $this->assertSame([], $hits, "Use Role::idOf(Role::...) / \$user->roleIs(...) instead:\n" . implode("\n", $hits));
++    }
++}
+diff --git a/tests/Feature/OrganisationRoutingTest.php b/tests/Feature/OrganisationRoutingTest.php
+new file mode 100644
+index 0000000..e37472e
+--- /dev/null
++++ b/tests/Feature/OrganisationRoutingTest.php
+@@ -0,0 +1,130 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Department;
++use App\Models\Receipt;
++use App\Models\Role;
++use App\Models\User;
++use App\Services\Receipts\ReceiptWorkflow;
++use App\Support\EmployeeCreator;
++use App\Support\EmployeeMovements;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\Auth;
++use Illuminate\Support\Facades\Hash;
++use Tests\TestCase;
++
++/**
++ * Who approves what, and who it is sent to, for each kind of staff, with First Watch's own
++ * department and role IDs. Written before the hard-coded IDs were replaced by keys and run
++ * unchanged after: the routing must be identical.
++ *
++ *   departments: 1 Accounts, 4 HR, 6 Operations, 7 Administration (field offices)
++ *   roles:       1 Invoice, 2 Finance Manager, 3 Manager, 7 Guard, 27 Admin Assistant
++ */
++class OrganisationRoutingTest extends TestCase
++{
++    use RefreshDatabase;
++
++    /** @var array<string, User> */
++    private array $u = [];
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['access.mode' => 'off']);
++
++        foreach ([1 => 'Accounts', 4 => 'HR', 6 => 'Operations', 7 => 'Administration', 9 => 'System'] as $id => $name) {
++            Department::forceCreate(['id' => $id, 'name' => $name]);
++        }
++        foreach ([1 => 'Invoice', 2 => 'Finance Manager', 3 => 'Manager', 5 => 'Director', 7 => 'Guard', 27 => 'Admin Assistant', 30 => 'Officer'] as $id => $name) {
++            Role::forceCreate(['id' => $id, 'name' => $name]);
++        }
++        // After the change, keys come from the names (as the migration does on a real install).
++        if (class_exists(\App\Support\Organisation::class)) {
++            \App\Support\Organisation::assignKeysByName();
++        }
++
++        $make = function (string $key, int $dept, int $role, int $field) {
++            return $this->u[$key] = User::forceCreate([
++                'name' => $key, 'email' => "$key@example.test", 'password' => Hash::make('x'),
++                'department_id' => $dept, 'role_id' => $role, 'field_id' => $field,
++            ]);
++        };
++        $make('invoice', 1, 1, 1);
++        $make('finance', 1, 2, 1);
++        $make('accountsManager', 1, 3, 1);
++        $make('hrManager', 4, 3, 1);
++        $make('hrAssistant', 4, 27, 2);
++        $make('branchManager', 7, 3, 2);
++        $make('otherBranchManager', 7, 3, 3);
++        $make('branchAssistant', 7, 27, 2);
++        $make('director', 1, 5, 1);
++        $make('officer', 6, 30, 2);
++    }
++
++    public function test_who_adds_employees_and_who_approves_them(): void
++    {
++        $w = fn (string $who, bool $update = false) => EmployeeCreator::workflowFor($this->u[$who], $update);
++
++        $this->assertSame(['status' => 'Active', 'ho_status' => 'approved', 'user_id2' => $this->u['invoice']->id], $w('invoice'));
++        $this->assertSame(['ho_status' => 'pending', 'user_id2' => 'APPROVER', 'status' => 'Pending', 'bran_status' => 'approved', 'user_id1' => $this->u['branchManager']->id], $w('branchManager'));
++        $this->assertSame(['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending', 'assit_status' => 'pending'], $w('branchAssistant'));
++        $this->assertSame(['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending', 'assit_status' => 'pending'], $w('hrAssistant'));
++        $this->assertSame(['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending', 'assit_status' => 'pending', 'ho_status' => null], $w('hrAssistant', true));
++        foreach (['finance', 'hrManager', 'accountsManager', 'director', 'officer'] as $who) {
++            $this->assertNull($w($who), "$who cannot add employees");
++        }
++
++        $names = fn (string $who) => EmployeeCreator::approversFor($this->u[$who])->pluck('name')->sort()->values()->all();
++        $this->assertSame(['branchManager'], $names('branchAssistant'), 'the branch manager of the same office');
++        $this->assertSame(['accountsManager', 'hrManager', 'invoice'], $names('branchManager'), 'head office: Invoice or Manager in Accounts / HR');
++        $this->assertSame(['branchManager'], $names('hrAssistant'), 'an assistant in HR is also sent to the branch manager of their office');
++        $this->assertSame([], $names('invoice'));
++    }
++
++    public function test_receipts_go_to_the_right_stage(): void
++    {
++        $apply = function (string $who) {
++            Auth::login($this->u[$who]);
++            $r = new Receipt();
++            app(ReceiptWorkflow::class)->applyApproval($r, 99);
++
++            return array_filter([
++                'ho' => $r->ho_status, 'u2' => $r->user_id2, 'bran' => $r->bran_status, 'u1' => $r->user_id1, 'coll' => $r->coll_status,
++            ], fn ($v) => $v !== null);
++        };
++
++        $this->assertSame(['ho' => 'approved', 'u2' => $this->u['finance']->id], $apply('finance'));
++        $this->assertSame(['ho' => 'pending', 'u2' => 99, 'bran' => 'approved', 'u1' => $this->u['branchManager']->id], $apply('branchManager'));
++        $this->assertSame(['ho' => 'pending', 'bran' => 'pending', 'u1' => 99, 'coll' => 'pending'], $apply('branchAssistant'));
++        $this->assertSame(['ho' => 'pending'], $apply('hrAssistant'), 'an HR assistant is not a branch assistant for receipts');
++        $this->assertSame(['ho' => 'pending'], $apply('invoice'));
++
++        $this->assertTrue(ReceiptWorkflow::isHeadOfficeApprover($this->u['finance']));
++        $this->assertFalse(ReceiptWorkflow::isHeadOfficeApprover($this->u['invoice']));
++        $this->assertFalse(ReceiptWorkflow::isHeadOfficeApprover($this->u['branchManager']));
++    }
++
++    public function test_terminations_and_reinstatements(): void
++    {
++        foreach (['invoice' => true, 'hrManager' => true, 'finance' => false, 'branchManager' => false, 'accountsManager' => false, 'hrAssistant' => false] as $who => $decides) {
++            $this->assertSame($decides, EmployeeMovements::canDecide($this->u[$who]), $who);
++        }
++        $this->assertSame($this->u['invoice']->id, EmployeeMovements::defaultApprover());
++    }
++
++    public function test_receipt_assign_to_lists(): void
++    {
++        $list = function (string $who) {
++            Auth::login($this->u[$who]);
++            $m = new \ReflectionMethod(\App\Http\Controllers\MultiInvoiceReceiptController::class, 'assignableStaff');
++
++            return $m->invoke(app(\App\Http\Controllers\MultiInvoiceReceiptController::class))->pluck('name')->sort()->values()->all();
++        };
++
++        $this->assertSame(['branchManager'], $list('branchAssistant'));
++        $this->assertSame(['finance'], $list('branchManager'));
++        $this->assertSame([], $list('invoice'));
++    }
++}
+-- 
+2.43.0
+

@@ -146,12 +146,6 @@
           <div class="text-truncate" data-i18n="Clients">Clients</div>
         </a>
       </li>
-        <li @class(['menu-item', 'active' => request()->is('attendance*')])>
-            <a href="{{ route('attendance.index') }}" class="menu-link">
-            <i class="menu-icon tf-icons bx bx-calendar-check text-info me-2"></i>
-            <div class="text-truncate" data-i18n="Attendance">Guard Attendance</div>
-            </a>
-        </li>
       <li @class(['menu-item', 'active open' => request()->is('employees*') || request()->is('employee-report') || request()->is('employeesBank') || request()->is('employeesCash') || request()->is('employeesPending')])>
           <a href="javascript:void(0);" class="menu-link menu-toggle">
           <i class="menu-icon tf-icons bx bx-user-circle text-info me-2"></i>
@@ -270,6 +264,15 @@
           </li>
 
           </ul>
+      </li>
+      @endif
+
+      @if(($user?->canDo('attendance.view') ?? false) || $user?->department?->name === 'Operations')
+      <li @class(['menu-item', 'active' => request()->is('attendance*')])>
+          <a href="{{ route('attendance.index') }}" class="menu-link">
+              <i class="menu-icon tf-icons bx bx-calendar-check text-info me-2"></i>
+              <div class="text-truncate" data-i18n="Attendance">Guard Attendance</div>
+          </a>
       </li>
       @endif
 
