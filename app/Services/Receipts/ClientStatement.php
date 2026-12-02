@@ -37,7 +37,7 @@ class ClientStatement
 
         $from = $from?->copy()->startOfDay();
         $to = $to?->copy()->endOfDay();
-        $order = ['invoice' => 0, 'receipt' => 1, 'wht' => 2, 'vat' => 2, 'deduction' => 2, 'credit_applied' => 3, 'reversal' => -1];   // on a correction day: undo the old line, then post the new one
+        $order = ['invoice' => 0, 'receipt' => 1, 'wht' => 2, 'vat' => 2, 'deduction' => 2, 'credit_applied' => 3, 'opening_credit' => 1, 'reversal' => -1];   // on a correction day: undo the old line, then post the new one
 
         $entries = ClientLedgerEntry::where('client_id', $client->id)->get()
             ->sortBy(fn ($e) => [$e->entry_date->format('Y-m-d'), $order[$e->kind] ?? 9, $e->id])

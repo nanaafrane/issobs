@@ -30,12 +30,58 @@ class Invoice extends Model
         'amount_received',
         'vat7_value',
         'vat7_amount',
+
+        // Opening balances brought from the old system (origin = 'opening'; Company setup › Import data).
+        'origin',
+        'legacy_number',
+        'original_total',
+        'paid_before_golive',
+        'wht_before_golive',
+        'vat7_before_golive',
+        'wht_certificate_ref',
+        'wht_expected',
+        'vat7_expected',
+        'opening_note',
+        'import_id',
     ];
+
+    public const OPENING = 'opening';
 
     protected $casts = [
         'due_date' => 'datetime',
         'invoice_month' => 'date',
     ];
+
+    /** Brought in from the company's old system: its total is what was still owed at the cut-over date. */
+    public function isOpening(): bool
+    {
+        return $this->origin === self::OPENING;
+    }
+
+    /** "FWSSi12", or "FWSSi12 (old INV-0453)" for an opening invoice. */
+    public function displayNumber(): string
+    {
+        return invoice_no($this->id) . ($this->isOpening() && $this->legacy_number ? ' (old ' . $this->legacy_number . ')' : '');
+    }
+
+    /**
+     * WHT and 7% VAT the client is still expected to withhold on this invoice, before what
+     * receipts in ISSOBS already withheld: the standard rates on a normal invoice, the figures
+     * brought from the old system on an opening one.
+     *
+     * @return array{wht: float, vat7: float}
+     */
+    public function expectedWithholding(float $whtRate): array
+    {
+        if ($this->isOpening()) {
+            return ['wht' => round((float) $this->wht_expected, 2), 'vat7' => round((float) $this->vat7_expected, 2)];
+        }
+
+        return [
+            'wht' => round((float) $this->sub_amount * $whtRate, 2),
+            'vat7' => round(((float) $this->sub_total > 0 ? (float) $this->sub_total : (float) $this->sub_amount) * 0.07, 2),
+        ];
+    }
 
 
     public function user()

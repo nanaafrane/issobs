@@ -261,6 +261,8 @@ class InvoiceController extends Controller
                 if (\App\Support\Company::looksLikeAnyId($search)) {
                     $q->orWhere('invoices.id', 'like', '%' . preg_replace('/\D/', '', $search) . '%');
                 }
+                // An invoice brought from the old system is found by its old number too ("INV-0453").
+                $q->orWhere('invoices.legacy_number', 'like', '%' . $search . '%');
             });
         }
  
@@ -429,8 +431,20 @@ class InvoiceController extends Controller
 
     }
 
+    /** An invoice brought from the old system holds a balance, not lines and VAT: it is not edited or copied. */
+    private function refuseOpening(Invoice $invoice)
+    {
+        return $invoice->isOpening()
+            ? redirect()->route('invoice.show', ['invoice' => $invoice->id])->with('error',
+                'This invoice was brought from the old system (' . ($invoice->legacy_number ?: 'opening balance') . '), so it cannot be edited or duplicated. Record payments with a receipt; to correct it, delete it (when nothing is paid on it) and import it again.')
+            : null;
+    }
+
     public function duplicate(Invoice $invoice)
     {
+        if ($refused = $this->refuseOpening($invoice)) {
+            return $refused;
+        }
         $services = Service::all();
         $invoice_data = DB::table('invoice_data')->where('invoice_id', $invoice->id)->get();
         $clients = Client::all();
@@ -638,6 +652,9 @@ class InvoiceController extends Controller
      */
     public function edit(Invoice $invoice)
     {
+        if ($refused = $this->refuseOpening($invoice)) {
+            return $refused;
+        }
         //
         // dd($invoice);
         $services = Service::all();
@@ -651,6 +668,9 @@ class InvoiceController extends Controller
      */
     public function storeDuplicate(StoreInvoiceRequest $request, Invoice $sourceInvoice, SubmissionGuard $guard)
     {
+        if ($refused = $this->refuseOpening($sourceInvoice)) {
+            return $refused;
+        }
         return $guard->once($request, 'invoice', fn () => $this->storeDuplicateInvoice($request, $sourceInvoice));
     }
 
@@ -740,6 +760,9 @@ class InvoiceController extends Controller
     /** Edit an invoice: lines, totals, recalculated balance and ledger correction together or not at all. */
     public function update(UpdateInvoiceRequest $request, Invoice $invoice, SubmissionGuard $guard)
     {
+        if ($refused = $this->refuseOpening($invoice)) {
+            return $refused;
+        }
         return $guard->once($request, 'invoice_edit', fn () => $this->updateInvoice($request, $invoice));
     }
 

@@ -144,6 +144,7 @@
 
             <div class="card-header  ml-2  d-none d-lg-block">
                 @include('flash-messages')
+                        @include('partials.opening_banner')
             </div>
             @if(Auth::user()->hasRole(['Finance Manager']))
             <div class="collapse mt-2" id="voidBox">

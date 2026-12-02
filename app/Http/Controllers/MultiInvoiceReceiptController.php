@@ -76,6 +76,9 @@ class MultiInvoiceReceiptController extends Controller
      */
     public function edit(Receipt $receipt, ReceiptRecorder $recorder)
     {
+        if ($receipt->isOpening()) {
+            return redirect()->route('receipt.show', ['receipt' => $receipt->id])->with('error', ReceiptController::OPENING_NOT_EDITABLE);
+        }
         $client = $this->scopeToUserFields(Client::query())->with('field')->findOrFail($receipt->client_id);
 
         if (\App\Services\Banking\DepositBook::anyPartDeposited(\App\Models\Collection::where('receipt_id', $receipt->id)->first())) {

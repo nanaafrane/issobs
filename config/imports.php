@@ -17,6 +17,8 @@ return [
     'banks' => \App\Support\Imports\Importers\BanksImporter::class,
     'services' => \App\Support\Imports\Importers\ServicesImporter::class,
     'clients' => \App\Support\Imports\Importers\ClientsImporter::class,
+    'opening_invoices' => \App\Support\Imports\Importers\OpeningInvoicesImporter::class,
+    'client_credit' => \App\Support\Imports\Importers\ClientCreditImporter::class,
 
     // Employees › Bulk upload (its own screen and permission).
     'employees' => \App\Support\Imports\Importers\EmployeesImporter::class,

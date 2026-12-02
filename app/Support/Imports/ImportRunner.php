@@ -98,6 +98,9 @@ class ImportRunner
                 // spreadsheet row => id created (lets the error report leave these rows out later)
                 $ids[(string) $result['row']] = $importer->save($result, $user, $locked);
             }
+            if ($importer instanceof AfterImport) {
+                $importer->afterImport($locked, $user);
+            }
 
             $locked->update([
                 'status' => DataImport::COMPLETED,

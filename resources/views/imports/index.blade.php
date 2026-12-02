@@ -56,7 +56,10 @@
                 <a href="{{ route('employees.import') }}" class="btn btn-sm btn-outline-primary">Open</a>
             </div>
         </div>
-        <p class="text-muted small mt-3">Still to come: opening invoices, client credit, creditors and undeposited cash, then reconcile and go live.</p>
+        @if(\App\Models\Invoice::where('origin', 'opening')->where('wht_before_golive', '>', 0)->exists())
+            <p class="mt-3 mb-0"><a href="{{ route('opening.wht') }}"><i class="bx bx-receipt"></i> WHT before go-live: certificates to collect</a></p>
+        @endif
+        <p class="text-muted small mt-3">Still to come: creditors and undeposited cash, then reconcile and go live.</p>
     </div>
     @endsection
 

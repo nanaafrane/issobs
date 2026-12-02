@@ -164,10 +164,10 @@
                                     @foreach($invoices as $inv)
                                         @php
                                             $outstanding = max(0, round((float) $inv->total - (float) $inv->settled_sum, 2));
-                                            // Standard WHT / 7% VAT for the invoice, less what earlier receipts already withheld,
+                                            // Standard WHT / 7% VAT for the invoice (or, for an invoice brought from the old system,
+                                            // what was still to be withheld), less what earlier receipts already withheld,
                                             // so a second part payment does not deduct the tax twice.
-                                            $whtFull = round((float) $inv->sub_amount * $wht_rate->wht_rate, 2);
-                                            $vatFull = round(((float) $inv->sub_total > 0 ? (float) $inv->sub_total : (float) $inv->sub_amount) * 0.07, 2);
+                                            ['wht' => $whtFull, 'vat7' => $vatFull] = $inv->expectedWithholding($wht_rate->wht_rate);
                                             $whtDefault = max(0, round($whtFull - (float) $inv->wht_taken, 2));
                                             $vatDefault = max(0, round($vatFull - (float) $inv->vat_taken, 2));
                                             $key = 'invoices.' . $inv->id;
@@ -182,7 +182,7 @@
                                             data-wht="{{ $whtDefault }}"
                                             data-vat="{{ $vatDefault }}">
                                             <td><input type="checkbox" class="form-check-input mi-pick" name="invoices[{{ $inv->id }}][selected]" value="1" {{ $checked ? 'checked' : '' }}></td>
-                                            <td><strong>{{ invoice_no($inv->id) }}</strong><br>
+                                            <td><strong>{{ invoice_no($inv->id) }}</strong>@if($inv->isOpening() && $inv->legacy_number)<br><span class="small text-muted">old {{ $inv->legacy_number }}</span>@endif<br>
                                                 @if($editing && isset($prefill[$inv->id]))<span class="badge bg-label-primary">on this receipt</span>
                                                 @else<span class="badge bg-label-{{ $inv->status === 'uncompleted' ? 'warning' : 'danger' }}">{{ $inv->status === 'uncompleted' ? 'part paid' : 'unpaid' }}</span>@endif</td>
                                             <td>{{ $inv->invoice_month?->format('M Y') }}</td>

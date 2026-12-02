@@ -482,6 +482,9 @@ Route::controller(\App\Http\Controllers\DataImportController::class)->prefix('se
     Route::post('{type}/{import}/confirm', 'confirm')->name('.confirm')->whereNumber('import');
     Route::get('{type}/{import}/errors', 'errors')->name('.errors')->whereNumber('import');
 });
+// WHT clients withheld in the old system on invoices still open at cut-over, and its certificates.
+Route::get('setup/wht-before-golive', [\App\Http\Controllers\OpeningBalancesController::class, 'whtCertificates'])->name('opening.wht');
+Route::put('setup/wht-before-golive/{invoice}', [\App\Http\Controllers\OpeningBalancesController::class, 'updateWhtCertificate'])->name('opening.wht.update');
 
 Route::get('billing', [\App\Http\Controllers\BillingController::class, 'index'])->name('billing');
 Route::post('billing/pay', [\App\Http\Controllers\BillingController::class, 'pay'])->name('billing.pay');

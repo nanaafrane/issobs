@@ -78,7 +78,9 @@ For a new company, in this order (the page lists them, with what is already done
 | 2 | Banks and cash accounts | **Account type**, **Account name**, Bank branch, Account or wallet number, Who holds the cash, Office, Offices that bank here, Balance at cut-over, Balance date | Accounts › Add, with the opening balance. "Offices that bank here" sets each office's bank. Has a control total. |
 | 3 | Services | **Service name**, Counts as guards | Services › Add |
 | 4 | Clients | Client code, **Business name**, Branch / site, Contact person, **Field office**, **Phone**, Phone 2, Email, Address, GPS address, **Rate**, **Day guards**, **Night guards**, **Contract start date**, State institution, Payroll category, Use credit automatically, Scope of work | Clients › Add, but **active and approved** (running contracts). Guards per shift become the staffing plan from the start month; the payroll category is set for the cut-over month. |
-| 5 | Employees | Employees › Bulk upload | |
+| 5 | Open invoices | Client code or **Client**, **Old invoice number** (or B/F), **Invoice month**, Due date, **Original total**, **Still owed**, WHT already withheld, WHT certificate no., 7% VAT already withheld, WHT still to be withheld, 7% VAT still to be withheld, Guards billed, Note | An invoice per row (below). Has a control total: the old aged-debtors total. |
+| 6 | Client credit | Client code or **Client**, **Credit**, Date received, Reference | A credit-only receipt per client (below). Has a control total. Option: use it on the client's open invoices straight away. |
+| 7 | Employees | Employees › Bulk upload | |
 
 * Each template has an Instructions sheet (every column explained, with an example), dropdowns that list only
   what exists in this company's ISSOBS, and a "Row check" column.
@@ -91,12 +93,40 @@ For a new company, in this order (the page lists them, with what is already done
   credit imports will find clients by it first.
 * Who: `setup.import` (Finance Manager by default; System users). Everyone else sees the list but cannot import.
 
+### Open invoices and client credit (opening balances)
+
+**Open invoice** → `invoices` row with `origin = 'opening'`:
+* `total` = **still owed** at the cut-over date, so `outstanding = total − Σ allocations.settled` and every
+  receipt, ageing, statement and aged-receivables rule works unchanged. Status `unpaid` until paid in ISSOBS.
+* Kept for the record: `legacy_number` ("INV-0453", or `B/F`), `original_total`, `paid_before_golive`
+  (= original − owed − tax already withheld), `wht_before_golive`, `vat7_before_golive`, `wht_certificate_ref`, `opening_note`.
+* `wht_expected` / `vat7_expected`: tax still to be withheld. The receipt screen pre-fills these instead of 7.5% / 7%
+  of the invoice (`Invoice::expectedWithholding()`), less what ISSOBS receipts already withheld.
+* One line "Opening balance — Balance on old invoice INV-0453 (Aug 2026)"; with *Guards billed* it counts as guards.
+* Due date blank = last day of the invoice month. Invoice months after the cut-over date are refused.
+* Shown as "ACMi12 (old INV-0453)" on the invoice and its print, with a banner of the old figures; statement line
+  "Opening invoice ACMi12 (old INV-0453) — August 2026" with the old figures in its details; found by the old number
+  in the invoice search. **Cannot be edited or duplicated** (it holds a balance, not lines and VAT): pay it with a
+  receipt; to correct it, delete it while nothing is paid and import again.
+* One invoice holds up to GH₵999,999.99 (`invoices.total` is `decimal(8,2)`): split a bigger balance into two rows.
+
+**Client credit** → `receipts` row with `origin = 'opening'`, **no money fields** and `total = 0`:
+`opening_amount` = credit brought in, `unapplied_amount` = what is left. It is not cash received in ISSOBS: no
+collection, no bank line, not in any cash or receipts-by-mode figure. The statement credits it once as
+"Credit brought from the old system". It is used like any credit (Apply credit on the receipt, automatically on new
+invoices, or at import with *Use the credit on each client's open invoices now*). Cannot be edited; void it to undo
+(the invoices it paid reopen). One per client.
+
+**WHT before go-live** (`/setup/wht-before-golive`, linked from Import data): every opening invoice with WHT or
+7% VAT withheld in the old system; certificates still to collect first, and a box to record each certificate number
+as it arrives (`setup.edit`).
+
 Adding a kind: extend `App\Support\Imports\SpreadsheetImporter` (columns as `Sheets\Column`, lists for the
 dropdowns, `checkRows()`, `save()`, `existingCount()`), implement `HasControlTotal` when rows carry an amount,
 and list it in `config/imports.php`. The template, reader, preview screen and error report come with it.
 
-Next (see the onboarding proposal): opening invoices, client credit, creditors, undeposited cash, vehicles, and the
-Onboarding hub with reconciliation and go-live.
+Next (see the onboarding proposal): creditors, undeposited cash, vehicles, and the Onboarding hub with reconciliation
+(by office and age band against the old aged-debtors report) and go-live.
 
 Tests: `tests/Feature/CompanySettingsTest.php`, `ImportEngineTest.php`, `EmployeeBulkUploadTest.php`,
-`CompanySetupImportsTest.php`.
+`CompanySetupImportsTest.php`, `OpeningBalancesTest.php`.

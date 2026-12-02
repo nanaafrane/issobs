@@ -17,8 +17,8 @@
     @php
         $money = fn ($v) => \App\Services\Receipts\ClientStatement::money((float) $v);
         $st = $statement;
-        $kindBadge = ['invoice' => 'bg-label-danger', 'receipt' => 'bg-label-success', 'wht' => 'bg-label-info', 'vat' => 'bg-label-info', 'deduction' => 'bg-label-warning', 'credit_applied' => 'bg-label-secondary', 'reversal' => 'bg-label-dark'];
-        $kindLabel = ['invoice' => 'Invoice', 'receipt' => 'Payment', 'wht' => 'WHT', 'vat' => 'VAT 7%', 'deduction' => 'Deduction', 'credit_applied' => 'Credit applied', 'reversal' => 'Correction'];
+        $kindBadge = ['invoice' => 'bg-label-danger', 'receipt' => 'bg-label-success', 'wht' => 'bg-label-info', 'vat' => 'bg-label-info', 'deduction' => 'bg-label-warning', 'credit_applied' => 'bg-label-secondary', 'opening_credit' => 'bg-label-success', 'reversal' => 'bg-label-dark'];
+        $kindLabel = ['invoice' => 'Invoice', 'receipt' => 'Payment', 'wht' => 'WHT', 'vat' => 'VAT 7%', 'deduction' => 'Deduction', 'credit_applied' => 'Credit applied', 'opening_credit' => 'Opening credit', 'reversal' => 'Correction'];
     @endphp
     <style>
         .st-num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }

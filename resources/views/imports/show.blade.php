@@ -106,6 +106,15 @@
                         <div class="col-md-3">
                             <button type="submit" class="btn btn-primary w-100"><i class="bx bx-search-alt me-1"></i> Preview</button>
                         </div>
+                        @foreach($importer->options() as $option)
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="{{ $option['name'] }}" value="1" id="opt_{{ $option['name'] }}" @checked(old($option['name']))>
+                                    <label class="form-check-label" for="opt_{{ $option['name'] }}">{{ $option['label'] }}</label>
+                                    @if(! empty($option['help']))<div class="text-muted small">{{ $option['help'] }}</div>@endif
+                                </div>
+                            </div>
+                        @endforeach
                     </form>
                     <p class="text-muted small mb-0 mt-3">What happens: the file is checked row by row and shown to you. Nothing is saved until you confirm.</p>
                 </div>
@@ -192,9 +201,12 @@
                 <div class="card-body d-flex flex-wrap gap-3 align-items-center justify-content-between">
                     <div class="text-muted small" style="max-width:640px">
                         @if($summary['valid'])
-                            What happens: {{ $summary['valid'] }} {{ $summary['valid'] === 1 ? $singular : $plural }} are added in one go.
+                            What happens: {{ $summary['valid'] === 1 ? '1 ' . $singular . ' is' : $summary['valid'] . ' ' . $plural . ' are' }} added in one go.
                             @if($summary['errors']) The {{ $rowsWord($summary['errors']) }} skipped and listed for you to fix. @endif
                             Every row is checked again first.
+                            @foreach($importer->options() as $option)
+                                @if($import->option($option['name']))<br><i class="bx bx-check"></i> {{ $option['label'] }}.@endif
+                            @endforeach
                         @else
                             No rows are ready. Fix the file (or download the rows to fix) and upload it again.
                         @endif

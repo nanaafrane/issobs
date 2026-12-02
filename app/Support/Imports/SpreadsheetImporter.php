@@ -64,6 +64,16 @@ abstract class SpreadsheetImporter implements Importer
         return [];
     }
 
+    /**
+     * Extra choices on the upload form, kept on the upload (DataImport::option()).
+     *
+     * @return list<array{name: string, label: string, help?: string}> tick boxes
+     */
+    public function options(): array
+    {
+        return [];
+    }
+
     /** Column keys shown in the preview table (default: the first six). */
     public function previewKeys(): array
     {
@@ -84,9 +94,12 @@ abstract class SpreadsheetImporter implements Importer
 
     public function optionRules(User $user): array
     {
-        return $this instanceof HasControlTotal
-            ? [['expected_total' => ['nullable', 'numeric', 'min:-999999999', 'max:999999999']], []]
-            : [[], []];
+        $rules = $this instanceof HasControlTotal ? ['expected_total' => ['nullable', 'numeric', 'min:-999999999', 'max:999999999']] : [];
+        foreach ($this->options() as $option) {
+            $rules[$option['name']] = ['nullable', 'boolean'];
+        }
+
+        return [$rules, []];
     }
 
     public function template(User $user): object
@@ -122,7 +135,8 @@ abstract class SpreadsheetImporter implements Importer
     {
         $results = $this->checkRows($rows, $user);
         foreach ($results as $row => &$result) {
-            $result['values'] = $rows[$row] ?? [];
+            // What the preview shows: the cells as typed, or what a cell was matched to (e.g. the client a code found).
+            $result['values'] = array_merge($rows[$row] ?? [], array_filter($result['display'] ?? [], fn ($v) => $v !== null));
             $result['warnings'] ??= [];
         }
 
@@ -179,6 +193,38 @@ abstract class SpreadsheetImporter implements Importer
         return false;
     }
 
+    /**
+     * "Aug 2026", "August 2026", "08/2026", "2026-08", "2026-08-15", "15/08/2026" or an Excel
+     * date -> "2026-08-01"; null when blank; false when not a month.
+     */
+    protected static function month(?string $value): string|false|null
+    {
+        if ($value === null) {
+            return null;
+        }
+        $v = trim($value);
+        if (preg_match('/^\d{5}$/', $v)) {   // an Excel date serial
+            return \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float) $v)->format('Y-m-01');
+        }
+        if (preg_match('/^(\d{1,2})[\/.-](\d{4})$/', $v, $m) && $m[1] >= 1 && $m[1] <= 12) {
+            return sprintf('%04d-%02d-01', $m[2], $m[1]);
+        }
+        if (preg_match('/^(\d{4})[\/.-](\d{1,2})$/', $v, $m) && $m[2] >= 1 && $m[2] <= 12) {
+            return sprintf('%04d-%02d-01', $m[1], $m[2]);
+        }
+        if (preg_match('/^([A-Za-z]{3,9})[\s,.-]+(\d{2}|\d{4})$/', $v, $m)) {
+            $d = \DateTime::createFromFormat('!M Y', substr($m[1], 0, 3) . ' ' . (strlen($m[2]) === 2 ? '20' . $m[2] : $m[2]));
+            if ($d && in_array(strtolower($m[1]), array_map('strtolower', [$d->format('M'), $d->format('F'), 'sept']), true)) {
+                return $d->format('Y-m-01');
+            }
+
+            return false;
+        }
+        $date = self::date($v);
+
+        return is_string($date) ? substr($date, 0, 7) . '-01' : ($date === null ? null : false);
+    }
+
     /** Yes/No/Y/N/1/0/True/False -> bool; null when blank. */
     protected static function yesNo(?string $value): ?bool
     {
@@ -230,6 +276,6 @@ abstract class SpreadsheetImporter implements Importer
     /** "X not found" with a "did you mean" when one is close. */
     protected static function notFound(string $what, string $value, ?string $suggestion): string
     {
-        return "$what \"$value\" not found" . ($suggestion ? " - did you mean \"$suggestion\"?" : '.');
+        return "$what \"$value\" not found." . ($suggestion ? " Did you mean \"$suggestion\"?" : '');
     }
 }

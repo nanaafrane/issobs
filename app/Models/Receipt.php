@@ -47,7 +47,18 @@ class Receipt extends Model
         'vat7_value',
         'vat7_amount',
         'image',
+        'origin',           // 'opening' = client credit brought from the old system (no money received here)
+        'opening_amount',   // the credit brought in; unapplied_amount is what is left of it
+        'import_id',
     ];
+
+    public const OPENING = 'opening';
+
+    /** Client credit brought from the old system: no money was received in ISSOBS. */
+    public function isOpening(): bool
+    {
+        return $this->origin === self::OPENING;
+    }
 
 
     protected $casts = [

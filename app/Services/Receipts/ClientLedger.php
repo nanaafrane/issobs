@@ -139,13 +139,26 @@ class ClientLedger
         $out = [];
 
         foreach (Invoice::where('client_id', $clientId)->orderBy('id')->get() as $inv) {
-            $out['invoice:' . $inv->id] = $this->row('invoice', $inv->invoice_month ?? $inv->created_at,
-                'Invoice ' . invoice_prefix() . $inv->id . ($inv->invoice_month ? ' — ' . $inv->invoice_month->format('F Y') : ''),
-                null, (float) $inv->total, 0, $inv->id, null);
+            $month = $inv->invoice_month ? ' — ' . $inv->invoice_month->format('F Y') : '';
+            $out['invoice:' . $inv->id] = $inv->isOpening()
+                // Brought from the old system: debit what was still owed at the cut-over date.
+                ? $this->row('invoice', $inv->invoice_month ?? $inv->created_at,
+                    'Opening invoice ' . invoice_prefix() . $inv->id . ($inv->legacy_number ? ' (old ' . $inv->legacy_number . ')' : '') . $month,
+                    $this->openingDetails($inv), (float) $inv->total, 0, $inv->id, null)
+                : $this->row('invoice', $inv->invoice_month ?? $inv->created_at,
+                    'Invoice ' . invoice_prefix() . $inv->id . $month, null, (float) $inv->total, 0, $inv->id, null);
         }
 
         foreach (Receipt::where('client_id', $clientId)->with('allocations')->orderBy('id')->get() as $r) {
             $date = $r->receipt_month ?? $r->created_at;
+            if ($r->isOpening()) {
+                // Client credit brought from the old system: credited once, for the amount brought in.
+                $out['receipt:' . $r->id . ':opening'] = $this->row('opening_credit', $date,
+                    'Credit brought from the old system (' . receipt_prefix() . $r->id . ')', $r->description ?: null,
+                    0, round((float) $r->opening_amount, 2), null, $r->id);
+
+                continue;
+            }
             $money = round(array_sum(array_map(fn ($f) => (float) $r->{$f}, self::MONEY_FIELDS)), 2);
             $how = $this->how($r);
             if ($money > 0) {
@@ -184,6 +197,21 @@ class ClientLedger
             'invoice_id' => $invoiceId,
             'receipt_id' => $receiptId,
         ];
+    }
+
+    private function openingDetails(Invoice $inv): string
+    {
+        $parts = ['Brought from the old system'];
+        if ($inv->original_total !== null) {
+            $parts[] = 'invoiced GH₵' . number_format((float) $inv->original_total, 2);
+        }
+        foreach (['paid_before_golive' => 'paid', 'wht_before_golive' => 'WHT withheld', 'vat7_before_golive' => '7% VAT withheld'] as $field => $label) {
+            if ((float) $inv->{$field} > 0) {
+                $parts[] = $label . ' GH₵' . number_format((float) $inv->{$field}, 2);
+            }
+        }
+
+        return implode(' · ', $parts);
     }
 
     private function how(Receipt $r): string

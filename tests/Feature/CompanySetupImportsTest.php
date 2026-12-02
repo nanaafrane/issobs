@@ -108,10 +108,10 @@ class CompanySetupImportsTest extends TestCase
 
     public function test_the_list_shows_every_import_in_order(): void
     {
-        $this->assertSame(['field_offices', 'banks', 'services', 'clients'], array_keys(Importers::setup()));
+        $this->assertSame(['field_offices', 'banks', 'services', 'clients', 'opening_invoices', 'client_credit'], array_keys(Importers::setup()));
 
         $this->actingAs($this->fm)->get(route('setup.import'))->assertOk()
-            ->assertSeeInOrder(['Field offices', 'Banks and cash accounts', 'Services', 'Clients', 'Employees']);
+            ->assertSeeInOrder(['Field offices', 'Banks and cash accounts', 'Services', 'Clients', 'Open invoices', 'Client credit', 'Employees']);
 
         $director = $this->user('Administration', 'Director');
         $this->actingAs($director)->get(route('setup.import'))->assertOk()->assertSee('Only the Finance Manager can import');
@@ -146,7 +146,7 @@ class CompanySetupImportsTest extends TestCase
             ['Office name' => 'Obuasi', 'Part of office' => 'Kumassi'],           // typo
         ]);
         $page->assertSee('sub-offices are one level deep')->assertSee('already exists in ISSOBS')
-            ->assertSee('did you mean &quot;Kumasi&quot;', false);
+            ->assertSee('Did you mean &quot;Kumasi&quot;', false);
         $this->assertSame(1, Field::count(), 'nothing saved at preview');
 
         $done = $this->confirm('field_offices', $import);
@@ -219,7 +219,7 @@ class CompanySetupImportsTest extends TestCase
             ['Business name' => 'Shoprite', 'Field office' => 'Temma', 'Phone' => '12345', 'Rate (GH₵)' => '500'] + $base,
         ]);
         $page->assertSee('already exists in ISSOBS')->assertSee('is already a client in ISSOBS')
-            ->assertSee('did you mean &quot;Tema&quot;', false)->assertSee('is not a 10-digit number')->assertSee('Rate must be at least 1,000');
+            ->assertSee('Did you mean &quot;Tema&quot;', false)->assertSee('is not a 10-digit number')->assertSee('Rate must be at least 1,000');
         $this->assertSame(1, Client::count());
 
         $done = $this->confirm('clients', $import);

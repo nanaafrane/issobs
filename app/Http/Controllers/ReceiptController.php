@@ -601,8 +601,13 @@ class ReceiptController extends Controller
      * amounts applied from scratch, so an edit can never subtract twice,
      * overwrite another receipt's WHT, or reopen a paid invoice.
      */
+    public const OPENING_NOT_EDITABLE = 'This is client credit brought from the old system, not money received in ISSOBS, so it cannot be edited. Use Apply credit to pay invoices with it; to correct the amount, void it and import it again.';
+
     public function update(UpdateReceiptRequest $request, Receipt $receipt, ReceiptRecorder $recorder, SubmissionGuard $guard)
     {
+        if ($receipt->isOpening()) {
+            return redirect()->route('receipt.show', ['receipt' => $receipt->id])->with('error', self::OPENING_NOT_EDITABLE);
+        }
         // Cash already taken to the bank cannot be changed here.
         $collection = Collection::where('receipt_id', $receipt->id)->first();
         if (self::isDeposited($collection))

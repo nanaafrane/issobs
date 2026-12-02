@@ -6,7 +6,7 @@
     $st = $statement;
     $c = $st['client'];
     $money = fn ($v) => \App\Services\Receipts\ClientStatement::money((float) $v);
-    $label = ['invoice' => 'Invoice', 'receipt' => 'Payment', 'wht' => 'WHT', 'vat' => 'VAT 7%', 'deduction' => 'Deduction', 'credit_applied' => 'Credit applied', 'reversal' => 'Correction'];
+    $label = ['invoice' => 'Invoice', 'receipt' => 'Payment', 'wht' => 'WHT', 'vat' => 'VAT 7%', 'deduction' => 'Deduction', 'credit_applied' => 'Credit applied', 'opening_credit' => 'Opening credit', 'reversal' => 'Correction'];
     $cell = 'padding:5px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;';
     $num = $cell . 'text-align:right;white-space:nowrap;';
 @endphp

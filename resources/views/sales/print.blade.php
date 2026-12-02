@@ -93,11 +93,11 @@
                                             <!-- <div class="col-3 col-sm-3 col-md-3"></div> -->
                                             <div class="col-12 col-sm-6 col-md-3">
                                                 <h6 style="background: #f00d0dff;" class="row text-white">
-                                                    <span class="col-12">Inv #: {{ invoice_no($invoice->id) }}</span>
+                                                    <span class="col-12">Inv #: {{ $invoice->displayNumber() }}</span>
                                                 </h6>
                                                 <address style="font-size: 0.7rem">
                                                     <span class="card-header">  Date Of Invoice : </span>
-                                                    <span class="col-6"> {{$invoice->created_at->format('d/m/Y H:i A')}} </span> <br>
+                                                    <span class="col-6"> {{ $invoice->isOpening() ? $invoice->invoice_month?->format('M Y') . ' (old system)' : $invoice->created_at->format('d/m/Y H:i A') }} </span> <br>
 
                                                     <span class="card-header"> Due For Payment : </span>
                                                     <span class="col-6">{{$invoice->due_date->format('d/m/Y H:i A')}} </span>

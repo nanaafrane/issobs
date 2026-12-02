@@ -145,7 +145,7 @@
                                         @foreach($account['lines'] as $line)
                                         <tr>
                                             <td data-order="{{ $line['date']->format('Y-m-d') }}">{{ $line['date']->format('d M Y') }}</td>
-                                            <td>{{ ['invoice' => 'Invoice', 'receipt' => 'Payment', 'wht' => 'WHT', 'vat' => 'VAT 7%', 'deduction' => 'Deduction', 'credit_applied' => 'Credit applied', 'reversal' => 'Correction'][$line['kind']] ?? $line['kind'] }}</td>
+                                            <td>{{ ['invoice' => 'Invoice', 'receipt' => 'Payment', 'wht' => 'WHT', 'vat' => 'VAT 7%', 'deduction' => 'Deduction', 'credit_applied' => 'Credit applied', 'opening_credit' => 'Opening credit', 'reversal' => 'Correction'][$line['kind']] ?? $line['kind'] }}</td>
                                             <td>@if($line['link'])<a href="{{ $line['link'] }}">{{ $line['description'] }}</a>@else{{ $line['description'] }}@endif</td>
                                             <td class="small">{{ $line['details'] }}</td>
                                             <td class="text-end">{{ $line['debit'] > 0 ? number_format($line['debit'], 2) : '' }}</td>

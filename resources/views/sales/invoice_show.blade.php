@@ -402,6 +402,7 @@
                     <div class="container-xxl flex-grow-1 container-p-y">
                     <div class="card-header  ml-2  d-none d-lg-block">
                         @include('flash-messages')
+                        @include('partials.opening_banner')
                     </div>
                         <!-- Invoice 1 - Bootstrap Brain Component -->
                         <section class="py-3 py-md-5">
@@ -441,11 +442,11 @@
                                         </div>
                                         <div class="col-12 col-sm-6 col-md-4">
                                             <h5 style="background: #f00d0dff;" class="row text-white">
-                                                <span class="col-12">Inv #: {{ invoice_no($invoice->id) }}</span>
+                                                <span class="col-12">Inv #: {{ $invoice->displayNumber() }}</span>
                                             </h5>
                                             <address>
                                                 <span class="card-header">  Date Of Invoice : </span>
-                                                <span class="col-6"> {{$invoice->created_at->format('d/m/Y')}} </span> <br>
+                                                <span class="col-6"> {{ $invoice->isOpening() ? $invoice->invoice_month?->format('M Y') . ' (old system)' : $invoice->created_at->format('d/m/Y') }} </span> <br>
 
                                                 <span class="card-header"> Due For Payment : </span>
                                                 <span class="col-6">{{$invoice->due_date->format('d/m/Y')}} </span>
