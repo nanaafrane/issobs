@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Concerns;
 
-use App\Http\Controllers\BankController;
 use App\Models\Field;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -29,15 +28,15 @@ trait FleetScope
     {
         $user = Auth::user();
 
-        return ($user?->hasRole(BankController::VIEW_ROLES) ?? false)
-            || \App\Support\Access\ReportScope::seesAllOffices($user)
-            || ($user?->department?->name === 'Operations' && ($user?->hasRole(['Manager']) ?? false));
+        return ($user?->seesEveryOffice('fleet') ?? false)
+            || $this->isFinance()
+            || \App\Support\Access\ReportScope::seesAllOffices($user);
     }
 
-    /** Head-office finance raises pay-outs and manages maintenance types. */
+    /** Pays out from a bank (banking.create): raises pay-outs and manages maintenance types. */
     protected function isFinance(): bool
     {
-        return Auth::user()?->hasRole(BankController::VIEW_ROLES) ?? false;
+        return Auth::user()?->canDo('banking.create') ?? false;
     }
 
     protected function mustSeeField(?int $fieldId): void

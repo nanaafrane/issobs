@@ -2,12 +2,6 @@
 
   @php
       $user = Auth::user();
-      $canViewInvoices = $user?->hasRole(['Invoice','Finance Manager', 'Director']) ?? false;
-      $canViewReceipts = $user?->hasRole(['Finance Manager', 'Manager','Admin Assistant']) ?? false;
-      $canManageFinance = $user?->hasRole(['Finance Manager']) ?? false;
-      $canManageOperations = $user?->hasRole(['Invoice' ,'Director', 'Manager', 'Admin Assistant']) ?? false;
-      $canViewAccounts = $user?->hasRole(['Finance Manager', 'Director']) ?? false;
-      $canViewPayroll = ($user?->hasPermission('Accounts') ?? false) && ($user?->hasRole(['Invoice', 'Officer', 'Director', 'Finance Manager']) ?? false);
   @endphp
 
     @section('css')

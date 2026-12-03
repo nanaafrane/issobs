@@ -163,10 +163,10 @@ class MaintenanceController extends Controller
         return back()->with('success', 'Maintenance type "' . $type->name . '" saved.');
     }
 
-    /** Finance, and the managers of each office (they know what their vehicles need). */
+    /** Finance, and whoever edits fleet records (office managers know what their vehicles need). */
     private function canManageTypes(): bool
     {
-        return $this->isFinance() || (Auth::user()?->hasRole(['Field Manager', 'Manager']) ?? false);
+        return $this->isFinance() || (Auth::user()?->canDo('fleet.edit') ?? false);
     }
 
     private function validatedType(Request $request, ?MaintenanceType $type = null): array

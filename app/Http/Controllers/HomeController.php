@@ -50,7 +50,7 @@ class HomeController extends Controller
         if ($board === null) {
             // No dashboard for this department (as before): send them somewhere useful instead of a blank page.
             $boards = DashboardContext::boardsFor($user);
-            abort_if(! $boards, 403, 'No dashboard is set up for your department.');
+            abort_if(! $boards, 403, 'Your role has no access yet. Whoever manages access can tick what it may see on the Access screen.');
             $board = $boards[0];
         }
 

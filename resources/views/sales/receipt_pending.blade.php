@@ -169,6 +169,9 @@
                                             @if($receipt->ho_status !== 'approved' || \App\Services\Receipts\ReceiptWorkflow::isHeadOfficeApprover(Auth::user()) )
                                             <a class="dropdown-item" href="/receipt/{{$receipt->id}}/edit"><i class="icon-base bx bx-edit-alt me-2 text-primary"></i> Edit</a>
                                             @endif
+                                            @if($receipt->ho_status !== 'approved' && (Auth::user()->canDo('receipts.create') || Auth::user()->canDo('receipts.edit')))
+                                            <a class="dropdown-item text-danger" href="{{ url('receipt', $receipt->id) }}#deleteBox"><i class="icon-base bx bx-trash me-2"></i> Delete…</a>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>

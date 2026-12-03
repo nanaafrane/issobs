@@ -104,7 +104,7 @@
       <div class="card sp-card mb-3">
           <div class="card-header d-flex justify-content-between align-items-center">
               <span>Payments</span>
-              @if(Auth::user()?->hasRole(\App\Http\Controllers\BankController::VIEW_ROLES))
+              @if(Auth::user()?->canDo('banking.create'))
                   <div class="d-flex gap-1">
                       @foreach(\App\Support\SalaryFunding::CHANNELS as $ck => $cl)
                           <a href="{{ route('salary-funding.create', ['month' => $month->format('Y-m'), 'channel' => $ck]) }}" class="btn btn-sm btn-primary"><i class="bx bx-wallet"></i> Fund {{ $cl }} salaries</a>

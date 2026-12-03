@@ -16,6 +16,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class VehicleMaintenance extends Model
 {
+    /** Whose approve_branch / approve_ho decide its approval stages. */
+    public const APPROVAL_MODULE = 'fleet';
+
     use HasApprovalStages, SoftDeletes;
 
     protected $fillable = [

@@ -76,7 +76,8 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
 4. Switch modules over one at a time: the side menu first (one menu built from
    `config/modules.php` instead of the three copied side-nav partials), then controllers, then
    views, with feature tests for each module. **Done so far** (see "Step 4 progress" below):
-   the side menu; banking and creditors; payroll's pay-rules pages; receipts. Progress is `grep -rc hasRole app resources`
+   the side menu; banking and creditors; payroll's pay-rules pages; receipts; expenses,
+   overtime and fleet; approvals; dashboards. Progress is `grep -rc hasRole app resources`
    going down to zero. `ApprovalInbox` moves to `*.approve_branch` / `*.approve_ho`.
 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
 6. Remove `hasRole()` and `hasPermission()`.
@@ -183,9 +184,49 @@ same permissions (`canDo('banking.reverse')`).
     receipt pages (before, anyone signed in did). Admin Assistants in HR now send their
     receipts to the branch manager first, as the form already offered.
 
+* **expenses, overtime, fleet**: no role checks left.
+  - Pay-outs (fuel, overtime), salary funding, "Pay" on expenses, the default overtime rate
+    and maintenance types pay from a bank: `banking.create`; cancelling a pay-out:
+    `banking.reverse`. Their routes ask only the module's view. `BankController::VIEW_ROLES`
+    and `CORRECT_ROLES` are gone.
+  - "Every office": the module's permission scope (`seesEveryOffice('overtime')`).
+  - `tests/Feature/FleetOvertimeExpensesAccessTest` pins what each standard role reaches.
+    Branch Admin Assistants and Officers reach none of the three (the old menus never
+    offered them); HR Managers keep overtime but no longer give branch review (it was
+    "any Manager in the office group"): grant `overtime.approve_branch` if they should.
+
+### Approvals (done)
+
+Who approves follows the permissions, whatever the role or department is called:
+
+* Stage 2 / branch approval: `<module>.approve_branch` covering the record's office (its
+  scope: office, group, all). Stage 3 / head office: `<module>.approve_ho` (or
+  `head_office_approvers`). Head-office approvers also take branch review where no branch
+  approver covers the office.
+* The approvals inbox (`ApprovalInbox`) lists exactly that, for expenses, overtime, fuel,
+  maintenance, receipts, clients and employees. A role made on screen (a "Branch Manager"
+  with `receipts.approve_branch`, group) gets its offices' approvals with no code change.
+
+### Dashboards (done)
+
+The dashboards a user gets follow their permissions (`DashboardContext::boardsFor`):
+
+* View-only access (only view / print / reports ticked) opens on the view-only dashboard,
+  whatever the role or department is called, with or without "reports" ticked.
+* The Accounts, HR and Operations boards go to whoever can read one of their modules
+  (`BOARD_MODULES`); the department rules from before still add theirs.
+* A role with no access at all is told so, instead of "no dashboard for your department".
+
+### Receipts: delete before approval
+
+While head office has not approved a receipt, whoever makes receipts for its office can
+delete it (receipt page › Delete, with a reason). Everything it posted is undone, as for a
+void, and a copy is kept under Receipts › Voided marked "Deleted before approval". Once
+approved, only a void (`receipts.void`).
+
 ### Deploying a switched-over module
 
-Set `ACCESS_TRIAL=receipts` (comma-separated) for a few days: the module is logged, not
+Set `ACCESS_TRIAL=receipts,expenses,overtime,fleet` (comma-separated) for a few days: the module is logged, not
 refused. `php artisan access:denials` then lists anyone the new checks would refuse, e.g. a
 company's own role with no grant. Fix the grants on the Access screen, then remove
 `ACCESS_TRIAL`.

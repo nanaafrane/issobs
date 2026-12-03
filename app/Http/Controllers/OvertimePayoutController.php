@@ -106,7 +106,7 @@ class OvertimePayoutController extends Controller
         $check = $payout->method === 'payroll' && $payout->status !== 'cancelled'
             ? $this->payouts->payrollCheck($payout->payroll_month, [$payout->field_id]) : collect();
         $canFund = $this->canFund();
-        $canCorrect = Auth::user()?->hasRole(BankController::CORRECT_ROLES) ?? false;
+        $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
 
         return view('overtime.payout_show', compact('payout', 'entries', 'accounts', 'check', 'canFund', 'canCorrect'));
     }
@@ -137,7 +137,7 @@ class OvertimePayoutController extends Controller
 
     public function cancel(Request $request, OvertimePayout $payout, SubmissionGuard $guard)
     {
-        abort_unless(Auth::user()?->hasRole(BankController::CORRECT_ROLES), 403);
+        abort_unless(Auth::user()?->canDo('banking.reverse'), 403);
 
         return $guard->once($request, 'overtime_payout_cancel', function () use ($request, $payout) {
             $this->payouts->cancel($payout, (string) $request->input('cancel_reason'));
@@ -166,17 +166,17 @@ class OvertimePayoutController extends Controller
         return back()->with('success', 'New overtime entries now start at GH₵ ' . number_format((float) $data['default_amount'], 2) . ' per shift.');
     }
 
-    /** Head-office finance raises and funds pay-outs. */
+    /** Raises and funds pay-outs: pays out from a bank (banking.create). */
     private function canFund(): bool
     {
-        return Auth::user()?->hasRole(BankController::VIEW_ROLES) ?? false;
+        return Auth::user()?->canDo('banking.create') ?? false;
     }
 
     /** Head office sees every office; an office sees itself and its sub-offices. */
     private function allowedFieldIds(): ?array
     {
         $user = Auth::user();
-        if ($user?->hasRole(BankController::VIEW_ROLES)) {
+        if ($user && ($user->canDo('banking.create') || $user->seesEveryOffice('overtime'))) {
             return null;
         }
 

@@ -7,7 +7,7 @@
     @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
         <h3 class="text-primary mb-1"><i class="icon-base bx bx-block me-2"></i> Voided receipts</h3>
-        <p class="text-muted">Receipts are voided, not deleted: each one is kept here with the reason. Its payments were reversed on the day shown. Open one to see everything it recorded: how it was paid, references, the invoices it paid, and the bank and ledger reversals.</p>
+        <p class="text-muted">Receipts are never removed without a trace: each voided receipt, and each one deleted before head office approved it, is kept here with the reason. Its payments were reversed on the day shown. Open one to see everything it recorded: how it was paid, references, the invoices it paid, and the bank and ledger reversals.</p>
 
         @include('flash-messages')
 
@@ -39,7 +39,12 @@
                             <td>{{ !empty($r['receipt_month']) ? \Carbon\Carbon::parse($r['receipt_month'])->format('d M Y') : '' }}</td>
                             <td class="text-end">{{ number_format($v->amount, 2) }}</td>
                             <td class="small">{{ collect($v->snapshot['allocations'] ?? [])->map(fn ($a) => invoice_prefix() . $a['invoice_id'] . ' ' . number_format((float) $a['settled'], 2))->implode(', ') ?: '—' }}</td>
-                            <td class="small">{{ $v->reason }}</td>
+                            <td class="small">
+                                @if(($v->kind ?? 'void') === \App\Models\ReceiptVoid::DELETED)
+                                    <span class="badge bg-label-warning me-1">Deleted before approval</span>
+                                @endif
+                                {{ $v->reason }}
+                            </td>
                             <td>{{ $v->voidedBy?->name }}</td>
                             <td>{{ $v->created_at->format('d M Y H:i') }}</td>
                         </tr>

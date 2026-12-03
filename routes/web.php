@@ -179,6 +179,7 @@ Route::get('receipt/collector/{collector}/details', [ReceiptController::class, '
 Route::get('receipt-multi/create', [MultiInvoiceReceiptController::class, 'create'])->name('receipt.multi.create');
 Route::post('receipt-multi', [MultiInvoiceReceiptController::class, 'store'])->name('receipt.multi.store')->middleware('once');
 Route::get('receipt-multi/{receipt}/edit', [MultiInvoiceReceiptController::class, 'edit'])->name('receipt.multi.edit');
+Route::delete('receipt/{receipt}/pending', [ReceiptController::class, 'deletePending'])->name('receipt.deletePending');
 Route::post('receipt/{receipt}/apply-credit', [MultiInvoiceReceiptController::class, 'applyCredit'])->name('receipt.applyCredit')->middleware('once');
 // Drafts kept on the device ask whether their form has since been saved (public/offline/drafts.js).
 Route::get('forms/saved', [\App\Http\Controllers\FormDraftController::class, 'saved'])->middleware('auth')->name('forms.saved');

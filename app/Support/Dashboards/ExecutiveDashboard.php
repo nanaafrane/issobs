@@ -21,7 +21,7 @@ final class ExecutiveDashboard
     public static function build(DashboardContext $ctx): array
     {
         $access = Access::for($ctx->user);
-        $has = fn (string ...$modules) => collect($modules)->contains(fn ($m) => $access->allows("$m.reports"));
+        $has = fn (string ...$modules) => (bool) array_intersect($modules, $access->readModules());
 
         return [
             'accounts' => $has('invoices', 'receipts', 'expenses') ? AccountsDashboard::build($ctx->forBoard(DashboardContext::ACCOUNTS))['kpi'] : null,

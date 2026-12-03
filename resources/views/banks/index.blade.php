@@ -2,8 +2,8 @@
 
     @php
         $user = Auth::user();
-        $canSeeAll = $user?->hasRole(\App\Http\Controllers\BankController::VIEW_ROLES) ?? false;
-        $canCorrect = $user?->hasRole(\App\Http\Controllers\BankController::CORRECT_ROLES) ?? false;
+        $canSeeAll = $user?->seesEveryOffice('banking') ?? false;
+        $canCorrect = $user?->canDo('banking.reverse') ?? false;
         $money = fn ($v) => 'GH₵ ' . number_format((float) $v, 2);
         $groupName = ['day' => 'Day', 'week' => 'Week starting', 'month' => 'Month', 'year' => 'Year'][$group] ?? 'Period';
 

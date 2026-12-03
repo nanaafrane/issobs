@@ -23,7 +23,8 @@ class SalaryFundingController extends Controller
 
     private function allow(): void
     {
-        abort_unless(Auth::user()?->hasRole(BankController::VIEW_ROLES), 403);
+        // Funding salaries is paying out from a bank.
+        abort_unless(Auth::user()?->canDo('banking.create'), 403);
     }
 
     public function create(Request $request)

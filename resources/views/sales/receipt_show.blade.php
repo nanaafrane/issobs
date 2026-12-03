@@ -139,8 +139,31 @@
                     <button class="btn btn-outline-secondary" onclick="window.print()"><i class="bx bx-printer me-1"></i> Print</button>
                     <button class="btn btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#voidBox"><i class="bx bx-block me-1"></i> Void</button>
                 </div>
+                @elseif($receipt->ho_status !== 'approved' && (Auth::user()->canDo('receipts.create') || Auth::user()->canDo('receipts.edit')))
+                {{-- Not approved by head office yet: whoever makes receipts can still delete it. --}}
+                <div class="d-flex gap-2 receipt-header-actions">
+                    <button class="btn btn-outline-secondary" onclick="window.print()"><i class="bx bx-printer me-1"></i> Print</button>
+                    <button class="btn btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#deleteBox"><i class="bx bx-trash me-1"></i> Delete</button>
+                </div>
                 @endif
             </div>
+
+            <script>document.addEventListener('DOMContentLoaded', () => { if (location.hash === '#deleteBox') document.getElementById('deleteBox')?.classList.add('show'); });</script>
+            @if(! Auth::user()->canDo('receipts.void') && $receipt->ho_status !== 'approved' && (Auth::user()->canDo('receipts.create') || Auth::user()->canDo('receipts.edit')))
+            <div class="collapse mt-2" id="deleteBox">
+                <div class="card border border-danger"><div class="card-body">
+                    <form method="POST" action="{{ route('receipt.deletePending', $receipt) }}" onsubmit="return confirm('Delete receipt {{ receipt_no($receipt->id) }}? Its payments will be reversed.')">
+                        @csrf
+                        {!! \App\Support\SubmissionGuard::field() !!}
+                        @method('DELETE')
+                        <label class="form-label" for="delete_reason">Why is this receipt being deleted?</label>
+                        <textarea class="form-control mb-2" name="void_reason" id="delete_reason" rows="2" required minlength="5" maxlength="500" placeholder="e.g. Entered twice; wrong client"></textarea>
+                        <small class="text-muted d-block mb-2">Head office has not approved it yet, so it can be deleted. The invoices it paid are reopened, any bank lines reversed, and a copy is kept under Receipts › Voided marked "Deleted before approval".</small>
+                        <button class="btn btn-danger" type="submit" data-loading>Delete receipt</button>
+                    </form>
+                </div></div>
+            </div>
+            @endif
 
             <div class="card-header  ml-2  d-none d-lg-block">
                 @include('flash-messages')

@@ -252,6 +252,6 @@ class OvertimePay
     /** Can change the default amount per shift: head-office finance (they fund pay-outs). */
     public static function canManage(?User $user): bool
     {
-        return (bool) $user?->hasRole(\App\Http\Controllers\BankController::VIEW_ROLES);
+        return (bool) $user?->canDo('banking.create');
     }
 }

@@ -29,7 +29,7 @@ return [
      | Modules switched over (step 4): their controllers no longer check roles, so the route
      | check is their only check and is always enforced, whatever ACCESS_MODE says.
      */
-    'switched' => ['banking', 'creditors', 'receipts'],
+    'switched' => ['banking', 'creditors', 'receipts', 'expenses', 'overtime', 'fleet'],
 
     /*
      | Switched-over modules on trial after a deploy: logged (php artisan access:denials), not
@@ -125,8 +125,25 @@ return [
         \App\Http\Controllers\ReceiptController::class . '@update' => ['create', 'edit'],
         \App\Http\Controllers\MultiInvoiceReceiptController::class . '@edit' => ['create', 'edit'],
         \App\Http\Controllers\MultiInvoiceReceiptController::class . '@applyCredit' => ['create', 'edit'],
+        // ... and delete one head office has not approved yet (ReceiptController::deletePending).
+        \App\Http\Controllers\ReceiptController::class . '@deletePending' => ['create', 'edit'],
         // The pending list: makers follow their receipts, approvers work it.
         \App\Http\Controllers\ReceiptController::class . '@PendingReceipts' => ['view', 'create', 'approve_branch', 'approve_ho'],
+
+        // Overtime and fuel pay-outs pay from a bank: the controllers ask banking.create
+        // (raise, fund, give back) and banking.reverse (cancel); the route only the module's view.
+        \App\Http\Controllers\OvertimePayoutController::class . '@create' => 'view',
+        \App\Http\Controllers\OvertimePayoutController::class . '@store' => 'view',
+        \App\Http\Controllers\OvertimePayoutController::class . '@giveBack' => 'view',
+        \App\Http\Controllers\OvertimePayoutController::class . '@payrollCheck' => 'view',
+        \App\Http\Controllers\OvertimePayoutController::class . '@settings' => 'view',
+        \App\Http\Controllers\OvertimePayoutController::class . '@cancel' => 'view',
+        \App\Http\Controllers\FuelPayoutController::class . '@create' => 'view',
+        \App\Http\Controllers\FuelPayoutController::class . '@store' => 'view',
+        \App\Http\Controllers\FuelPayoutController::class . '@cancel' => 'view',
+        // Maintenance types: the controller asks fleet.edit or banking.create.
+        \App\Http\Controllers\MaintenanceController::class . '@storeType' => 'view',
+        \App\Http\Controllers\MaintenanceController::class . '@updateType' => 'view',
 
         // Payroll › Absent deductions and Pay priority rules: "Pay rules", every page of them.
         \App\Http\Controllers\AbsentDeductionController::class . '@index' => 'rules',

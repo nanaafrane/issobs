@@ -91,14 +91,14 @@ class FuelPayoutController extends Controller
         $this->mustSeeField($payout->field_id);
         $payout->load(['field', 'bank', 'payment', 'expense', 'user']);
         $entries = $payout->entries()->with(['vehicle', 'driver'])->orderBy('entry_date')->orderBy('id')->get();
-        $canCorrect = Auth::user()?->hasRole(BankController::CORRECT_ROLES) ?? false;
+        $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
 
         return view('fleet.fuel_payout_show', compact('payout', 'entries', 'canCorrect'));
     }
 
     public function cancel(Request $request, FuelPayout $payout, SubmissionGuard $guard)
     {
-        abort_unless(Auth::user()?->hasRole(BankController::CORRECT_ROLES), 403);
+        abort_unless(Auth::user()?->canDo('banking.reverse'), 403);
 
         return $guard->once($request, 'fuel_payout_cancel', function () use ($request, $payout) {
             $this->payouts->cancel($payout, (string) $request->input('cancel_reason'));

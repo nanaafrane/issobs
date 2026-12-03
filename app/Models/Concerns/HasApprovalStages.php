@@ -88,27 +88,24 @@ trait HasApprovalStages
         return $stages;
     }
 
+    /**
+     * Stage 2 (branch review): whoever holds the module's approve_branch for this record's
+     * office, or a head-office approver. Stage 3: head-office approvers (approve_ho).
+     * docs/access-control.md
+     */
     public function canActOnStage($user, int $stage): bool
     {
         if (! $user) {
             return false;
         }
-        $role = $user->role?->name ?? null;
+        $module = static::APPROVAL_MODULE;
+        $headOffice = \App\Support\Access\Access::approvesAtHeadOffice($user, $module);
 
-        if ($stage === 2) {
-            if ($role === 'Field Manager' || $role === 'Manager') {
-                return $this->field_id && $user->field_id
-                    && ($this->field?->groupId() === $user->field?->groupId());
-            }
-
-            return \App\Support\Access\HeadOffice::isApprover($user);
-        }
-
-        if ($stage === 3) {
-            return \App\Support\Access\HeadOffice::isApprover($user);
-        }
-
-        return false;
+        return match ($stage) {
+            2 => $headOffice || \App\Support\Access\Access::for($user)->coversField("$module.approve_branch", $this->field_id ? (int) $this->field_id : null),
+            3 => $headOffice,
+            default => false,
+        };
     }
 
     /** Creator until branch review starts; finance until it is paid. */

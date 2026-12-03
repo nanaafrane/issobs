@@ -174,11 +174,14 @@ class DashboardContext
             return null;
         }
 
-        $all = match ($board) {
-            // Executive: every office if any report is given for all offices.
-            self::EXECUTIVE => $user->hasRole(self::HEAD_OFFICE_ROLES)
-                || collect(Access::for($user)->reportModules())->contains(fn ($m) => Access::for($user)->scope("$m.reports") === Access::ALL),
-            self::ACCOUNTS => $user->hasRole(self::HEAD_OFFICE_ROLES),
+        $access = Access::for($user);
+        // Every office when the user may read one of the board's modules for every office.
+        $byPermission = collect($board === self::EXECUTIVE ? $access->readModules() : (self::BOARD_MODULES[$board] ?? []))
+            ->contains(fn ($m) => $access->readScope($m) === Access::ALL);
+
+        $all = $byPermission || match ($board) {
+            // The rules from before permissions, kept so nobody sees fewer offices than before.
+            self::EXECUTIVE, self::ACCOUNTS => $user->hasRole(self::HEAD_OFFICE_ROLES),
             self::HR => $user->hasPermission('HR') || EmployeeMovementsReport::scopeFor($user)[0],
             self::OPERATIONS => Roster::seesAllClients($user) || $user->hasRole(['Internal Auditor']),
             default => false,
@@ -187,51 +190,66 @@ class DashboardContext
         return $all ? null : Field::managedIds($user->field_id ? (int) $user->field_id : null);
     }
 
-    /** Dashboards this user may open (the tabs at the top of each one). */
+    /** The modules behind each working dashboard: whoever can read one of them gets the board. */
+    public const BOARD_MODULES = [
+        self::ACCOUNTS => ['invoices', 'receipts', 'banking', 'expenses', 'creditors'],
+        self::HR => ['employees', 'payroll'],
+        self::OPERATIONS => ['attendance', 'overtime', 'fleet'],
+    ];
+
+    /**
+     * Dashboards this user may open (the tabs at the top of each one): by permission, so a
+     * role or department added on screen (an "Accountant", a "Branch Manager") gets the
+     * boards its access says. The department rules from before still add their board.
+     */
     public static function boardsFor(User $user): array
     {
         if (Access::isSuperUser($user)) {
             return [self::EXECUTIVE, self::ACCOUNTS, self::HR, self::OPERATIONS];
         }
 
+        $access = Access::for($user);
+        $reads = $access->readModules();
         $dept = $user->department?->name;
         $director = $user->hasRole(['Director', 'Internal Auditor'])
             || ($user->hasRole(['Manager']) && $dept === 'Administration');
+        $legacy = [
+            self::ACCOUNTS => $director || in_array($dept, ['Accounts', 'Administration'], true) || $user->hasRole(['Finance Manager', 'Invoice']),
+            self::HR => $director || $dept === 'HR',
+            self::OPERATIONS => $director || $dept === 'Operations',
+        ];
 
-        $boards = [];
-        if (Access::for($user)->reportModules()) {
-            $boards[] = self::EXECUTIVE;
-        }
-        if ($director || in_array($dept, ['Accounts', 'Administration'], true) || $user->hasRole(['Finance Manager', 'Invoice'])) {
-            $boards[] = self::ACCOUNTS;
-        }
-        if ($director || $dept === 'HR') {
-            $boards[] = self::HR;
-        }
-        if ($director || $dept === 'Operations') {
-            $boards[] = self::OPERATIONS;
+        $boards = $reads ? [self::EXECUTIVE] : [];
+        foreach (self::BOARD_MODULES as $board => $modules) {
+            if (array_intersect($modules, $reads) || $legacy[$board]) {
+                $boards[] = $board;
+            }
         }
 
         return $boards;
     }
 
-    /**
-     * The dashboard /home opens: the Executive one for read-only users with reports
-     * (Directors, auditors), else the one for the user's department (null = none).
-     */
     public static function homeBoardFor(User $user): ?string
     {
         $access = Access::for($user);
-        if (! $access->isSuper() && $access->isReadOnly() && $access->reportModules()) {
+        // View-only access (whatever the role is called): the view-only dashboard.
+        if (! $access->isSuper() && $access->isReadOnly() && $access->readModules()) {
             return self::EXECUTIVE;
         }
 
-        return match ($user->department?->name) {
+        $boards = self::boardsFor($user);
+        $byDepartment = match ($user->department?->name) {
             'Accounts', 'Administration' => self::ACCOUNTS,
             'HR' => self::HR,
             'Operations' => self::OPERATIONS,
             default => null,
         };
+        if ($byDepartment && in_array($byDepartment, $boards, true)) {
+            return $byDepartment;
+        }
+
+        // Otherwise the first working board their permissions give, else the view-only one.
+        return collect($boards)->first(fn ($b) => $b !== self::EXECUTIVE) ?? ($boards[0] ?? null);
     }
 
     /* ------------------------------------------------------------------

@@ -19,15 +19,8 @@ use Illuminate\Validation\Rule;
  */
 class BankController extends Controller
 {
-    /** Who sees balances and statements, and records money movements. */
-    /**
-     * Still used by fleet, overtime and salary funding until those modules switch over to
-     * permissions. The banking pages themselves check banking.* (config/access.php).
-     */
-    public const VIEW_ROLES = ['Invoice', 'Finance Manager', 'Director'];
-
-    /** Who corrects balances, closes accounts, cancels / reverses. */
-    public const CORRECT_ROLES = ['Finance Manager', 'Director'];
+    // Who sees balances and statements, records and corrects money movements: banking.* permissions
+    // (config/access.php, docs/access-control.md).
 
     public function __construct(private AccountReports $reports)
     {

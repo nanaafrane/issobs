@@ -2,6 +2,7 @@
 
 namespace App\Support\Approvals;
 
+use App\Support\Access\Access;
 use App\Models\Client;
 use App\Models\employee;
 use App\Models\Expense;
@@ -55,9 +56,7 @@ class ApprovalInbox
     /** Items shown per section on /approvals. */
     public const PAGE_LIMIT = 50;
 
-    private ?array $groupFieldIds = null;
 
-    private ?array $managedFieldIds = null;
 
     /** @var array<string, int[]> */
     private static array $coveredFieldIds = [];
@@ -167,50 +166,52 @@ class ApprovalInbox
         $out = [];
 
         foreach (self::stagedTypes() as $type => $t) {
-            if ($this->hasRole($t['branch_roles']) && $this->groupFieldIds()) {
+            $module = $t['module'];
+            $headOffice = Access::approvesAtHeadOffice($this->user, $module);
+            // Branch reviewers: approve_branch for their offices. (Head-office approvers see
+            // branch review below: only where no branch reviewer covers the office.)
+            $fields = $headOffice ? [] : $this->fieldsFor("$module.approve_branch");
+            if ($fields !== []) {
                 $out[] = $this->source($type, 'branch', 'Branch review',
-                    fn () => self::atStage2($t['model']::query())->whereIn($this->table($type) . '.field_id', $this->groupFieldIds()));
+                    fn () => $this->inFields(self::atStage2($t['model']::query()), $this->table($type) . '.field_id', $fields));
             }
-            if ($this->isFinance()) {
+            if ($headOffice) {
                 $out[] = $this->source($type, 'branch-ho', 'Branch review (no branch approver)',
                     fn () => self::atStage2($t['model']::query())->where(fn ($q) => $q
                         ->whereNull($this->table($type) . '.field_id')
-                        ->orWhereNotIn($this->table($type) . '.field_id', self::coveredFieldIds($t['branch_roles']) ?: [0])));
+                        ->orWhereNotIn($this->table($type) . '.field_id', self::coveredFieldIds($module) ?: [0])));
                 $out[] = $this->source($type, 'finance', 'Finance / H.O approval',
                     fn () => self::atStage3($t['model']::query()), "COALESCE({$this->table($type)}.date_2, {$this->table($type)}.created_at)");
             }
         }
 
-        $branchAdmin = $this->isBranchAdmin() && $this->managedFieldIds();
-
-        if ($branchAdmin) {
+        // Receipts, clients, employees: branch approval by approve_branch for those offices.
+        if (($fields = $this->fieldsFor('receipts.approve_branch')) !== []) {
             $out[] = $this->source('receipt', 'branch', 'Branch approval', fn () => Receipt::query()
                 ->where('bran_status', 'pending')
-                ->whereIn('client_id', Client::select('id')->whereIn('field_id', $this->managedFieldIds())));
+                ->whereIn('client_id', $this->inFields(Client::select('id'), 'field_id', $fields)));
         }
-        if ($this->isFinance()) {
+        if (Access::approvesAtHeadOffice($this->user, 'receipts')) {
             $out[] = $this->source('receipt', 'ho', 'Head-office approval', fn () => Receipt::query()
                 ->where('ho_status', 'pending')
                 ->where(fn ($q) => $q->whereNull('bran_status')->orWhere('bran_status', '!=', 'pending')));
         }
 
-        if ($branchAdmin) {
-            $out[] = $this->source('client', 'branch', 'Branch approval', fn () => self::pendingClients()
-                ->where('bran_status', 'pending')
-                ->whereIn('field_id', $this->managedFieldIds()));
+        if (($fields = $this->fieldsFor('clients.approve_branch')) !== []) {
+            $out[] = $this->source('client', 'branch', 'Branch approval', fn () => $this->inFields(self::pendingClients()
+                ->where('bran_status', 'pending'), 'field_id', $fields));
         }
-        if ($this->hasRole(['Invoice'])) {
+        if (Access::for($this->user)->allows('clients.approve_ho')) {
             $out[] = $this->source('client', 'ho', 'Head-office approval', fn () => self::pendingClients()
                 ->where('ho_status', 'pending')
                 ->where(fn ($q) => $q->whereNull('bran_status')->orWhere('bran_status', '!=', 'pending')));
         }
 
-        if ($branchAdmin) {
-            $out[] = $this->source('employee', 'branch', 'Branch approval', fn () => self::pendingEmployees()
-                ->where('bran_status', 'pending')
-                ->whereIn('field_id', $this->managedFieldIds()));
+        if (($fields = $this->fieldsFor('employees.approve_branch')) !== []) {
+            $out[] = $this->source('employee', 'branch', 'Branch approval', fn () => $this->inFields(self::pendingEmployees()
+                ->where('bran_status', 'pending'), 'field_id', $fields));
         }
-        if (EmployeeMovements::canDecide($this->user)) {
+        if (Access::for($this->user)->allows('employees.approve_ho') || EmployeeMovements::canDecide($this->user)) {
             $out[] = $this->source('employee', 'ho', 'Head-office approval', fn () => self::pendingEmployees()
                 ->where(fn ($q) => $q->whereNull('bran_status')->orWhere('bran_status', '!=', 'pending')));
         }
@@ -221,12 +222,12 @@ class ApprovalInbox
     /** Finance can also decide branch review, but it is the branch's turn first. */
     private function watchSources(): array
     {
-        if (! $this->isFinance()) {
-            return [];
-        }
         $out = [];
         foreach (self::stagedTypes() as $type => $t) {
-            $covered = self::coveredFieldIds($t['branch_roles']);
+            if (! Access::approvesAtHeadOffice($this->user, $t['module'])) {
+                continue;
+            }
+            $covered = self::coveredFieldIds($t['module']);
             if ($covered) {
                 $out[] = $this->source($type, 'at-branch', 'At branch review',
                     fn () => self::atStage2($t['model']::query())->whereIn($this->table($type) . '.field_id', $covered));
@@ -284,10 +285,10 @@ class ApprovalInbox
     private static function stagedTypes(): array
     {
         return [
-            'expense' => ['model' => Expense::class, 'branch_roles' => ['Field Manager']],
-            'overtime' => ['model' => Overtime::class, 'branch_roles' => ['Field Manager', 'Manager']],
-            'fuel' => ['model' => FuelEntry::class, 'branch_roles' => ['Field Manager', 'Manager']],
-            'maintenance' => ['model' => VehicleMaintenance::class, 'branch_roles' => ['Field Manager', 'Manager']],
+            'expense' => ['model' => Expense::class, 'module' => Expense::APPROVAL_MODULE],
+            'overtime' => ['model' => Overtime::class, 'module' => Overtime::APPROVAL_MODULE],
+            'fuel' => ['model' => FuelEntry::class, 'module' => FuelEntry::APPROVAL_MODULE],
+            'maintenance' => ['model' => VehicleMaintenance::class, 'module' => VehicleMaintenance::APPROVAL_MODULE],
         ];
     }
 
@@ -327,57 +328,47 @@ class ApprovalInbox
      *
      * @return int[]
      */
-    private static function coveredFieldIds(array $roles): array
+    /**
+     * Offices some branch reviewer covers for a module: holders of its approve_branch who
+     * are not head-office approvers. The rest is branch review for head office.
+     */
+    private static function coveredFieldIds(string $module): array
     {
-        $k = implode('|', $roles);
-        if (! array_key_exists($k, self::$coveredFieldIds)) {
-            $userFields = User::whereNotNull('field_id')
-                ->whereHas('role', fn ($q) => $q->whereIn('name', $roles))
-                ->distinct()->pluck('field_id');
-            $groups = Field::whereIn('id', $userFields)->get()->map->groupId()->unique()->values()->all();
-            self::$coveredFieldIds[$k] = $groups
-                ? Field::whereIn('id', $groups)->orWhereIn('parent_field_id', $groups)->pluck('id')->map(fn ($i) => (int) $i)->all()
-                : [];
+        if (! array_key_exists($module, self::$coveredFieldIds)) {
+            $ids = [];
+            foreach (Access::holders("$module.approve_branch") as $holder) {
+                if (Access::approvesAtHeadOffice($holder, $module)) {
+                    continue;
+                }
+                $fields = Access::for($holder)->fieldIdsFor("$module.approve_branch");
+                if ($fields === null) { // covers every office
+                    $ids = Field::pluck('id')->map(fn ($i) => (int) $i)->all();
+                    break;
+                }
+                $ids = array_merge($ids, $fields);
+            }
+            self::$coveredFieldIds[$module] = array_values(array_unique($ids));
         }
 
-        return self::$coveredFieldIds[$k];
+        return self::$coveredFieldIds[$module];
     }
 
-    /** Offices with the same groupId() as the user's office (canActOnStage for stage 2). */
-    private function groupFieldIds(): array
+    /** Offices this user's permission covers: null = every office, [] = none. */
+    private function fieldsFor(string $key): ?array
     {
-        if ($this->groupFieldIds === null) {
-            $field = $this->user->field;
-            $g = $field?->groupId();
-            $this->groupFieldIds = $g
-                ? Field::where('id', $g)->orWhere('parent_field_id', $g)->pluck('id')->map(fn ($i) => (int) $i)->all()
-                : [];
-        }
-
-        return $this->groupFieldIds;
+        return Access::for($this->user)->fieldIdsFor($key);
     }
 
-    /** The user's office and its sub-offices, as on the receipts / clients / employees pending pages. */
-    private function managedFieldIds(): array
+    /** Limit a query to offices (null = no limit). */
+    private function inFields($query, string $column, ?array $fields)
     {
-        return $this->managedFieldIds ??= Field::managedIds($this->user->field_id ? (int) $this->user->field_id : null);
+        return $fields === null ? $query : $query->whereIn($column, $fields);
     }
 
-    private function isFinance(): bool
-    {
-        return $this->hasRole(\App\Support\Access\HeadOffice::approvers());
-    }
 
-    /** Branch manager: Manager in Administration (the branch Approve button on the pending pages). */
-    private function isBranchAdmin(): bool
-    {
-        return $this->hasRole(['Manager']) && $this->user->hasPermission('Administration');
-    }
 
-    private function hasRole(array $roles): bool
-    {
-        return $this->user->hasRole($roles);
-    }
+
+
 
     // ------------------------------------------------------------------
     // Rows for /approvals

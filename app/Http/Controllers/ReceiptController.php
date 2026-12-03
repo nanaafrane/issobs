@@ -653,6 +653,28 @@ class ReceiptController extends Controller
         });
     }
 
+    /**
+     * Delete a receipt head office has not approved yet (a mistake caught in time): whoever
+     * makes receipts for its office. Everything it posted is undone and a copy is kept under
+     * Receipts › Voided, marked "Deleted before approval". Once approved, only a void.
+     */
+    public function deletePending(Request $request, Receipt $receipt, ReceiptVoider $voider, SubmissionGuard $guard)
+    {
+        $request->validate(['void_reason' => ['required', 'string', 'min:5', 'max:500']], [
+            'void_reason.required' => 'Give a reason for deleting this receipt.',
+        ]);
+        $access = \App\Support\Access\Access::for(Auth::user());
+        $field = \App\Support\Access\Access::fieldOf($receipt->loadMissing('client'));
+        abort_unless($access->coversField('receipts.create', $field) || $access->coversField('receipts.edit', $field), 403,
+            'This receipt is not for one of your offices.');
+
+        return $guard->once($request, 'receipt_delete', function () use ($request, $receipt, $voider) {
+            $voider->void($receipt, (string) $request->input('void_reason'), \App\Models\ReceiptVoid::DELETED);
+
+            return redirect('receiptPending')->with('warning', 'Receipt ' . receipt_prefix() . $receipt->id . ' deleted. A copy is kept under Receipts › Voided.');
+        });
+    }
+
     /** Voided receipts, with reason, who and when. */
     public function voided()
     {

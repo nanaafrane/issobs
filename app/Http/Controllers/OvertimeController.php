@@ -38,7 +38,8 @@ class OvertimeController extends Controller
         $fieldId = $request->input('field_id', $user->field_id);
         // dd($fieldId);
 
-        $fields = in_array($user->role?->name, ['Finance Manager', 'Director']) || ($user->department?->name === 'HR' && $user->role?->name === 'Manager') ? Field::all() : Field::where('id', $fieldId)->orWhere('parent_field_id', $fieldId)->get();
+        // Every office when their overtime permission is for every office, else theirs and its sub-offices.
+        $fields = $user->seesEveryOffice('overtime') ? Field::all() : Field::where('id', $fieldId)->orWhere('parent_field_id', $fieldId)->get();
      
         // dd($fields->pluck('id'));
 
@@ -76,8 +77,8 @@ class OvertimeController extends Controller
             $date
         )->count();
 
-        // allow for hr to acces overtime temporaly
-        if($user->department?->name == 'HR' && $user->role?->name == 'Manager' )
+        // HR managers get the page in the HR layout.
+        if($user->inDepartment(\App\Models\Department::HR) && $user->roleIs(\App\Models\Role::MANAGER))
             {
             return view('hr.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
@@ -467,7 +468,7 @@ class OvertimeController extends Controller
         // exposure at a glance (see DESIGN.md for the reasoning).
         $projection = $this->projectNextPeriod($period, $anchor);
 
-         if($user->department?->name == 'HR' && $user->role?->name == 'Manager' )
+         if($user->inDepartment(\App\Models\Department::HR) && $user->roleIs(\App\Models\Role::MANAGER))
             {
                 return view('hr.report', compact(
                     'period', 'anchor', 'from', 'to', 'total', 'count',

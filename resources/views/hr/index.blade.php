@@ -2,12 +2,6 @@
 
   @php
       $user = Auth::user();
-      $canViewInvoices = $user?->hasRole(['Invoice','Finance Manager', 'Director']) ?? false;
-      $canViewReceipts = $user?->hasRole(['Finance Manager', 'Manager','Admin Assistant']) ?? false;
-      $canManageFinance = $user?->hasRole(['Finance Manager']) ?? false;
-      $canManageOperations = $user?->hasRole(['Invoice' ,'Director', 'Manager', 'Admin Assistant']) ?? false;
-      $canViewAccounts = $user?->hasRole(['Finance Manager', 'Director']) ?? false;
-      $canViewPayroll = ($user?->hasPermission('Accounts') ?? false) && ($user?->hasRole(['Invoice', 'Officer', 'Director', 'Finance Manager']) ?? false);
   @endphp
 
     @section('css')
@@ -194,7 +188,7 @@
                 <label class="form-label small mb-0">Date</label>
                 <input type="date" name="date" value="{{ $date->format('Y-m-d') }}" class="form-control form-control-sm" max="{{ now()->format('Y-m-d') }}" onchange="this.form.submit()">
             </div>
-            @if($fields->count() > 1 || Auth::user()->hasRole(['Finance Manager','Director']))
+            @if($fields->count() > 1 || Auth::user()->seesEveryOffice('overtime'))
             <div class="col-auto">
                 <label class="form-label small mb-0">Field Office</label>
                 <select name="field_id" class="form-select form-select-sm" onchange="this.form.submit()">

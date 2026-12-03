@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Overtime extends Model
 {
+    /** Whose approve_branch / approve_ho decide its approval stages. */
+    public const APPROVAL_MODULE = 'overtime';
+
     use SoftDeletes;
 
     /** Same list as attendance (see ShiftReasons): Absent / Sick / Off Duty / Pass also mark the named guard. */
@@ -196,24 +199,24 @@ class Overtime extends Model
         return $stages;
     }
 
+    /**
+     * Stage 2 (branch review): whoever holds the module's approve_branch for this record's
+     * office, or a head-office approver. Stage 3: head-office approvers (approve_ho).
+     * docs/access-control.md
+     */
     public function canActOnStage($user, int $stage): bool
     {
-        $role = $user->role?->name ?? null;
-
-        if ($stage === 2) {
-            if ($role === 'Field Manager' || $role === 'Manager') {
-                return $this->field_id && $user->field_id
-                    && ($this->field?->groupId() === $user->field?->groupId());
-            }
-
-            return \App\Support\Access\HeadOffice::isApprover($user);
+        if (! $user) {
+            return false;
         }
+        $module = static::APPROVAL_MODULE;
+        $headOffice = \App\Support\Access\Access::approvesAtHeadOffice($user, $module);
 
-        if ($stage === 3) {
-            return \App\Support\Access\HeadOffice::isApprover($user);
-        }
-
-        return false;
+        return match ($stage) {
+            2 => $headOffice || \App\Support\Access\Access::for($user)->coversField("$module.approve_branch", $this->field_id ? (int) $this->field_id : null),
+            3 => $headOffice,
+            default => false,
+        };
     }
 
     public function isEditableBy($user): bool

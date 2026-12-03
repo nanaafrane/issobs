@@ -32,16 +32,24 @@ class ReceiptVoider
     ) {
     }
 
-    public function void(Receipt $receipt, string $reason): ReceiptVoid
+    /**
+     * Undo everything the receipt posted and remove it, keeping a full copy. $kind "deleted"
+     * is a receipt removed before head office approved it; it is refused once approved.
+     */
+    public function void(Receipt $receipt, string $reason, string $kind = ReceiptVoid::VOID): ReceiptVoid
     {
         $reason = trim($reason);
+        $what = $kind === ReceiptVoid::DELETED ? 'deleting' : 'voiding';
         if (mb_strlen($reason) < 5) {
-            throw ValidationException::withMessages(['void_reason' => 'Give a reason for voiding this receipt (at least 5 characters).']);
+            throw ValidationException::withMessages(['void_reason' => "Give a reason for $what this receipt (at least 5 characters)."]);
         }
 
-        return DB::transaction(function () use ($receipt, $reason) {
+        return DB::transaction(function () use ($receipt, $reason, $kind) {
             $receipt = Receipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
             $collection = Collection::where('receipt_id', $receipt->id)->first();
+            if ($kind === ReceiptVoid::DELETED && $receipt->ho_status === 'approved') {
+                throw ValidationException::withMessages(['void_reason' => 'Head office has approved this receipt, so it can no longer be deleted. A Finance Manager can void it.']);
+            }
 
             if (\App\Services\Banking\DepositBook::anyPartDeposited($collection)) {
                 throw ValidationException::withMessages(['void_reason' => 'The cash or MoMo on this receipt has already been deposited, so it cannot be voided. Reverse the deposit first (Bank Deposit › the deposit › Reverse).']);
@@ -53,6 +61,7 @@ class ReceiptVoider
                 'client_id' => $receipt->client_id,
                 'amount' => $money,
                 'reason' => mb_substr($reason, 0, 500),
+                'kind' => $kind,
                 'voided_by' => Auth::id(),
                 'snapshot' => [
                     'receipt' => $receipt->getAttributes(),
@@ -62,14 +71,15 @@ class ReceiptVoider
                 ],
             ]);
 
-            $this->bankPosting->reverse($receipt, 'Receipt voided: ' . $reason);
+            $label = $kind === ReceiptVoid::DELETED ? 'deleted before approval' : 'voided';
+            $this->bankPosting->reverse($receipt, "Receipt $label: " . $reason);
             $collection?->delete();
             $this->settlement->release($receipt);
             $clientId = $receipt->client_id;
             $receipt->delete();
 
             if ($clientId) {
-                $this->ledger->sync($clientId, 'Receipt ' . receipt_prefix() . $receipt->id . ' voided: ' . $reason);
+                $this->ledger->sync($clientId, 'Receipt ' . receipt_prefix() . $receipt->id . " $label: " . $reason);
             }
 
             return $void;

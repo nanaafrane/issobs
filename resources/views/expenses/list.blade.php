@@ -69,7 +69,7 @@
                     <span class="text-muted">→</span>
                     <span class="dot approved"></span>
                     <span class="stage-label">
-                        @if(Auth::user()?->hasRole(\App\Http\Controllers\BankController::VIEW_ROLES))
+                        @if(Auth::user()?->canDo('banking.view'))
                             <a href="{{ route('money.payments.show', $expense->payment_id) }}">Paid</a>
                         @else Paid @endif
                     </span>
@@ -77,7 +77,7 @@
                     <span class="text-muted">→</span>
                     <span class="dot approved"></span>
                     <span class="stage-label">
-                        @if(Auth::user()?->hasRole(\App\Http\Controllers\BankController::VIEW_ROLES))
+                        @if(Auth::user()?->canDo('creditors.view'))
                             <a href="{{ route('creditors.entry', $expense->creditor_entry_id) }}">Paid by a creditor</a>
                         @else Paid by a creditor @endif
                     </span>
@@ -89,7 +89,7 @@
             </div>
  
             <div class="d-flex gap-1">
-                @if(! $expense->isPaid() && $expense->isFullyApproved() && Auth::user()?->hasRole(\App\Http\Controllers\BankController::VIEW_ROLES))
+                @if(! $expense->isPaid() && $expense->isFullyApproved() && Auth::user()?->canDo('banking.create'))
                     <a href="{{ route('money.payments.create', ['expenses' => [$expense->id]]) }}" class="btn btn-sm btn-outline-primary">Pay</a>
                 @endif
                 @if($expense->currentStage() && $expense->canActOnStage(Auth::user(), $expense->currentStage()))

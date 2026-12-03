@@ -166,6 +166,26 @@ final class Access
      * and its sub-offices (Field::managedIds), "all" = any. A record with no office
      * (null) is reached only with "all".
      */
+    /** Offices a permission covers: null = every office, [] = none. */
+    public function fieldIdsFor(string $key): ?array
+    {
+        return match ($this->scope($key)) {
+            null => [],
+            self::ALL => null,
+            self::OFFICE => $this->fieldId ? [$this->fieldId] : [],
+            self::GROUP => $this->groupFieldIds(),
+        };
+    }
+
+    /**
+     * Head-office approver for a module: holds its approve_ho, or is listed in
+     * config access.head_office_approvers.
+     */
+    public static function approvesAtHeadOffice(?User $user, string $module): bool
+    {
+        return $user !== null && (self::for($user)->allows("$module.approve_ho") || HeadOffice::isApprover($user));
+    }
+
     public function coversField(string $key, ?int $fieldId): bool
     {
         return match ($this->scope($key)) {
@@ -253,6 +273,34 @@ final class Access
         }
 
         return true;
+    }
+
+    /**
+     * Modules the user can read (view or reports): what a view-only dashboard is built from.
+     * Setup and system pages are not data. @return list<string>
+     */
+    public function readModules(): array
+    {
+        $out = [];
+        foreach (config('modules.modules') as $module => $def) {
+            if (in_array($module, ['setup', 'system'], true)) {
+                continue;
+            }
+            if ($this->allows("$module.view") || (isset($def['actions']['reports']) && $this->allows("$module.reports"))) {
+                $out[] = $module;
+            }
+        }
+
+        return $out;
+    }
+
+    /** The wider of a module's view and reports scopes (null: neither). */
+    public function readScope(string $module): ?string
+    {
+        $view = $this->scope("$module.view");
+        $reports = $this->scope("$module.reports");
+
+        return $view && $reports ? self::wider($view, $reports) : ($view ?? $reports);
     }
 
     /** Modules this user has reports for (all of them for super users). @return list<string> */
