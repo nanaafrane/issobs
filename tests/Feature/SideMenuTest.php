@@ -52,7 +52,7 @@ class SideMenuTest extends TestCase
         foreach (config('menu') as $section) {
             foreach ($section['items'] as $e) {
                 foreach ($e['items'] ?? [$e] as $l) {
-                    $this->assertTrue(! empty($l['always']) || Menu::needs($l) !== null, "{$l['label']}: its page has no permission check");
+                    $this->assertTrue(! empty($l['always']) || isset($l['gate']) || Menu::needs($l) !== null, "{$l['label']}: its page has no permission check");
                 }
             }
         }

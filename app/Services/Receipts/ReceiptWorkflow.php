@@ -18,10 +18,12 @@ use Illuminate\Support\Facades\Auth;
 class ReceiptWorkflow
 {
     /**
-     * Same routing as ReceiptController::createReceipt():
-     *  - Finance Manager (role 2): approved at head office straight away.
-     *  - Branch Manager (Administration, Manager): branch approved, head office pending with $staff.
-     *  - Branch staff (Administration, Admin Assistant): branch + collector pending, assigned to $staff.
+     * Where a new receipt starts, by the maker's permissions (docs/access-control.md):
+     *  - receipts.approve_ho (the Finance Manager): approved at head office straight away.
+     *  - receipts.approve_branch (branch managers): branch approved, head office pending with $staff.
+     *  - branch staff (may make receipts for their offices only): branch + collector pending,
+     *    assigned to $staff (a branch approver for their office).
+     *  - anyone else (head-office accounts staff): head office pending.
      */
     public function applyApproval(Receipt $receipt, $staff = null): void
     {
@@ -35,13 +37,12 @@ class ReceiptWorkflow
 
             return;
         }
-        if ($user?->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::MANAGER)) {
+        if ($user?->canDo('receipts.approve_branch')) {
             $receipt->ho_status = 'pending';
             $receipt->user_id2 = $staff;
             $receipt->bran_status = 'approved';
             $receipt->user_id1 = $userId;
-        }
-        if ($user?->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::ADMIN_ASSISTANT)) {
+        } elseif ($user && self::isBranchStaff($user)) {
             $receipt->bran_status = 'pending';
             $receipt->user_id1 = $staff;
             $receipt->coll_status = 'pending';
@@ -78,10 +79,40 @@ class ReceiptWorkflow
         }
     }
 
-    /** Head-office approvers (role 2 / config/access.php): their receipts and edits need no approval. */
+    /** Head-office approvers (receipts.approve_ho): their receipts and edits need no approval. */
     public static function isHeadOfficeApprover($user): bool
     {
-        return $user && ($user->roleIs(Role::FINANCE_MANAGER) || \App\Support\Access\HeadOffice::isApprover($user));
+        return $user && ($user->canDo('receipts.approve_ho') || \App\Support\Access\HeadOffice::isApprover($user));
+    }
+
+    /** Makes receipts for their own offices only: their receipts go to a branch approver first. */
+    public static function isBranchStaff($user): bool
+    {
+        $scope = \App\Support\Access\Access::for($user)->scope('receipts.create');
+
+        return $scope !== null && $scope !== \App\Support\Access\Access::ALL;
+    }
+
+    /**
+     * Who a new receipt by $user can be sent to: a branch approver for their office (branch
+     * staff), or a head-office approver (branch approvers). Head office sends to no one.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\User>
+     */
+    public static function approversFor($user): \Illuminate\Support\Collection
+    {
+        if (! $user || self::isHeadOfficeApprover($user)) {
+            return collect();
+        }
+        if ($user->canDo('receipts.approve_branch')) {
+            return \App\Support\Access\Access::holders('receipts.approve_ho');
+        }
+        if (self::isBranchStaff($user)) {
+            return \App\Support\Access\Access::holders('receipts.approve_branch', $user->field_id ? (int) $user->field_id : null)
+                ->reject(fn ($u) => $u->id === $user->id)->values();
+        }
+
+        return collect();
     }
 
     /** Only receipts approved at head office reach the bank accounts and Bank Deposit. */

@@ -76,11 +76,11 @@ class RoutePermissionTest extends TestCase
             'ReceiptController@index' => 'receipts.view',
             'ReceiptController@create' => 'receipts.create',
             'ReceiptController@store' => 'receipts.create',
-            'ReceiptController@edit' => 'receipts.edit',
-            'ReceiptController@update' => 'receipts.edit',
+            'ReceiptController@edit' => 'receipts.create|receipts.edit',
+            'ReceiptController@update' => 'receipts.create|receipts.edit',
             'ReceiptController@destroy' => 'receipts.void',
             'ReceiptController@export' => 'receipts.print',
-            'ReceiptController@PendingReceipts' => 'receipts.view',
+            'ReceiptController@PendingReceipts' => 'receipts.view|receipts.create|receipts.approve_branch|receipts.approve_ho',
             'ReceiptController@receiptChannels' => 'receipts.approve_branch|receipts.approve_ho',
             'ClientController@terminateClient' => 'clients.terminate',
             'ClientController@clientAproval' => 'clients.approve_branch|clients.approve_ho',
@@ -125,7 +125,8 @@ class RoutePermissionTest extends TestCase
 
     private function dummyRoutes(): void
     {
-        config(['modules.modules.receipts.controllers' => [AccessDummyController::class]]);
+        // A module that is not switched over (those are checked in every mode): employees.
+        config(['modules.modules.employees.controllers' => [AccessDummyController::class]]);
         RoutePermission::flush();
         Route::middleware('web')->group(function () {
             Route::get('_access/list', [AccessDummyController::class, 'index'])->name('access.test.list');
@@ -137,7 +138,7 @@ class RoutePermissionTest extends TestCase
     {
         $this->dummyRoutes();
         config(['access.mode' => 'log', 'access.enforce' => []]);
-        $officer = $this->user('Accounts', 'Officer'); // receipts: view only
+        $officer = $this->user('Accounts', 'Officer'); // employees: view only
 
         $this->actingAs($officer)->get('/_access/list')->assertOk();
         $this->assertSame(0, DB::table('access_denials')->count(), 'view is allowed');
@@ -146,7 +147,7 @@ class RoutePermissionTest extends TestCase
         $this->actingAs($officer)->post('/_access/list')->assertOk();
 
         $row = DB::table('access_denials')->first();
-        $this->assertSame('receipts.create', $row->permission);
+        $this->assertSame('employees.create', $row->permission);
         $this->assertSame('access.test.store', $row->route);
         $this->assertEquals(2, $row->hits);
         $this->assertEquals(0, $row->enforced);
@@ -155,7 +156,7 @@ class RoutePermissionTest extends TestCase
     public function test_listed_modules_are_refused_for_real(): void
     {
         $this->dummyRoutes();
-        config(['access.mode' => 'log', 'access.enforce' => ['receipts']]);
+        config(['access.mode' => 'log', 'access.enforce' => ['employees']]);
         $officer = $this->user('Accounts', 'Officer');
 
         $this->actingAs($officer)->post('/_access/list')->assertForbidden();
@@ -172,7 +173,7 @@ class RoutePermissionTest extends TestCase
         config(['access.mode' => 'enforce']);
 
         $this->actingAs($this->user('Accounts', 'Officer'))->post('/_access/list')->assertForbidden();
-        $this->actingAs($this->user('Accounts', 'Finance Manager'))->post('/_access/list')->assertOk();
+        $this->actingAs($this->user('Accounts', 'Invoice'))->post('/_access/list')->assertOk(); // adds employees
         $this->actingAs($this->user('System', 'Officer'))->post('/_access/list')->assertOk();
     }
 

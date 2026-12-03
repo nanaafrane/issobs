@@ -41,6 +41,8 @@ class OrganisationRoutingTest extends TestCase
             Role::forceCreate(['id' => $id, 'name' => $name]);
         }
         // After the change, keys come from the names (as the migration does on a real install).
+        // Routing follows permissions now: the standard grants (AccessSeeder) give the same routing.
+        $this->seed(\Database\Seeders\AccessSeeder::class);
         if (class_exists(\App\Support\Organisation::class)) {
             \App\Support\Organisation::assignKeysByName();
         }
@@ -98,7 +100,10 @@ class OrganisationRoutingTest extends TestCase
         $this->assertSame(['ho' => 'approved', 'u2' => $this->u['finance']->id], $apply('finance'));
         $this->assertSame(['ho' => 'pending', 'u2' => 99, 'bran' => 'approved', 'u1' => $this->u['branchManager']->id], $apply('branchManager'));
         $this->assertSame(['ho' => 'pending', 'bran' => 'pending', 'u1' => 99, 'coll' => 'pending'], $apply('branchAssistant'));
-        $this->assertSame(['ho' => 'pending'], $apply('hrAssistant'), 'an HR assistant is not a branch assistant for receipts');
+        // Changed with receipts moving to permissions: an assistant makes receipts for their own
+        // office (receipts.create, office scope), so theirs go to a branch approver first, as
+        // the form already offered (the old code offered the branch manager, then skipped them).
+        $this->assertSame(['ho' => 'pending', 'bran' => 'pending', 'u1' => 99, 'coll' => 'pending'], $apply('hrAssistant'));
         $this->assertSame(['ho' => 'pending'], $apply('invoice'));
 
         $this->assertTrue(ReceiptWorkflow::isHeadOfficeApprover($this->u['finance']));

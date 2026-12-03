@@ -127,6 +127,18 @@ class User extends Authenticatable
         return (bool) $this->department?->hasKey(...$keys);
     }
 
+    /**
+     * Does the user see every office in this module (its view or reports permission is for
+     * all offices)? Otherwise lists are cut to their office and its sub-offices.
+     */
+    public function seesEveryOffice(string $module): bool
+    {
+        $access = \App\Support\Access\Access::for($this);
+
+        return $access->scope("$module.view") === \App\Support\Access\Access::ALL
+            || $access->scope("$module.reports") === \App\Support\Access\Access::ALL;
+    }
+
     /** Users with this role key, optionally only in these departments (by key). */
     public function scopeWithRoleKey($query, string|array $roles, string|array|null $departments = null)
     {

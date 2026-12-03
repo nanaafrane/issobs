@@ -37,7 +37,7 @@
         </div>
         @endif
 
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+        @if(Auth::user()->seesEveryOffice('receipts'))
         <div class="row">
             @foreach($offices as $office)
             <div class="col-lg-2">
@@ -128,7 +128,7 @@
                         </tr>
                     </thead>
                     <tbody class="table-border-bottom-0">
-                    @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+                    @if(Auth::user()->seesEveryOffice('receipts'))
                         @foreach($whtAmountReceipt as $receipt)
                         <tr>
                             <td>{{ receipt_no($receipt->id) }}</td>

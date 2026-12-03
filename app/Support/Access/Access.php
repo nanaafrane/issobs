@@ -92,6 +92,30 @@ final class Access
      *
      * @return array<string, string>
      */
+    /**
+     * Who holds a permission (for that office, when given): the people to send something to
+     * for approval. System users are left out: they hold everything but approve nothing.
+     *
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    public static function holders(string $key, ?int $fieldId = null): \Illuminate\Support\Collection
+    {
+        $permissionId = \App\Models\Permission::where('key', $key)->value('id');
+        if (! $permissionId) {
+            return collect();
+        }
+        $roleIds = \App\Models\RolePermission::where('permission_id', $permissionId)->pluck('role_id')->unique();
+        $userIds = \App\Models\UserPermission::where('permission_id', $permissionId)
+            ->where('effect', \App\Models\UserPermission::ALLOW)->pluck('user_id');
+
+        return User::query()
+            ->where(fn ($q) => $q->whereIn('role_id', $roleIds)->orWhereIn('id', $userIds))
+            ->orderBy('name')->get()
+            ->reject(fn (User $u) => self::isSuperUser($u))
+            ->filter(fn (User $u) => $fieldId === null ? self::for($u)->allows($key) : self::for($u)->coversField($key, $fieldId))
+            ->values();
+    }
+
     public static function roleGrants(?int $roleId, ?int $departmentId): array
     {
         if (! $roleId) {

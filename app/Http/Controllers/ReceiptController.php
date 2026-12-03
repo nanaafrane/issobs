@@ -188,7 +188,7 @@ class ReceiptController extends Controller
         // Head office: every approved receipt. Everyone else: their office and its sub-offices
         // (App\Support\Offices; this used to be one branch per office name).
         $receipts = Receipt::with('client')->where('ho_status', 'approved')
-            ->when(! $user->hasRole(['Finance Manager', 'Invoice']),
+            ->when(! $user->seesEveryOffice('receipts'),
                 fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
             ->get();
 
@@ -286,7 +286,7 @@ class ReceiptController extends Controller
             ->where('receipts.ho_status', 'approved');
  
         // Same office access rules as index(), including Tema's shared access to Shaihills.
-        if (! $user?->hasRole(['Finance Manager', 'Invoice'])) {
+        if (! $user?->seesEveryOffice('receipts')) {
             $fieldIds = \App\Support\Offices::idsFor($user);
             $fieldIds ? $query->whereIn('clients.field_id', $fieldIds) : $query->whereRaw('1 = 0');
         }
@@ -409,7 +409,7 @@ class ReceiptController extends Controller
         $start = max(0, (int) $request->input('start', 0));
         $length = max(1, min(2000, (int) $request->input('length', 25)));
         $rows = $query->offset($start)->limit($length)->get();
-        $canManage = $user?->hasRole(['Finance Manager']) ?? false;
+        $canManage = $user?->canDo('receipts.void') ?? false;
  
         $data = $rows->map(function ($receipt) use ($canManage) {
             $clientName = $receipt->client_name === $receipt->client_business_name
@@ -519,7 +519,7 @@ class ReceiptController extends Controller
         // office name, so users of any other office got an empty page).
         $invoices = Invoice::with('client')
             ->whereIn('status', ['unpaid', 'uncompleted'])
-            ->when(! $user->hasRole(['Finance Manager', 'Invoice']),
+            ->when(! $user->seesEveryOffice('receipts'),
                 fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
             ->get();
 
@@ -694,7 +694,7 @@ class ReceiptController extends Controller
     private function authorizeOffice(?int $clientId): void
     {
         $user = Auth::user();
-        if (! $clientId || $user?->hasRole(['Finance Manager', 'Invoice'])) {
+        if (! $clientId || $user?->seesEveryOffice('receipts')) {
             return;
         }
         $fieldIds = \App\Support\Offices::idsFor($user);
@@ -730,7 +730,7 @@ class ReceiptController extends Controller
     private function authorizeClientOffice(Receipt $receipt): void
     {
         $user = Auth::user();
-        if ($user?->hasRole(['Finance Manager', 'Invoice'])) {
+        if ($user?->seesEveryOffice('receipts')) {
             return;
         }
         $fieldIds = \App\Support\Offices::idsFor($user);
@@ -810,7 +810,7 @@ class ReceiptController extends Controller
     {
         $month = Carbon::parse($request->month);
         $user = Auth::user();
-        $headOffice = $user->hasRole(['Finance Manager', 'Invoice', 'Director']);
+        $headOffice = $user->seesEveryOffice('receipts');
 
         $receipts = Receipt::with('client')->whereMonth('receipt_month', $month->month)
             ->where(fn ($q) => $q->where('ho_status', '!=', 'approved')->orWhereNull('ho_status'))
@@ -935,7 +935,7 @@ class ReceiptController extends Controller
     public function PendingReceipts()
     {
         $user = Auth::user();
-        $headOffice = $user->hasRole(['Finance Manager', 'Invoice', 'Director']);
+        $headOffice = $user->seesEveryOffice('receipts');
 
         // Not yet approved by head office. Head office sees every office; everyone else their
         // office and its sub-offices (App\Support\Offices; this used to be one branch per office
@@ -970,7 +970,12 @@ class ReceiptController extends Controller
             if( $action == 'branch' )
                 
                 {
-                    // dd($receipt);
+                    // Branch approval: someone with receipts.approve_branch for this receipt's office.
+                    $access = \App\Support\Access\Access::for(Auth::user());
+                    if (! $access->coversField('receipts.approve_branch', \App\Support\Access\Access::fieldOf($receipt->loadMissing('client')))) {
+                        $alreadyProcessed[] = ' Receipt: ' . $receipt->id . ' (not your office to approve)';
+                        continue;
+                    }
                     $exists = Receipt::where('id', $receipt->id)
                         ->where('bran_status', 'approved')
                         ->exists();

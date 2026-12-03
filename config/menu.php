@@ -21,6 +21,7 @@
 |            path/*; except: paths that must not
 |   can      only where the page's own permission is not what decides it, e.g. a
 |            "Pending" list that only approvers need: "employees.approve_branch|employees.approve_ho"
+|   gate     a Laravel gate instead (the Access screen: manage-access)
 |   always   shown to everyone signed in (pages outside the modules: the dashboard)
 |   icon     boxicons class (top-level entries)
 |   items    a group's links
@@ -54,6 +55,8 @@ return [
                 ['label' => 'Reports', 'url' => 'receipt-report'],
                 ['label' => 'Voided', 'url' => 'receipt-voided'],
                 ['label' => 'Aged Receivables', 'url' => 'receivables/aged'],
+                ['label' => 'Collections', 'url' => 'collections'],
+                ['label' => 'Payments to check', 'url' => 'transaction'],
             ]],
         ],
     ],
@@ -106,6 +109,17 @@ return [
                 ['label' => 'Fuel pay-outs', 'route' => 'fleet.fuel.payouts', 'active' => ['fleet/fuel-payouts*']],
                 ['label' => 'Maintenance', 'route' => 'fleet.maintenance', 'active' => ['fleet/maintenance*']],
                 ['label' => 'Monthly cost', 'route' => 'fleet.report', 'active' => ['fleet/report*']],
+            ]],
+        ],
+    ],
+
+    [
+        'heading' => 'Setup', 'class' => 'text-secondary',
+        'items' => [
+            ['label' => 'Setup', 'icon' => 'bx bx-cog text-secondary', 'items' => [
+                ['label' => 'Offices', 'url' => 'field'],
+                ['label' => 'Departments & Roles', 'url' => 'departments'],
+                ['label' => 'Access', 'route' => 'access.index', 'gate' => 'manage-access', 'active' => ['access', 'access/*']],
             ]],
         ],
     ],

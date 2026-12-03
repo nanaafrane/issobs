@@ -118,8 +118,9 @@ class ExecutiveAndSystemTest extends TestCase
         $officer = $this->user('Accounts', 'Invoice');
         config(['access.mode' => 'off']);
 
+        // Receipts are switched over: refused at the route, in every mode, before the controller.
         $this->actingAs($officer)->post('/receiptChannels', ['action_type' => 'decline', 'receipts' => [$id]])
-            ->assertSessionHas('error');
+            ->assertForbidden();
         $this->assertSame('approved', DB::table('receipts')->where('id', $id)->value('bran_status'));
     }
 

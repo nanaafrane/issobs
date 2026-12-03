@@ -31,7 +31,7 @@
             <div class="card-header  ml-2  d-none d-lg-block">
                 @include('flash-messages')
             </div>
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+        @if(Auth::user()->seesEveryOffice('receipts'))
         <!-- <div class="row">
             @foreach($offices as $office)
             <div class="col-lg-2">

@@ -22,7 +22,7 @@
             </div>
         </div><br>
 
-        @if(isset($reportReceiptTotal) && isset($reportReceiptCount) && Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+        @if(isset($reportReceiptTotal) && isset($reportReceiptCount) && Auth::user()->seesEveryOffice('receipts'))
         <div class="row mb-4">
             <div class="col-lg-12 col-md-6 mb-4 mb-md-0">
                 <div style="background:  #152356; color: white;" class="card h-100">
@@ -36,7 +36,7 @@
         </div>
         @endif
 
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+        @if(Auth::user()->seesEveryOffice('receipts'))
         <div class="row">
             @foreach($offices as $office)
             <div class="col-lg-2">
@@ -144,7 +144,7 @@
 
                     <tbody>
 
-                        @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                        @if(Auth::user()->seesEveryOffice('receipts'))
                         @foreach($reportReceipt as $receipt)
                         <tr>
                             <td>{{ receipt_no($receipt->id) }}</td>

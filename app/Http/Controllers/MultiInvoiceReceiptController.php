@@ -206,7 +206,7 @@ class MultiInvoiceReceiptController extends Controller
     private function scopeToUserFields($query)
     {
         $user = Auth::user();
-        if ($user?->hasRole(['Finance Manager', 'Invoice'])) {
+        if ($user?->seesEveryOffice('receipts')) {
             return $query;
         }
 
@@ -215,20 +215,9 @@ class MultiInvoiceReceiptController extends Controller
         return $fieldIds ? $query->whereIn('field_id', $fieldIds) : $query->whereRaw('1 = 0');
     }
 
-    /** Same "assign to" list as the single-invoice receipt form. */
+    /** Who the receipt can be sent to for approval (ReceiptWorkflow::approversFor). */
     private function assignableStaff()
     {
-        $user = Auth::user();
-        $staff = User::all();
-
-        if ($user?->role?->name == 'Admin Assistant') {
-            return $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER))
-                ->filter(fn ($u) => $u->field_id == $user->field_id);
-        }
-        if ($user?->role?->name == 'Manager') {
-            return $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::FINANCE_MANAGER));
-        }
-
-        return collect();
+        return \App\Services\Receipts\ReceiptWorkflow::approversFor(Auth::user());
     }
 }

@@ -29,7 +29,14 @@ return [
      | Modules switched over (step 4): their controllers no longer check roles, so the route
      | check is their only check and is always enforced, whatever ACCESS_MODE says.
      */
-    'switched' => ['banking', 'creditors'],
+    'switched' => ['banking', 'creditors', 'receipts'],
+
+    /*
+     | Switched-over modules on trial after a deploy: logged (php artisan access:denials), not
+     | refused. ACCESS_TRIAL=receipts for a few days of normal use, fix any grant the log
+     | shows missing, then remove it.
+     */
+    'trial' => array_filter(array_map('trim', explode(',', (string) env('ACCESS_TRIAL', '')))),
 
     /*
      | Roles whose route checks are always enforced, whatever the mode: they get exactly
@@ -110,6 +117,16 @@ return [
         \App\Http\Controllers\BankDepositController::class . '@show' => 'create',
         \App\Http\Controllers\BankDepositController::class . '@markBanked' => 'reverse',
         \App\Http\Controllers\CreditorController::class . '@reverse' => 'reverse',
+
+        // Receipts (switched over): whoever makes receipts may correct one, an approved one
+        // then goes back for approval (ReceiptWorkflow::applyEditApproval), and may apply a
+        // client's unused credit to invoices.
+        \App\Http\Controllers\ReceiptController::class . '@edit' => ['create', 'edit'],
+        \App\Http\Controllers\ReceiptController::class . '@update' => ['create', 'edit'],
+        \App\Http\Controllers\MultiInvoiceReceiptController::class . '@edit' => ['create', 'edit'],
+        \App\Http\Controllers\MultiInvoiceReceiptController::class . '@applyCredit' => ['create', 'edit'],
+        // The pending list: makers follow their receipts, approvers work it.
+        \App\Http\Controllers\ReceiptController::class . '@PendingReceipts' => ['view', 'create', 'approve_branch', 'approve_ho'],
 
         // Payroll › Absent deductions and Pay priority rules: "Pay rules", every page of them.
         \App\Http\Controllers\AbsentDeductionController::class . '@index' => 'rules',

@@ -62,7 +62,8 @@ final class Reach
             return null;
         }
         // A switched-over module has no other check: it is checked in every mode.
-        $switched = in_array($needs['module'], config('access.switched', []), true);
+        $switched = in_array($needs['module'], config('access.switched', []), true)
+            && ! in_array($needs['module'], config('access.trial', []), true);
         if ($mode === 'off' && ! $switched) {
             return null;
         }

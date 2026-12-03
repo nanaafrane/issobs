@@ -133,7 +133,7 @@
                         <div class="text-muted small">Generated {{$receipt->created_at->format('F d, Y')}}</div>
                     </div>
                 </div>
-                @if(Auth::user()->hasRole(['Finance Manager']))
+                @if(Auth::user()->canDo('receipts.void'))
                 <div class="d-flex gap-2 receipt-header-actions">
                     <a href="/receipt/{{$receipt->id}}/edit" class="btn btn-danger"><i class="bx bx-edit-alt me-1"></i> Edit</a>
                     <button class="btn btn-outline-secondary" onclick="window.print()"><i class="bx bx-printer me-1"></i> Print</button>
@@ -146,7 +146,7 @@
                 @include('flash-messages')
                         @include('partials.opening_banner')
             </div>
-            @if(Auth::user()->hasRole(['Finance Manager']))
+            @if(Auth::user()->canDo('receipts.void'))
             <div class="collapse mt-2" id="voidBox">
                 <div class="card border border-danger"><div class="card-body">
                     <form method="POST" action="{{ url('receipt/' . $receipt->id) }}" onsubmit="return confirm('Void receipt {{ receipt_no($receipt->id) }}? Its payments will be reversed.')">
@@ -394,7 +394,7 @@
 
             </div>
 
-            @if($receipt->hasUnappliedCredit() && Auth::user()->hasRole(['Finance Manager', 'Manager', 'Admin Assistant']))
+            @if($receipt->hasUnappliedCredit() && Auth::user()->canDo('receipts.create'))
             <div class="card mt-3 border border-warning">
                 <div class="card-header">
                     <h5 class="mb-0"><i class="bx bx-wallet text-warning me-1"></i> Apply credit to invoices</h5>

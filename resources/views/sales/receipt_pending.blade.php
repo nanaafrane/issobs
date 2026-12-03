@@ -24,7 +24,7 @@
                 @include('flash-messages')
             </div>
 
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+        @if(Auth::user()->seesEveryOffice('receipts'))
         <div class="row">
             @foreach($offices as $office)
             <div class="col-lg-2">
@@ -94,7 +94,7 @@
                 <div class="card-header pb-4">
                     <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                   
-                    @if(Auth::user()->hasRole(['Manager']))
+                    @if(Auth::user()->canDo('receipts.approve_branch'))
                     <div class="form-check form-check-inline">                            
                         <button class="btn btn-dark" type="submit" onclick="document.getElementById('receipt_action_type').value='branch'; return confirm('Kindly Confirm?')"> <i class="icon-base bx bx-arrow-from-left"> </i> {{ __('Approve') }}</button>
                     </div>    
@@ -166,7 +166,7 @@
                                         </button>
                                         <div class="dropdown-menu">
                                             <a class="dropdown-item" href="{{url('receipt', $receipt->id)}}"><i class="icon-base bx bx-bullseye text-primary me-2"></i> view</a>
-                                            @if($receipt->ho_status !== 'approved' || Auth::user()->hasRole(['Finance Manager']) )
+                                            @if($receipt->ho_status !== 'approved' || \App\Services\Receipts\ReceiptWorkflow::isHeadOfficeApprover(Auth::user()) )
                                             <a class="dropdown-item" href="/receipt/{{$receipt->id}}/edit"><i class="icon-base bx bx-edit-alt me-2 text-primary"></i> Edit</a>
                                             @endif
                                         </div>

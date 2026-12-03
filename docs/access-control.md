@@ -76,7 +76,7 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
 4. Switch modules over one at a time: the side menu first (one menu built from
    `config/modules.php` instead of the three copied side-nav partials), then controllers, then
    views, with feature tests for each module. **Done so far** (see "Step 4 progress" below):
-   the side menu; banking and creditors; payroll's pay-rules pages. Progress is `grep -rc hasRole app resources`
+   the side menu; banking and creditors; payroll's pay-rules pages; receipts. Progress is `grep -rc hasRole app resources`
    going down to zero. `ApprovalInbox` moves to `*.approve_branch` / `*.approve_ho`.
 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
 6. Remove `hasRole()` and `hasPermission()`.
@@ -167,6 +167,28 @@ same permissions (`canDo('banking.reverse')`).
   untick it on the Access screen if they should not), and branch roles no longer reach the
   company bank balances or the deposit form.
 * **Payroll › Absent deductions, Pay priority rules**: `payroll.rules` (Finance Manager).
+* **receipts** (receipts, collections, payments to check): no role checks left.
+  - *Every office or only mine*: lists show every office when the user's receipts
+    permission is for all offices (`$user->seesEveryOffice('receipts')`), else their office
+    and its sub-offices.
+  - *Approval routing* (`ReceiptWorkflow`): `approve_ho` holders' receipts are approved at
+    once; `approve_branch` holders' go to head office; anyone who makes receipts for their
+    own offices only goes to a branch approver first. "Send to" lists whoever holds the next
+    approval for that office (`Access::holders()`).
+  - Branch approval is checked on the server for the receipt's office (it was not checked).
+  - Correcting a receipt or applying a client's credit: whoever makes receipts (an approved
+    one goes back for approval). Void: `receipts.void`.
+  - `tests/Feature/ReceiptsAccessTest` pins what each standard role reaches. Managers in HR
+    and Operations and Field Managers have no receipts grant, so they no longer reach
+    receipt pages (before, anyone signed in did). Admin Assistants in HR now send their
+    receipts to the branch manager first, as the form already offered.
+
+### Deploying a switched-over module
+
+Set `ACCESS_TRIAL=receipts` (comma-separated) for a few days: the module is logged, not
+refused. `php artisan access:denials` then lists anyone the new checks would refuse, e.g. a
+company's own role with no grant. Fix the grants on the Access screen, then remove
+`ACCESS_TRIAL`.
 
 `BankController::VIEW_ROLES` / `CORRECT_ROLES` are still used by fleet, overtime and salary
 funding until those modules switch over.

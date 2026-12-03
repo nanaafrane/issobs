@@ -33,14 +33,14 @@ final class Menu
                 if (isset($entry['items'])) {
                     $links = [];
                     foreach ($entry['items'] as $link) {
-                        if (self::shows($link, $access)) {
+                        if (self::shows($link, $access, $user)) {
                             $links[] = self::resolve($link, $request);
                         }
                     }
                     if ($links) {
                         $items[] = array_merge($entry, ['open' => (bool) array_filter($links, fn ($l) => $l['active']), 'links' => $links]);
                     }
-                } elseif (self::shows($entry, $access)) {
+                } elseif (self::shows($entry, $access, $user)) {
                     $items[] = self::resolve($entry, $request);
                 }
             }
@@ -67,10 +67,13 @@ final class Menu
     }
 
     /** "a.view|b.view": any one of them. Super users (System) hold every permission. */
-    private static function shows(array $link, Access $access): bool
+    private static function shows(array $link, Access $access, User $user): bool
     {
         if (! empty($link['always'])) {
             return true;
+        }
+        if (isset($link['gate'])) {
+            return \Illuminate\Support\Facades\Gate::forUser($user)->allows($link['gate']);
         }
         $needs = self::needs($link);
         if ($needs === null) {
