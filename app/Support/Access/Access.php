@@ -56,7 +56,7 @@ final class Access
 
     public static function isSuperUser(User $user): bool
     {
-        return $user->department?->name === 'System';
+        return $user->inDepartment(\App\Models\Department::SYSTEM) || $user->department?->name === 'System';
     }
 
     private static function resolve(User $user): self

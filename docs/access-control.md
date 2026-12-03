@@ -75,7 +75,8 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
    and the `access:routes`, `access:denials` and `access:reseed` commands. See below.
 4. Switch modules over one at a time: the side menu first (one menu built from
    `config/modules.php` instead of the three copied side-nav partials), then controllers, then
-   views, with feature tests for each module. Progress is `grep -rc hasRole app resources`
+   views, with feature tests for each module. **Done so far** (see "Step 4 progress" below):
+   the side menu; banking and creditors; payroll's pay-rules pages. Progress is `grep -rc hasRole app resources`
    going down to zero. `ApprovalInbox` moves to `*.approve_branch` / `*.approve_ho`.
 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
 6. Remove `hasRole()` and `hasPermission()`.
@@ -125,6 +126,50 @@ System users have every dashboard, and open on the System console (`docs/system-
 held the related one gets it: `reports` goes to holders of `view`, and `payroll.approve_ho`
 goes to holders of `payroll.pay`. Then `php artisan access:reseed Director` to give the
 Director the reports-only profile.
+
+## Step 4 progress
+
+### The side menu (done)
+
+`config/menu.php` is the one menu (`partials/side_nav`; the three old partials now just
+include it). A link shows when the user holds the permission **its page** needs: the
+permission comes from the route (`RoutePermission`), so the menu and the route check cannot
+disagree. Give someone `fleet.view` on the Access screen and Fleet appears in their menu.
+
+The old menus were the only thing hiding most pages: a page left out of someone's menu still
+opened if they typed its address. Those pages are closed module by module, as each is
+switched over and enforced. Until then, the menu shows what the grants say, not what the old
+menus happened to show. Notable changes for the standard roles:
+
+* Director: report pages only (the list pages were refused already).
+* Admin Assistant: no Employees links (no employee grant).
+* "Pending" lists only for those who approve them (`approve_branch` / `approve_ho`).
+* Finance Manager: no "New Recruit": employees a Finance Manager adds get no status
+  (EmployeeCreator) and appear in no list. The invoice officer keeps it.
+* Officers in Operations: Guard Attendance, by permission now (they mark attendance).
+
+Pages outside the side menu (HR, operations, users, sales and others carry their own copied
+menu, about 27 views) move to the one menu in a later step.
+
+### Switched-over modules (`config/access.php` `switched`)
+
+A switched-over module's controllers no longer check roles: the route check is its only
+check, so it is enforced in every `ACCESS_MODE`, even `off`. Buttons on its pages ask the
+same permissions (`canDo('banking.reverse')`).
+
+* **banking** (bank & cash, deposits, transfers, payments, cash book) and **creditors**:
+  view / create / edit for the invoice officer and Finance Manager; corrections (reverse,
+  adjust, close an account, "already banked") are `banking.reverse` / `creditors.reverse`,
+  the Finance Manager's. Deposits need `banking.create`. Client payments still to be checked
+  (`/transaction`) moved to receipts, where branch staff hold `receipts.view`.
+  `tests/Feature/BankingAccessTest` lists every difference from the old role lists: the
+  Internal Auditor and Officers can now read bank pages (their `banking.view` grant said so;
+  untick it on the Access screen if they should not), and branch roles no longer reach the
+  company bank balances or the deposit form.
+* **Payroll › Absent deductions, Pay priority rules**: `payroll.rules` (Finance Manager).
+
+`BankController::VIEW_ROLES` / `CORRECT_ROLES` are still used by fleet, overtime and salary
+funding until those modules switch over.
 
 ## The access screens (step 5)
 

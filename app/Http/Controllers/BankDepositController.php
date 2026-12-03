@@ -18,11 +18,7 @@ use Illuminate\Support\Facades\Auth;
  */
 class BankDepositController extends Controller
 {
-    /** Who can make deposits. */
-    public const DEPOSIT_ROLES = ['Invoice', 'Finance Manager']; // Directors: reports only (2026-11-27)
-
-    /** Who can reverse a deposit or close old collections as already banked. */
-    public const CORRECT_ROLES = ['Finance Manager'];
+    // Who may deposit, see or correct: banking.create / banking.reverse (config/access.php).
 
     public function __construct(private DepositBook $book)
     {
@@ -32,7 +28,6 @@ class BankDepositController extends Controller
     /** Deposits made (one row per slip), newest first, for a month. */
     public function index(Request $request)
     {
-        abort_unless(Auth::user()?->hasRole(self::DEPOSIT_ROLES), 403);
         $month = $this->month($request->input('month'));
         $from = $month->copy()->startOfMonth();
         $to = $month->copy()->endOfMonth();
@@ -78,8 +73,8 @@ class BankDepositController extends Controller
             $w->setAttribute('pending_amount', $w->awaitingApproval());
             $w->setAttribute('available_amount', $w->available());
         });
-        $canDeposit = Auth::user()?->hasRole(self::DEPOSIT_ROLES) ?? false;
-        $canCorrect = Auth::user()?->hasRole(self::CORRECT_ROLES) ?? false;
+        $canDeposit = Auth::user()?->canDo('banking.create') ?? false;
+        $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
         $chargeRate = is_numeric(config('banking.momo_charge_rate')) ? (float) config('banking.momo_charge_rate') : null;
 
         return view('banks.deposit_index', compact('waiting', 'pending', 'fields', 'fieldId', 'banks', 'wallets', 'canDeposit', 'canCorrect', 'chargeRate'));
@@ -100,7 +95,6 @@ class BankDepositController extends Controller
     /** One slip: what went on it, and its lines on the bank account. */
     public function show(BankDeposit $deposit)
     {
-        abort_unless(Auth::user()?->hasRole(self::DEPOSIT_ROLES), 403);
         $deposit->load(['bank', 'wallet', 'user', 'reversedBy', 'bankLines']);
         $collections = $deposit->collections()
             ->leftJoin('receipts', 'receipts.id', '=', 'collections.receipt_id')
@@ -108,14 +102,13 @@ class BankDepositController extends Controller
             ->leftJoin('fields', 'fields.id', '=', 'collections.field_id')
             ->orderBy('collections.id')
             ->get(['collections.*', 'receipts.momo_transactin_id as momo_ref', \Illuminate\Support\Facades\DB::raw('COALESCE(clients.business_name, clients.name) as client_name'), 'fields.name as office']);
-        $canCorrect = Auth::user()?->hasRole(self::CORRECT_ROLES) ?? false;
+        $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
 
         return view('banks.deposit_show', compact('deposit', 'collections', 'canCorrect'));
     }
 
     public function reverse(Request $request, BankDeposit $deposit, SubmissionGuard $guard)
     {
-        abort_unless(Auth::user()?->hasRole(self::CORRECT_ROLES), 403);
 
         return $guard->once($request, 'bank_deposit_reverse', function () use ($request, $deposit) {
             $this->book->reverse($deposit, (string) $request->input('reversal_reason'));
@@ -127,7 +120,6 @@ class BankDepositController extends Controller
 
     public function markBanked(Request $request, SubmissionGuard $guard)
     {
-        abort_unless(Auth::user()?->hasRole(self::CORRECT_ROLES), 403);
 
         return $guard->once($request, 'bank_deposit_mark_banked', function () use ($request) {
             $n = $this->book->markAlreadyBanked((array) $request->input('collections', []), (string) $request->input('banked_reason'));
@@ -136,11 +128,11 @@ class BankDepositController extends Controller
         });
     }
 
-    /** Head office sees every office; everyone else only their own (Tema also sees Shai Hills). */
+    /** Whoever deposits for every office sees every office; others only their own (Tema also sees Shai Hills). */
     private function allowedFieldIds(): ?array
     {
         $user = Auth::user();
-        if ($user?->hasRole(['Finance Manager', 'Invoice', 'Director'])) {
+        if ($user?->accessScope('banking.create') === \App\Support\Access\Access::ALL) {
             return null;
         }
 

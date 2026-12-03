@@ -90,6 +90,8 @@ return [
             'reports' => [['Receipt report', 'receipt.report'], ['Payments by mode', 'receiptAllpayment']],
             'actions' => $crud + $approvals + ['void' => 'Void'],
             'controllers' => [
+                // Client payments still to be checked, by office: branch staff work this list.
+                \App\Http\Controllers\TransactionController::class,
                 \App\Http\Controllers\ReceiptController::class,
                 \App\Http\Controllers\MultiInvoiceReceiptController::class,
                 \App\Http\Controllers\CollectionController::class,
@@ -106,7 +108,6 @@ return [
                 \App\Http\Controllers\BankTransactionController::class,
                 \App\Http\Controllers\AccountController::class,
                 \App\Http\Controllers\AccountMovementController::class,
-                \App\Http\Controllers\TransactionController::class,
                 \App\Http\Controllers\CashBookController::class,
                 \App\Http\Controllers\SendMoneyController::class,
             ],
@@ -114,7 +115,7 @@ return [
 
         'creditors' => [
             'label' => 'Creditors',
-            'actions' => $crud,
+            'actions' => $crud + ['reverse' => 'Reverse entries'],
             'controllers' => [
                 \App\Http\Controllers\CreditorController::class,
             ],
@@ -146,7 +147,8 @@ return [
         'payroll' => [
             'label' => 'Salaries & payroll',
             'reports' => [['Salaries report', 'salaries.report']],
-            'actions' => $crud + ['pay' => 'Pay out / payment runs', 'approve_ho' => 'Approve pay lists'],
+            'actions' => $crud + ['pay' => 'Pay out / payment runs', 'approve_ho' => 'Approve pay lists',
+                'rules' => 'Pay rules (absent deductions, pay priority)'],
             'controllers' => [
                 \App\Http\Controllers\SalaryController::class,
                 \App\Http\Controllers\SalaryReportController::class,

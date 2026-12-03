@@ -86,8 +86,12 @@ class AccessSeeder extends Seeder
             'clients' => [['full', 'approve_ho'], 'all'],
             'invoices' => [['full'], 'all'],
             'receipts' => [['view', 'create', 'edit'], 'all'],
-            'banking' => [['view', 'create'], 'all'],
-            'employees' => [['view', 'edit', 'approve_ho', 'view_pay'], 'all'],
+            // Records deposits, transfers and payments and edits bank details; corrections
+            // (reverse, adjust, close an account) are the Finance Manager's.
+            'banking' => [['view', 'create', 'edit'], 'all'],
+            'creditors' => [['view', 'create', 'edit'], 'all'],
+            // Adds employees (straight to Active: EmployeeCreator::workflowFor).
+            'employees' => [['view', 'create', 'edit', 'approve_ho', 'view_pay'], 'all'],
             'payroll' => [['view', 'create', 'edit'], 'all'],
             'attendance' => [['view', 'create', 'edit'], 'all'],
             'expenses' => [['view'], 'all'],
@@ -103,6 +107,10 @@ class AccessSeeder extends Seeder
         ],
         'Officer@Accounts' => [
             'payroll' => [['view', 'create'], 'all'],
+        ],
+        // Operations officers mark guard attendance for every client (Roster::seesAllClients).
+        'Officer@Operations' => [
+            'attendance' => [['view', 'create', 'edit'], 'all'],
         ],
 
         'Admin Assistant' => [
@@ -172,6 +180,9 @@ class AccessSeeder extends Seeder
 
     public const INHERIT_KEYS = [
         'payroll.approve_ho' => 'payroll.pay',
+        // Corrections and pay rules: whoever could delete there (the Finance Manager).
+        'creditors.reverse' => 'creditors.delete',
+        'payroll.rules' => 'payroll.delete',
         // Company setup goes to whoever runs the subscription (Finance Manager, Director).
         'setup.view' => 'billing.view',
         'setup.print' => 'billing.view',

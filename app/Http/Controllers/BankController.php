@@ -20,6 +20,10 @@ use Illuminate\Validation\Rule;
 class BankController extends Controller
 {
     /** Who sees balances and statements, and records money movements. */
+    /**
+     * Still used by fleet, overtime and salary funding until those modules switch over to
+     * permissions. The banking pages themselves check banking.* (config/access.php).
+     */
     public const VIEW_ROLES = ['Invoice', 'Finance Manager', 'Director'];
 
     /** Who corrects balances, closes accounts, cancels / reverses. */
@@ -111,11 +115,10 @@ class BankController extends Controller
     /** One account: statement for a period, uncleared cheques, details, corrections. */
     public function show(Request $request, Bank $bank)
     {
-        abort_unless(Auth::user()?->hasRole(self::VIEW_ROLES), 403);
         [$from, $to] = $this->period($request, now()->startOfMonth(), now());
         $st = $this->reports->statement($bank, $from, $to);
         $check = $this->reports->checks(collect([$bank]))[$bank->id] ?? null;
-        $canCorrect = Auth::user()?->hasRole(self::CORRECT_ROLES) ?? false;
+        $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
         $hasHistory = BankTransaction::where('bank_id', $bank->id)->exists();
 
         return view('banks.show', compact('bank', 'st', 'check', 'canCorrect', 'hasHistory'));
@@ -123,7 +126,6 @@ class BankController extends Controller
 
     public function store(Request $request)
     {
-        abort_unless(Auth::user()?->hasRole(self::VIEW_ROLES), 403);
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(Bank::KINDS))],
             'name' => ['required', 'string', 'max:120', 'unique:banks,name'],
@@ -154,7 +156,6 @@ class BankController extends Controller
     /** Details only. The balance never changes here — use an adjustment. */
     public function update(Request $request, Bank $bank)
     {
-        abort_unless(Auth::user()?->hasRole(self::VIEW_ROLES), 403);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120', Rule::unique('banks', 'name')->ignore($bank->id)],
             'acc_number' => [$bank->isCash() ? 'nullable' : 'required', 'nullable', 'string', 'max:60'],
@@ -175,7 +176,6 @@ class BankController extends Controller
     /** Correct the balance with a reason (cash count, bank charge on the statement…). */
     public function adjust(Request $request, Bank $bank, AccountBook $book, SubmissionGuard $guard)
     {
-        abort_unless(Auth::user()?->hasRole(self::CORRECT_ROLES), 403);
         $request->validate(['amount' => ['required', 'numeric'], 'reason' => ['required', 'string', 'max:300'], 'adjust_date' => ['nullable', 'date']]);
 
         return $guard->once($request, 'bank_adjust', function () use ($request, $bank, $book) {
@@ -188,7 +188,6 @@ class BankController extends Controller
     /** Close (or reopen) an account. Closed accounts keep their history but take no new money. */
     public function toggle(Bank $bank)
     {
-        abort_unless(Auth::user()?->hasRole(self::CORRECT_ROLES), 403);
         if ($bank->is_active !== false && abs((float) $bank->total) > 0.004) {
             return back()->with('error', 'Move the balance out first: only an account at GH₵ 0.00 can be closed.');
         }
@@ -201,7 +200,6 @@ class BankController extends Controller
     /** Only an account that was never used can be deleted; anything else is closed instead. */
     public function destroy(Bank $bank)
     {
-        abort_unless(Auth::user()?->hasRole(self::CORRECT_ROLES), 403);
         $used = BankTransaction::where('bank_id', $bank->id)->exists()
             || \App\Models\Salary::where('bank_id', $bank->id)->exists()
             || \App\Models\PaymentInfo::where('bank_id', $bank->id)->exists()

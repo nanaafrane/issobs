@@ -23,7 +23,7 @@ class AbsentDeductionController extends Controller
     {
         $this->middleware('auth');
         $this->middleware(function ($request, $next) {
-            abort_unless(Auth::user()?->hasRole(['Finance Manager']), 403, 'Only a Finance Manager can manage absent deductions.');
+            abort_unless(Auth::user()?->canDo('payroll.rules'), 403, 'You need "Pay rules" (Payroll) to manage absent deductions.');
 
             return $next($request);
         });

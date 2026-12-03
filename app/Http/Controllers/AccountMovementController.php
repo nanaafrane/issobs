@@ -30,7 +30,6 @@ class AccountMovementController extends Controller
 
     public function transfers(Request $request)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $month = $this->month($request->input('month'));
         $transfers = AccountTransfer::with(['from', 'to', 'user'])
             ->whereBetween('transfer_date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
@@ -43,7 +42,6 @@ class AccountMovementController extends Controller
 
     public function createTransfer(Request $request)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $accounts = Bank::operating()->orderByRaw("CASE WHEN kind = 'cash' THEN 0 ELSE 1 END")->orderBy('name')->get();
         $toId = $request->integer('to') ?: null;
         $fromId = $request->integer('from') ?: null;
@@ -58,7 +56,6 @@ class AccountMovementController extends Controller
     /** Live preview for the Move money screen: the plan, or the first thing wrong with it. Saves nothing. */
     public function previewTransfer(Request $request)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $input = $this->moveInput($request);
         $ids = collect($input['sources'])->pluck('bank_id')->merge(collect($input['destinations'])->pluck('bank_id'))->filter()->map(fn ($v) => (int) $v)->unique();
         $banks = Bank::whereIn('id', $ids)->get()->keyBy('id');
@@ -109,7 +106,6 @@ class AccountMovementController extends Controller
 
     public function storeTransfer(Request $request, SubmissionGuard $guard)
     {
-        $this->allow(BankController::VIEW_ROLES);
 
         if ($request->has('sources')) {
             $request->validate([
@@ -157,10 +153,9 @@ class AccountMovementController extends Controller
 
     public function showTransfer(AccountTransfer $transfer)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $batch = AccountTransfer::with(['from', 'to', 'user', 'reversedBy'])->where('batch', $transfer->batch)->orderBy('id')->get();
         $lines = \App\Models\BankTransaction::with('bank')->whereIn('transfer_id', $batch->pluck('id'))->orderBy('id')->get();
-        $canCorrect = Auth::user()?->hasRole(BankController::CORRECT_ROLES) ?? false;
+        $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
         $move = $this->summarise($batch);
 
         return view('banks.transfer_show', compact('transfer', 'batch', 'lines', 'canCorrect', 'move'));
@@ -204,7 +199,6 @@ class AccountMovementController extends Controller
 
     public function reverseTransfer(Request $request, AccountTransfer $transfer, SubmissionGuard $guard)
     {
-        $this->allow(BankController::CORRECT_ROLES);
 
         return $guard->once($request, 'account_transfer_reverse', function () use ($request, $transfer) {
             $this->book->reverseTransfer($transfer, (string) $request->input('reversal_reason'));
@@ -217,7 +211,6 @@ class AccountMovementController extends Controller
 
     public function payments(Request $request)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $month = $this->month($request->input('month'));
         $bankId = $request->integer('bank') ?: null;
         $category = array_key_exists((string) $request->input('category'), AccountPayment::CATEGORIES) ? $request->input('category') : null;
@@ -240,7 +233,6 @@ class AccountMovementController extends Controller
 
     public function createPayment(Request $request)
     {
-        $this->allow(BankController::VIEW_ROLES);
         if ($request->input('for') === 'salaries') {   // the "Fund salaries" tab
             return redirect()->route('salary-funding.create', $request->only('month', 'channel'));
         }
@@ -254,7 +246,6 @@ class AccountMovementController extends Controller
 
     public function storePayment(Request $request, SubmissionGuard $guard)
     {
-        $this->allow(BankController::VIEW_ROLES);
         // "Pay approved expenses": the amount is the ticked expenses' total; otherwise no expenses.
         if ($request->input('mode') === 'expenses') {
             if (! array_filter((array) $request->input('expense_ids', []))) {
@@ -287,16 +278,14 @@ class AccountMovementController extends Controller
 
     public function showPayment(AccountPayment $payment)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $payment->load(['bank', 'user', 'cancelledBy', 'bankLines', 'expenses.type', 'expenses.field']);
-        $canCorrect = Auth::user()?->hasRole(BankController::CORRECT_ROLES) ?? false;
+        $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
 
         return view('banks.payment_show', compact('payment', 'canCorrect'));
     }
 
     public function clearPayment(Request $request, AccountPayment $payment)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $this->book->clearCheque($payment, $request->input('cleared_date'));
 
         return back()->with('success', 'Cheque ' . $payment->reference . ' marked cleared.');
@@ -304,18 +293,12 @@ class AccountMovementController extends Controller
 
     public function cancelPayment(Request $request, AccountPayment $payment, SubmissionGuard $guard)
     {
-        $this->allow(BankController::CORRECT_ROLES);
 
         return $guard->once($request, 'account_payment_cancel', function () use ($request, $payment) {
             $this->book->cancelPayment($payment, (string) $request->input('cancel_reason'));
 
             return redirect()->route('money.payments.show', $payment)->with('success', 'Payment cancelled and the money put back on ' . $payment->bank?->name . '.');
         });
-    }
-
-    private function allow(array $roles): void
-    {
-        abort_unless(Auth::user()?->hasRole($roles), 403);
     }
 
     private function month(?string $value): Carbon

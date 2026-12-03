@@ -57,11 +57,13 @@ final class Reach
     public static function check(User $user, Route $route): ?array
     {
         $mode = config('access.mode', 'log');
-        if ($mode === 'off') {
-            return null;
-        }
         $needs = RoutePermission::for($route);
         if ($needs === null) {
+            return null;
+        }
+        // A switched-over module has no other check: it is checked in every mode.
+        $switched = in_array($needs['module'], config('access.switched', []), true);
+        if ($mode === 'off' && ! $switched) {
             return null;
         }
         $access = Access::for($user);
@@ -73,10 +75,12 @@ final class Reach
 
         return [
             'needs' => $needs,
-            'enforced' => $mode === 'enforce'
+            'enforced' => $switched || $mode === 'enforce'
                 || in_array('*', config('access.enforce', []), true)
                 || in_array($needs['module'], config('access.enforce', []), true)
-                || in_array($user->role?->name, config('access.enforce_roles', []), true),
+                || in_array($user->role?->name, config('access.enforce_roles', []), true)
+                // ... by name or key: a renamed Director stays enforced.
+                || ($user->role?->key && in_array(\App\Support\Organisation::ROLES[$user->role->key][0] ?? '', config('access.enforce_roles', []), true)),
         ];
     }
 

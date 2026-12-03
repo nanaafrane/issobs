@@ -26,7 +26,6 @@ class CreditorController extends Controller
 
     public function index()
     {
-        $this->allow(BankController::VIEW_ROLES);
         $creditors = Creditor::withCount('entries')->orderByDesc('balance')->orderBy('name')->get();
         $monthStart = now()->startOfMonth()->toDateString();
         $thisMonth = CreditorEntry::where('entry_date', '>=', $monthStart)
@@ -39,7 +38,6 @@ class CreditorController extends Controller
 
     public function store(Request $request)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150', 'unique:creditors,name'],
             'kind' => ['required', Rule::in(array_keys(Creditor::KINDS))],
@@ -56,7 +54,6 @@ class CreditorController extends Controller
 
     public function show(Request $request, Creditor $creditor, AccountReports $reports)
     {
-        $this->allow(BankController::VIEW_ROLES);
         try {
             $from = Carbon::parse($request->input('from', $creditor->opening_date ?? now()->startOfYear()))->startOfDay();
             $to = Carbon::parse($request->input('to', now()))->endOfDay();
@@ -66,14 +63,13 @@ class CreditorController extends Controller
         $st = $this->book->statement($creditor, $from, $to);
         $accounts = Bank::operating()->orderByRaw("CASE WHEN kind = 'cash' THEN 0 ELSE 1 END")->orderBy('name')->get();
         $awaiting = $reports->awaitingPayment();
-        $canCorrect = Auth::user()?->hasRole(BankController::CORRECT_ROLES) ?? false;
+        $canCorrect = Auth::user()?->canDo('creditors.reverse') ?? false;
 
         return view('creditors.show', compact('creditor', 'st', 'from', 'to', 'accounts', 'awaiting', 'canCorrect'));
     }
 
     public function update(Request $request, Creditor $creditor)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150', Rule::unique('creditors', 'name')->ignore($creditor->id)],
             'kind' => ['required', Rule::in(array_keys(Creditor::KINDS))],
@@ -88,7 +84,6 @@ class CreditorController extends Controller
 
     public function receive(Request $request, Creditor $creditor, SubmissionGuard $guard)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $data = $request->validate($this->moneyRules());
 
         return $guard->once($request, 'creditor_receive', function () use ($creditor, $data) {
@@ -100,7 +95,6 @@ class CreditorController extends Controller
 
     public function onBehalf(Request $request, Creditor $creditor, SubmissionGuard $guard)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $data = $request->validate([
             'entry_date' => ['required', 'date', 'before_or_equal:today'],
             'amount' => ['nullable', 'numeric', 'min:0'],
@@ -120,7 +114,6 @@ class CreditorController extends Controller
 
     public function repay(Request $request, Creditor $creditor, SubmissionGuard $guard)
     {
-        $this->allow(BankController::VIEW_ROLES);
         $data = $request->validate($this->moneyRules() + ['interest' => ['nullable', 'numeric', 'min:0']]);
 
         return $guard->once($request, 'creditor_repay', function () use ($creditor, $data) {
@@ -134,14 +127,12 @@ class CreditorController extends Controller
     /** A link to one entry (from a ledger line or an expense) opens the creditor's statement. */
     public function entry(CreditorEntry $entry)
     {
-        $this->allow(BankController::VIEW_ROLES);
 
         return redirect()->to(route('creditors.show', ['creditor' => $entry->creditor_id, 'from' => $entry->entry_date->copy()->startOfMonth()->toDateString()]) . '#entry-' . $entry->id);
     }
 
     public function reverse(Request $request, CreditorEntry $entry, SubmissionGuard $guard)
     {
-        $this->allow(BankController::CORRECT_ROLES);
 
         return $guard->once($request, 'creditor_reverse', function () use ($request, $entry) {
             $this->book->reverse($entry, (string) $request->input('reversal_reason'));
@@ -160,10 +151,5 @@ class CreditorController extends Controller
             'reference' => ['nullable', 'string', 'max:60'],
             'description' => ['nullable', 'string', 'max:500'],
         ];
-    }
-
-    private function allow(array $roles): void
-    {
-        abort_unless(Auth::user()?->hasRole($roles), 403);
     }
 }

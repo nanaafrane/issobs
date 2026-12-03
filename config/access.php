@@ -26,6 +26,12 @@ return [
     'enforce' => array_values(array_filter(array_map('trim', explode(',', (string) env('ACCESS_ENFORCE', ''))))),
 
     /*
+     | Modules switched over (step 4): their controllers no longer check roles, so the route
+     | check is their only check and is always enforced, whatever ACCESS_MODE says.
+     */
+    'switched' => ['banking', 'creditors'],
+
+    /*
      | Roles whose route checks are always enforced, whatever the mode: they get exactly
      | their permissions now. Director = reports and pay-list approval only.
      */
@@ -95,6 +101,30 @@ return [
         \App\Http\Controllers\BankController::class . '@show' => ['reports', 'view'],
         \App\Http\Controllers\CashBookController::class . '@index' => ['reports', 'view'],
         \App\Http\Controllers\CreditorController::class . '@show' => ['reports', 'view'],
+
+        // Banking and creditors (switched over): corrections are "reverse" (Finance Manager);
+        // deposits are made from the list of cash waiting to be banked, so both need "create".
+        \App\Http\Controllers\BankController::class . '@adjust' => 'reverse',
+        \App\Http\Controllers\BankController::class . '@toggle' => 'reverse',
+        \App\Http\Controllers\BankDepositController::class . '@index' => 'create',
+        \App\Http\Controllers\BankDepositController::class . '@show' => 'create',
+        \App\Http\Controllers\BankDepositController::class . '@markBanked' => 'reverse',
+        \App\Http\Controllers\CreditorController::class . '@reverse' => 'reverse',
+
+        // Payroll › Absent deductions and Pay priority rules: "Pay rules", every page of them.
+        \App\Http\Controllers\AbsentDeductionController::class . '@index' => 'rules',
+        \App\Http\Controllers\AbsentDeductionController::class . '@saveSettings' => 'rules',
+        \App\Http\Controllers\AbsentDeductionController::class . '@apply' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@index' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@preview' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@store' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@update' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@toggle' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@destroy' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@aliasPreview' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@aliasStore' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@aliasDestroy' => 'rules',
+        \App\Http\Controllers\PayPriorityRuleController::class . '@recompute' => 'rules',
         \App\Http\Controllers\OutstandingInvoiceController::class . '@index' => ['reports', 'view'],
 
         // Pay lists: opened and decided (confirm / approve) by "Approve pay lists" too.

@@ -199,7 +199,8 @@ class ExecutiveAndSystemTest extends TestCase
         $this->assertFalse(\App\Support\Access\Reach::route('money.payments.create', [], $director));
         $this->assertTrue(\App\Support\Access\Reach::route('receipt.report', [], $director));
         $this->assertTrue(\App\Support\Access\Reach::route('money.payments.create', [], $fm));
-        $this->assertTrue(\App\Support\Access\Reach::route('money.payments.create', [], $officer), 'log mode: others keep every link');
+        $this->assertTrue(\App\Support\Access\Reach::route('fleet.vehicles', [], $officer), 'log mode: others keep every link');
+        $this->assertFalse(\App\Support\Access\Reach::route('money.payments.create', [], $officer), 'banking is switched over: checked in every mode');
 
         $this->actingAs($fm)->get('/banks')->assertOk()->assertSee('Make a payment');
         $this->actingAs($director)->get('/banks')->assertOk()->assertDontSee('Make a payment')->assertDontSee('Fund / transfer');

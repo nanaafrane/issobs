@@ -24,7 +24,6 @@ class CashBookController extends Controller
 
     public function index(Request $request)
     {
-        abort_unless(Auth::user()?->hasRole(BankController::VIEW_ROLES) || \App\Support\Access\ReportScope::seesAllOffices(Auth::user()), 403);
         [$bank, $from, $to] = $this->inputs($request);
         $a = $this->book->analysis($bank, $from, $to);
         $accounts = Bank::orderByRaw("CASE WHEN kind = 'cash' THEN 0 ELSE 1 END")->orderBy('name')->get();
@@ -34,7 +33,6 @@ class CashBookController extends Controller
 
     public function export(Request $request)
     {
-        abort_unless(Auth::user()?->hasRole(BankController::VIEW_ROLES) || \App\Support\Access\ReportScope::seesAllOffices(Auth::user()), 403);
         [$bank, $from, $to] = $this->inputs($request);
         $a = $this->book->analysis($bank, $from, $to);
 

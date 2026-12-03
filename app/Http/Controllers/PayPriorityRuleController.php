@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Payroll -> Pay priority rules (Finance Manager only).
+ * Payroll -> Pay priority rules (permission payroll.rules: the Finance Manager by default).
  *
  * Every write goes through the PayPriorityRule model one rule at a time, so the
  * model's saved / deleted events recompute employees and unpaid salaries. Spelling
@@ -27,7 +27,7 @@ class PayPriorityRuleController extends Controller
     {
         $this->middleware('auth');
         $this->middleware(function ($request, $next) {
-            abort_unless(Auth::user()?->hasRole(['Finance Manager']), 403, 'Only a Finance Manager can manage pay priority rules.');
+            abort_unless(Auth::user()?->canDo('payroll.rules'), 403, 'You need "Pay rules" (Payroll) to manage pay priority rules.');
 
             return $next($request);
         });

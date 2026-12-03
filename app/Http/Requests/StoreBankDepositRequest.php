@@ -8,7 +8,7 @@ class StoreBankDepositRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user()?->hasRole(\App\Http\Controllers\BankDepositController::DEPOSIT_ROLES);
+        return (bool) $this->user()?->canDo('banking.create');
     }
 
     protected function prepareForValidation(): void

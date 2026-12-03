@@ -36,6 +36,8 @@ class AttendanceOverviewTest extends TestCase
             'department_id' => Department::create(['name' => 'Operations'])->id,
             'role_id' => Role::create(['name' => 'Officer'])->id,
         ]);
+        // Officers in Operations hold guard attendance (AccessSeeder), which puts it in their menu.
+        $this->seed(\Database\Seeders\AccessSeeder::class);
     }
 
     protected function tearDown(): void
