@@ -88,7 +88,7 @@
                                       @if($employee->status == 'Pending')
                                         <a class="dropdown-item" href="{{url('employees', $employee->id)}}/edit"><i class="icon-base bx bx-edit-alt me-1"></i> Edit</a>
                                       @endif
-                                        @if(Auth::user()->hasNotRole(['Manager']))
+                                        @if(Auth::user()->canDo('employees.view_pay'))
                                         <hr>
                                         <a class="dropdown-item" href="{{url('employeesSalary', $employee->id)}}"><i class="icon-base bx bx-money-withdraw"></i> Salaries</a>
                                        @endif

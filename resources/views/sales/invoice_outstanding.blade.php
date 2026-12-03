@@ -36,7 +36,7 @@
         </div>
         @endif
 
-        @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+        @if(Auth::user()->seesEveryOffice('invoices'))
         <div class="row">
             @foreach($offices as $office)
             <div class="col-lg-3">
@@ -101,7 +101,7 @@
                             <i class="icon-base bx bx-home icon-sm me-1_5"></i>0-30 Days
                             <span class="badge rounded-pill bg-danger ms-1_5"> 
                                
-                                @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                @if(Auth::user()->seesEveryOffice('invoices'))
                                     {{ $reportInvoicesAging['0-30 days']->count() }} 
                                  @elseif(isset($mine))
                                     {{ $mine->aging['0-30 days']->count() }}
@@ -124,7 +124,7 @@
                         <span class="d-none d-sm-inline-flex align-items-center">
                             <i class="icon-base bx bx-home icon-sm me-1_5"></i> 31-60 Days
                             <span class="badge rounded-pill bg-danger ms-1_5">
-                                @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                @if(Auth::user()->seesEveryOffice('invoices'))
                                     {{ $reportInvoicesAging['31-60 days']->count() }}
                                  @elseif(isset($mine))
                                     {{ $mine->aging['31-60 days']->count() }}
@@ -149,7 +149,7 @@
                             <i class="icon-base bx bx-home icon-sm me-1_5"></i> 61-90 Days
                             <span class="badge rounded-pill bg-danger ms-1_5"> 
                                
-                                @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                @if(Auth::user()->seesEveryOffice('invoices'))
                                     {{ $reportInvoicesAging['61-90 days']->count() }} 
                                  @elseif(isset($mine))
                                     {{ $mine->aging['61-90 days']->count() }}
@@ -174,7 +174,7 @@
                             <i class="icon-base bx bx-home icon-sm me-1_5"></i>90+ Days
                             <span class="badge rounded-pill bg-danger ms-1_5"> 
                                 
-                                @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                @if(Auth::user()->seesEveryOffice('invoices'))
                                    {{ $reportInvoicesAging['90+ days']->count() }}
                                  @elseif(isset($mine))
                                     {{ $mine->aging['90+ days']->count() }}
@@ -199,7 +199,7 @@
                             <i class="icon-base bx bx-home icon-sm me-1_5"></i>All
                             <span class="badge rounded-pill bg-danger ms-1_5"> 
                                
-                                @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                @if(Auth::user()->seesEveryOffice('invoices'))
                                    {{ $reportInvoices->count() }} 
                                  @elseif(isset($mine))
                                     {{ $mine->rows->count() }}
@@ -242,7 +242,7 @@
                             </thead>
                             <tbody>
 
-                                @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                @if(Auth::user()->seesEveryOffice('invoices'))
                                 @foreach($reportInvoicesAging['0-30 days'] as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>
@@ -534,7 +534,7 @@
                                 </thead>
                                 <tbody>
 
-                                    @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                    @if(Auth::user()->seesEveryOffice('invoices'))
                                     @foreach($reportInvoicesAging['31-60 days'] as $key => $invoice)
                                     <tr>
                                             <td>{{$key +1 }}</td>
@@ -823,7 +823,7 @@
                             </thead>
                             <tbody>
 
-                                @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                                @if(Auth::user()->seesEveryOffice('invoices'))
                                 @foreach($reportInvoicesAging['61-90 days'] as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>
@@ -1115,7 +1115,7 @@
                         </thead>
                         <tbody>
 
-                            @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                            @if(Auth::user()->seesEveryOffice('invoices'))
                             @foreach($reportInvoicesAging['90+ days'] as $key => $invoice)
                             <tr>
                                     <td>{{$key +1 }}</td>
@@ -1405,7 +1405,7 @@
                         </thead>
                         <tbody>
 
-                            @if(Auth::user()->hasRole(['Invoice','Finance Manager']))
+                            @if(Auth::user()->seesEveryOffice('invoices'))
                                 @foreach($reportInvoices as $key => $invoice)
                                 <tr>
                                         <td>{{$key +1 }}</td>

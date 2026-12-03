@@ -23,7 +23,7 @@
             </div>
         </div><br>
 
-        @if(Auth::user()->hasRole(['Invoice','Manager', 'Finance Manager' ]))
+        @if((Auth::user()->canDo('payroll.view') || Auth::user()->canDo('payroll.reports')))
         <div class="row mb-4">
             <div class="col-lg-4">
                 <div  class="card h-100 bg-danger text-white">

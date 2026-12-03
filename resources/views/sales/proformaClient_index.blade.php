@@ -26,7 +26,7 @@
                         <div class="col-sm-7">
                             <div class="card-body">
                                 <h1 class="text-white">
-                                    @if(Auth::user()->hasRole(['Invoice', 'Finance Manager', 'Manager']) )
+                                    @if(Auth::user()->canDo('invoices.view'))
                                     {{$clientsCount}}
                                     @endif
 
@@ -85,7 +85,7 @@
                                     </button>
                                     <div class="dropdown-menu">
                                         <a class="dropdown-item" href="proformaClient/{{$client->id}}/edit"><i class="icon-base bx bx-edit-alt me-2 text-primary"></i> Edit</a>
-                                        @if(Auth::user()->hasPermission('HR') || Auth::user()->hasRole(['Invoice'])  )
+                                        @if(Auth::user()->canDo('invoices.delete'))
                                         <form action="proformaClient/{{$client->id}}" method="POST">
                                             @csrf
                                             @method('DELETE')

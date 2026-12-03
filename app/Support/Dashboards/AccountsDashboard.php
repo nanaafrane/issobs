@@ -101,7 +101,7 @@ class AccountsDashboard
             'offices' => self::byOffice($ctx, $aging['rows']),
             'expense_types' => $expenses['by_type'],
             'payroll' => self::payroll($ctx),
-            'banks' => $ctx->user->hasRole(['Finance Manager', 'Director'])
+            'banks' => ($ctx->user->canDo('banking.view') || $ctx->user->canDo('banking.reports'))
                 ? Bank::orderBy('name')->get(['id', 'name', 'kind', 'branch', 'acc_number', 'total'])
                 : collect(),
         ];
@@ -235,7 +235,7 @@ class AccountsDashboard
             'months' => $ctx->monthsLabel(),
         ];
         $out['paid_pct'] = $out['net'] > 0 ? round($out['paid'] / $out['net'] * 100, 1) : null;
-        $out['visible'] = $ctx->user->hasRole(['Invoice', 'Manager', 'Internal Auditor', 'Officer', 'Finance Manager', 'Director']);
+        $out['visible'] = $ctx->user->canDo('payroll.view') || $ctx->user->canDo('payroll.reports');
 
         return $out;
     }

@@ -125,8 +125,9 @@ class RoutePermissionTest extends TestCase
 
     private function dummyRoutes(): void
     {
-        // A module that is not switched over (those are checked in every mode): payroll.
-        config(['modules.modules.payroll.controllers' => [AccessDummyController::class]]);
+        // Payroll, on trial (ACCESS_TRIAL): every module is switched over, and only a module
+        // on trial follows ACCESS_MODE / ACCESS_ENFORCE.
+        config(['modules.modules.payroll.controllers' => [AccessDummyController::class], 'access.trial' => ['payroll']]);
         RoutePermission::flush();
         Route::middleware('web')->group(function () {
             Route::get('_access/list', [AccessDummyController::class, 'index'])->name('access.test.list');

@@ -73,14 +73,17 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
    role grants) and `php artisan access:report`. **No other screen uses the new permissions yet.**
 3. ✅ Route checks (`CheckModulePermission`, in **log** mode by default), a Gate per permission,
    and the `access:routes`, `access:denials` and `access:reseed` commands. See below.
-4. Switch modules over one at a time: the side menu first (one menu built from
+4. ✅ Switch modules over one at a time: the side menu first (one menu built from
    `config/modules.php` instead of the three copied side-nav partials), then controllers, then
    views, with feature tests for each module. **Done so far** (see "Step 4 progress" below):
    the side menu; banking and creditors; payroll's pay-rules pages; receipts; expenses,
-   overtime and fleet; approvals; dashboards; clients and employees; every page's menu. Progress is `grep -rc hasRole app resources`
+   overtime and fleet; approvals; dashboards; clients and employees; every page's menu;
+   payroll, invoices, attendance and users. **Every module is switched over.**
    going down to zero. `ApprovalInbox` moves to `*.approve_branch` / `*.approve_ho`.
 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
-6. Remove `hasRole()` and `hasPermission()`.
+6. ✅ `hasRole()`, `hasPermission()` and `hasNotRole()` are deleted.
+   `tests/Feature/OrganisationKeysTest::test_no_check_by_role_or_department_name` fails if a
+   role or department name check comes back (it finds 414 in the code before this work).
 
 Before step 4: departments and roles have stable keys, and no numeric role or department ID is
 left in the code (docs/organisation.md). Where code must know what a role *is*, it uses
@@ -212,6 +215,23 @@ same permissions (`canDo('banking.reverse')`).
     (they always added them; the migration adds the grant). HR Managers' new employees are
     approved at once (they hold `approve_ho`). `tests/Feature/ClientsEmployeesAccessTest`.
 
+* **payroll, invoices, attendance, users**: no role checks left.
+  - Pay lists: saving `payroll.create`, confirming / going beyond the funds
+    `payroll.approve_ho`. Holds, top-ups, unapprove, payment runs: `payroll.pay`.
+    Deleting unpaid salary lines: `payroll.edit` (there was no check). Salary uploads:
+    `payroll.create` to check, `payroll.edit` to apply.
+  - Salary figures (the `view-salaries` gate): `employees.view_pay` (it was "not a Manager").
+  - Attendance: every client when the attendance permission is for every office
+    (`Roster::seesAllClients`). Admin Assistants have no attendance permission, so they no
+    longer mark attendance for their office's clients: grant it if they should.
+  - Billing (subscription page, Pay): `billing.view`. Config lists of role names
+    (`enforce_roles`, `head_office_approvers`, `all_office_report_roles`) match a role's
+    key or name, so renaming a role keeps them working.
+  - `tests/Feature/PayrollInvoicesAttendanceUsersAccessTest`.
+
+With every module switched over, `ACCESS_MODE` / `ACCESS_ENFORCE` only matter for a module on
+trial (`ACCESS_TRIAL`).
+
 ### Approvals (done)
 
 Who approves follows the permissions, whatever the role or department is called:
@@ -243,7 +263,7 @@ approved, only a void (`receipts.void`).
 
 ### Deploying a switched-over module
 
-Set `ACCESS_TRIAL=receipts,expenses,overtime,fleet,clients,employees` (comma-separated) for a few days: the module is logged, not
+Set `ACCESS_TRIAL=receipts,expenses,overtime,fleet,clients,employees,payroll,invoices,attendance,users` (comma-separated) for a few days: the module is logged, not
 refused. `php artisan access:denials` then lists anyone the new checks would refuse, e.g. a
 company's own role with no grant. Fix the grants on the Access screen, then remove
 `ACCESS_TRIAL`.

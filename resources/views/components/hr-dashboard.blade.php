@@ -103,7 +103,7 @@
                                 </a>
                                 <ul class="dropdown-menu dropdown-menu-end">
                                     <li>
-                                        <a class="dropdown-item" href="@if(Auth::user()->department->name == 'Accounts') /profile/{{Auth::user()->id}} @else /staff/{{Auth::user()->id}} @endif">
+                                        <a class="dropdown-item" href="@if(Auth::user()->inDepartment(\App\Models\Department::ACCOUNTS)) /profile/{{Auth::user()->id}} @else /staff/{{Auth::user()->id}} @endif">
                                             <div class="d-flex">
                                                 <div class="flex-shrink-0 me-3">
                                                     <div class="avatar avatar-online">

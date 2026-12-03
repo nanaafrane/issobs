@@ -57,16 +57,16 @@ class SalaryUpload
         'action', 'actions', 'edit', 'no', 'select', 'shift', 'worked',
     ];
 
-    /** Download the template and check files: Finance Manager and the Accounts department. */
+    /** Download the template and check files: whoever adds to payroll (payroll.create). */
     public static function canUse(?User $user): bool
     {
-        return (bool) $user && ($user->hasRole(['Finance Manager']) || $user->hasPermission('Accounts'));
+        return (bool) $user?->canDo('payroll.create');
     }
 
-    /** Save a checked file to the salaries (and undo one): Finance Manager, or a Manager in Accounts. */
+    /** Save a checked file to the salaries (and undo one): whoever edits payroll (payroll.edit). */
     public static function canApply(?User $user): bool
     {
-        return (bool) $user && ($user->hasRole(['Finance Manager']) || ($user->hasRole(['Manager']) && $user->hasPermission('Accounts')));
+        return (bool) $user?->canDo('payroll.edit');
     }
 
     /** Lower case, words joined by "_": "Basic salary *" => basic_salary. */

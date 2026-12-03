@@ -25,7 +25,7 @@
             </div>
         </div><br>
 
-         @if(Auth::user()->hasRole(['Invoice','Manager', 'Finance Manager' ]))
+         @if((Auth::user()->canDo('payroll.view') || Auth::user()->canDo('payroll.reports')))
         <div class="row">
             <div class="col-lg-12 mb-4">
                 <div  class="card h-100 bg-dark text-white">
@@ -69,7 +69,7 @@
                         @if(\App\Support\PayList::canSave(Auth::user()))
                             <button class="btn btn-success" data-action="save" onclick="document.getElementById('salary_action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
                         @endif
-                        @if(Auth::user()->hasRole(['Finance Manager']))
+                        @if(Auth::user()->canDo('payroll.pay'))
                         <div class="form-check form-check-inline">
                         </div>
 

@@ -31,7 +31,7 @@
             </div>
         </div><br>
 
-         @if(Auth::user()->hasRole(['Invoice','Manager',  'Internal Auditor', 'Officer', 'Finance Manager' ]))
+         @if((Auth::user()->canDo('payroll.view') || Auth::user()->canDo('payroll.reports')))
         <div class="row">
 
         <div class="col-lg-3">
@@ -165,7 +165,7 @@
         <div class="nav-align-top">
             <ul class="nav nav-pills mb-4 nav-fill" role="tablist">
 
-                @if(Auth::user()->hasRole(['Finance Manager', 'Officer',  'Internal Auditor', 'Invoice', 'Manager']) )
+                @if((Auth::user()->canDo('payroll.view') || Auth::user()->canDo('payroll.reports')))
                 <li class="nav-item mb-1 mb-sm-0">
                     <button
                         type="button"
@@ -355,7 +355,7 @@
                                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                                     
                                         <div class="form-check form-check-inline">
-                                             @if(Auth::user()->hasRole(['Finance Manager']))
+                                             @if(Auth::user()->canDo('payroll.pay'))
                                             <button class="btn btn-dark" name="submit" value="" onclick="return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('ReAssign Category') }}</button>                   
                                             @endif
                                             <a href="/exportCategory/{{ $month }}/Category A" class="btn btn-success m-4" > <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Excel Download Category') }}</a>                   
@@ -442,7 +442,7 @@
                                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                                     
                                         <div class="form-check form-check-inline">
-                                             @if(Auth::user()->hasRole(['Finance Manager']))
+                                             @if(Auth::user()->canDo('payroll.pay'))
                                             <button class="btn btn-dark" name="submit" value="" onclick="return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('ReAssign Category') }}</button>                   
                                             @endif
                                             <a href="/exportCategory/{{ $month }}/Category B" class="btn btn-success m-4" > <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Excel Download Category') }}</a>                   
@@ -527,7 +527,7 @@
                                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                                     
                                         <div class="form-check form-check-inline">
-                                             @if(Auth::user()->hasRole(['Finance Manager']))
+                                             @if(Auth::user()->canDo('payroll.pay'))
                                             <button class="btn btn-dark" name="submit" value="" onclick="return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('ReAssign Category') }}</button>                   
                                             @endif
                                             <a href="/exportCategory/{{ $month }}/Category C" class="btn btn-success m-4" > <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Excel Download Category') }}</a>                   
@@ -613,7 +613,7 @@
                                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                                     
                                         <div class="form-check form-check-inline">
-                                             @if(Auth::user()->hasRole(['Finance Manager']))
+                                             @if(Auth::user()->canDo('payroll.pay'))
                                             <button class="btn btn-dark" name="submit" value="" onclick="return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('ReAssign Category') }}</button>                   
                                            @endif
                                             <a href="/exportCategory/{{ $month }}/Category D" class="btn btn-success m-4" > <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Excel Download Category') }}</a>                   
@@ -699,7 +699,7 @@
                                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                                     
                                         <div class="form-check form-check-inline">
-                                             @if(Auth::user()->hasRole(['Finance Manager']))
+                                             @if(Auth::user()->canDo('payroll.pay'))
                                             <button class="btn btn-dark" name="submit" value="" onclick="return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('Assign Category') }}</button>                   
                                             @endif
                                         </div>
@@ -858,7 +858,7 @@
                 </div>
 
                  <div class="tab-pane fade show active" id="navs-pills-justified-master" role="tabpanel">
-                    @php $canEditMaster = Auth::user()->hasRole(['Finance Manager']); @endphp
+                    @php $canEditMaster = Auth::user()->canDo('payroll.pay'); @endphp
                     <form action="/salariesBulkCash" method="POST" id="masterForm">
                         @csrf
                         <input type="hidden" name="action_type" id="salaries_bulk_action_type" value="" />
@@ -1471,7 +1471,7 @@
         <div class="nav-align-top">
             <ul class="nav nav-pills mb-4 nav-fill" role="tablist">
 
-                @if(Auth::user()->hasRole(['Finance Manager', 'Invoice', 'Officer',  'Internal Auditor', 'Manager']) )
+                @if((Auth::user()->canDo('payroll.view') || Auth::user()->canDo('payroll.reports')))
 
 
                 <li class="nav-item mb-1 mb-sm-0">
@@ -1999,7 +1999,7 @@
 
                                 <input type="hidden" name="topups_action_type" id="topups_action_type" value="" />
                                 @include('partials.payment_run_banner', ['month' => $month])
-                                 @if(Auth::user()->hasRole(['Finance Manager']) )
+                                 @if(Auth::user()->canDo('payroll.pay'))
                                 <input class="form-check-input form-check-inline" type="checkbox" value="" id="topups" />
 
                                 <div class="form-check form-check-inline">

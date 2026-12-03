@@ -655,7 +655,7 @@ class SalaryController extends Controller
             ->limit(max(1, min(1000, (int) $request->input('length', 50))))
             ->get();
 
-        $canEdit = Auth::user()?->hasRole(['Finance Manager']) ?? false;
+        $canEdit = Auth::user()?->canDo('payroll.edit') ?? false;
         $badgeClass = ['pending' => 'bg-label-info', 'hold' => 'bg-label-warning', 'rejected' => 'bg-label-danger', 'approved' => 'bg-label-success'];
 
         $data = $rows->map(function ($s) use ($canEdit, $badgeClass) {
@@ -816,8 +816,8 @@ class SalaryController extends Controller
      */
     public function BulkCashStore(Request $request)
     {
-        // The Hold / Top-up buttons are only rendered for Finance Managers; enforce it server-side too.
-        abort_unless(Auth::user()?->hasRole(['Finance Manager']), 403, 'Only a Finance Manager can hold salaries or add top ups.');
+        // Hold / Top-up change what is paid: payroll.pay (the Finance Manager by default).
+        abort_unless(Auth::user()?->canDo('payroll.pay'), 403, 'You need "Pay out" (Payroll) to hold salaries or add top ups.');
 
         $action = $request->input('action_type');
         $salaryIds = collect((array) $request->input('salary', []))->map(fn ($id) => (int) $id)->filter()->unique()->values();
@@ -1656,10 +1656,14 @@ class SalaryController extends Controller
             return back()->with('error', 'No salaries selected');
         }
 
-        $isFinanceManager = Auth::user()?->hasRole(['Finance Manager']);
+        $isFinanceManager = Auth::user()?->canDo('payroll.pay'); // holds, top-ups, deletes of paid lines
 
         if ($action === 'delete')
         {
+            // Unpaid lines: whoever edits payroll. (Nothing was checked here before.)
+            if (! (Auth::user()?->canDo('payroll.edit') || Auth::user()?->canDo('payroll.delete'))) {
+                return back()->with('error', 'You need to be able to edit payroll to delete salaries.');
+            }
             // A paid (approved) salary is history: it is never deleted, by anyone.
             $paid = Salary::with('employee')->whereIn('id', $salaryIds)->where('payment_status', 'approved')->get();
             $deletable = array_values(array_diff(array_map('intval', $salaryIds), $paid->pluck('id')->all()));
@@ -1700,7 +1704,7 @@ class SalaryController extends Controller
         elseif ($action === 'unapprove')
         {
             if (! $isFinanceManager) {
-                return back()->with('error', 'Only a Finance Manager can unapprove salaries.');
+                return back()->with('error', 'You need "Pay out" (Payroll) to unapprove salaries.');
             }
             $alreadyProcessed = [];
             $blocked = [];
@@ -1734,6 +1738,10 @@ class SalaryController extends Controller
         }
         elseif ($action === 'hold')
             {
+                // Holding changes what is paid: payroll.pay. (Nothing was checked here before.)
+                if (! $isFinanceManager) {
+                    return back()->with('error', 'You need "Pay out" (Payroll) to hold salaries.');
+                }
                         $salaries = Salary::findOrFail($salaryIds);
                     foreach ($salaries as $salary) 
                     {

@@ -24,8 +24,6 @@ class Roster
     public const ACTIVE_STATUSES = ['Active', 'Re-Instate'];
     public const SHIFTS = ['day' => 'Day', 'night' => 'Night', 'rotate' => 'Rotate'];
 
-    /** Roles that see every client (same as the client list). */
-    public const HEAD_OFFICE_ROLES = ['Invoice', 'Finance Manager', 'Director'];
 
     /**
      * Active guards posted to a client, each with ->attendance_shift (day|night|rotate|null).
@@ -149,8 +147,8 @@ class Roster
 
     public static function seesAllClients(User $user): bool
     {
-        return $user->hasRole(self::HEAD_OFFICE_ROLES)
-            || ( $user->hasPermission('Operations'));
+        // Every client when their attendance permission is for every office.
+        return $user->seesEveryOffice('attendance');
     }
 
     public static function canManage(User $user, Client $client): bool

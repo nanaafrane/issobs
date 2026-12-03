@@ -82,11 +82,10 @@ class Subscription
         return (int) $this->today()->diffInDays($this->lockDate(), false);
     }
 
-    /** May this user see payment details and pay (Finance Manager, Director)? */
+    /** May this user see payment details and pay (billing.view: Finance Manager, Director)? */
     public function canManage($user): bool
     {
-        return $user && method_exists($user, 'hasRole')
-            && $user->hasRole((array) config('subscription.billing_roles', ['Finance Manager', 'Director']));
+        return $user && method_exists($user, 'canDo') && $user->canDo('billing.view');
     }
 
     /** Is this user never locked (developer/support login)? */

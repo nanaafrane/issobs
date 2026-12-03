@@ -214,7 +214,7 @@
             <div class="layout-overlay layout-menu-toggle"></div>
         </div>
         <!-- / Layout wrapper -->
-        @if($invoice->status != 'completed' && $invoice->status != 'uncompleted' && Auth::user()->hasRole(['Invoice']))
+        @if($invoice->status != 'completed' && $invoice->status != 'uncompleted' && Auth::user()->canDo('invoices.edit'))
         <div class="buy-now">
             <a style="margin-bottom: 75px;" href="/invoice/{{$invoice->id}}/edit" class="btn btn-danger btn-buy-now"> <i class="icon-base bx bx-edit-alt me-2 text-primary"></i> Edit</a>
         </div>

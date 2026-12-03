@@ -44,7 +44,7 @@ class SalaryTopUpsController extends Controller
         // dd($salaryIds);
     // $alreadyProcessed = [];
     $notCompleted = [];
-        $isFinanceManager = Auth::user()?->hasRole(['Finance Manager']);
+        $isFinanceManager = Auth::user()?->canDo('payroll.pay');
 
         if ($action === 'topup')
             {

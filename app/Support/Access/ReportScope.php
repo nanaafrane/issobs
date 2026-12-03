@@ -20,6 +20,6 @@ final class ReportScope
         }
 
         return Access::isSuperUser($user)
-            || in_array($user->role?->name, (array) config('access.all_office_report_roles', ['Finance Manager', 'Director']), true);
+            || Access::roleListed($user, (array) config('access.all_office_report_roles', ['Finance Manager', 'Director']));
     }
 }

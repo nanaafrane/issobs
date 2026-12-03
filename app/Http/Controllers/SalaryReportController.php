@@ -54,7 +54,7 @@ class SalaryReportController extends Controller
     public function index(Request $request)
     {
         // Same roles that see the payroll summary cards on the salaries transaction page.
-        abort_unless(Auth::user()?->hasRole(['Invoice', 'Manager', 'Internal Auditor', 'Officer', 'Finance Manager'])
+        abort_unless(Auth::user()?->canDo('payroll.view') || Auth::user()?->canDo('payroll.reports')
             || \App\Support\Access\ReportScope::seesAllOffices(Auth::user()), 403);
 
         $period = array_key_exists($request->input('period'), self::PERIODS) ? $request->input('period') : 'monthly';

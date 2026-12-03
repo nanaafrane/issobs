@@ -14,11 +14,11 @@ trait OfficeGroups
     /**
      * $offices: one group per office ({id, name, label, rows} + one property per $figures entry,
      * name => fn ($rows) => value). $mine: the same for the user's office and its sub-offices
-     * together (null for head office: $headRoles).
+     * together (null for whoever sees every office in $module).
      *
      * @param  iterable  $records  with an office id at $fieldOf (default: client.field_id)
      */
-    protected function officeGroups($records, array $figures, string $fieldOf = 'client.field_id', array $headRoles = ['Invoice', 'Finance Manager']): array
+    protected function officeGroups($records, array $figures, string $fieldOf = 'client.field_id', string $module = 'invoices'): array
     {
         $records = collect($records);
         $withFigures = function ($group) use ($figures) {
@@ -32,7 +32,7 @@ trait OfficeGroups
 
         $user = Auth::user();
         $mine = null;
-        if ($user && ! $user->hasRole($headRoles)) {
+        if ($user && ! $user->seesEveryOffice($module)) {
             $ids = Offices::idsFor($user);
             $mine = $withFigures((object) [
                 'id' => (int) $user->field_id,
@@ -43,5 +43,11 @@ trait OfficeGroups
         }
 
         return compact('offices', 'mine');
+    }
+
+    /** officeGroups() for another module's "every office" rule. */
+    protected function officeGroupsFor(string $module, $records, array $figures, string $fieldOf = 'client.field_id'): array
+    {
+        return $this->officeGroups($records, $figures, $fieldOf, $module);
     }
 }

@@ -195,7 +195,7 @@
                   <label for="department_id" class="form-label"><strong>Department *</strong></label>
                   <select name="department_id" id="department_id" class="form-select @error('department_id') is-invalid @enderror">
                     @foreach($Departments as $department)
-                      <option @if($department->name == $employee->department?->name) selected @endif value="{{ $department->id }}">{{ $department->name }}</option>
+                      <option @selected($department->id == $employee->department_id) value="{{ $department->id }}">{{ $department->name }}</option>
                     @endforeach
                   </select>
                   @error('department_id')<span class="invalid-feedback" role="alert"><strong>{{ $message }}</strong></span>@enderror
@@ -204,7 +204,7 @@
                   <label for="role_id" class="form-label"><strong>Role *</strong></label>
                   <select name="role_id" id="role_id" class="form-select @error('role_id') is-invalid @enderror">
                     @foreach($Roles as $role)
-                      <option @if($role->name == $employee->role?->name) selected @endif value="{{ $role->id }}">{{ $role->name }}</option>
+                      <option @selected($role->id == $employee->role_id) value="{{ $role->id }}">{{ $role->name }}</option>
                     @endforeach
                   </select>
                   @error('role_id')<span class="invalid-feedback" role="alert"><strong>{{ $message }}</strong></span>@enderror

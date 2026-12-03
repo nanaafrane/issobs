@@ -25,7 +25,7 @@
             </div>
         </div><br>
 
-         @if(Auth::user()->hasRole(['Invoice','Manager', 'Finance Manager' ]))
+         @if((Auth::user()->canDo('payroll.view') || Auth::user()->canDo('payroll.reports')))
         <div class="row">
             <div class="col-lg-6 mb-4">
                 <div  class="card h-100 bg-dark text-white">
@@ -82,7 +82,7 @@
                     <div class="col-lg-12 mb-4">
                         <input type="hidden" name="action_type" id="salary_action_type" value="" />
                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
-                         @if(Auth::user()->hasRole(['Finance Manager']))
+                         @if(Auth::user()->canDo('payroll.pay'))
                         <div class="form-check form-check-inline">
                             <button class="btn btn-success" data-action="main" onclick="document.getElementById('salary_action_type').value='main'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('Move To Main') }}</button>                   
                         </div>

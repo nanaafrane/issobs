@@ -98,19 +98,6 @@ class User extends Authenticatable
         return Access::for($this);
     }
 
-    /** Old-style check (department name). Being replaced by canDo(); see docs/access-control.md. */
-    public function hasPermission($department)
-    {
-        if (! $this->department) {
-            return false;
-        }
-
-        if ($this->department->name == $department) {
-            return true;
-        }
-
-        return false;
-    }
 
     /**
      * Does the user's role have one of these keys? $user->roleIs(Role::MANAGER).
@@ -150,35 +137,8 @@ class User extends Authenticatable
         return $query;
     }
 
-    public function hasRole(array $roles)
-    {
-        if (! $this->role) {
-            return false;
-        }
-
-        foreach ($roles as $role) {
-            if ($this->role->name == $role) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public function hasNotRole(array $roles)
-    {
-        if (! $this->role) {
-            return true;
-        }
-
-        foreach ($roles as $role) {
-            if ($this->role->name == $role) {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    // hasRole() / hasPermission() are gone: what someone may do is canDo('module.action');
+    // what a role or department IS is roleIs() / inDepartment() by key. docs/access-control.md
 
 
 }

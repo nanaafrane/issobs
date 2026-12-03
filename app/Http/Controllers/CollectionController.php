@@ -28,7 +28,7 @@ class CollectionController extends Controller
         $clientsCount = count($collections);
 
         // A card per office (every office, App\Support\Offices) and the user's own offices.
-        return view('collections.index', compact('collections', 'clientsCount') + $this->officeGroups($collections, [
+        return view('collections.index', compact('collections', 'clientsCount') + $this->officeGroupsFor('receipts', $collections, [
             'total' => fn ($rows) => $rows->sum('total_amount'),
             'count' => fn ($rows) => $rows->count(),
         ], 'field_id'));

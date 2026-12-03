@@ -109,7 +109,8 @@ class ExecutiveAndSystemTest extends TestCase
 
         // Others are only logged.
         $officer = $this->user('Accounts', 'Officer');
-        $this->assertNotSame(403, $this->actingAs($officer)->get('/invoice')->status(), 'invoices: not switched over yet');
+        config(['access.trial' => ['invoices']]);
+        $this->assertNotSame(403, $this->actingAs($officer)->get('/invoice')->status(), 'invoices on trial: logged, not refused');
     }
 
     public function test_declining_receipts_needs_a_head_office_approver(): void
@@ -200,7 +201,9 @@ class ExecutiveAndSystemTest extends TestCase
         $this->assertFalse(\App\Support\Access\Reach::route('money.payments.create', [], $director));
         $this->assertTrue(\App\Support\Access\Reach::route('receipt.report', [], $director));
         $this->assertTrue(\App\Support\Access\Reach::route('money.payments.create', [], $fm));
-        $this->assertTrue(\App\Support\Access\Reach::route('invoice.index', [], $officer), 'log mode: others keep every link');
+        config(['access.trial' => ['invoices']]);
+        $this->assertTrue(\App\Support\Access\Reach::route('invoice.index', [], $officer), 'a module on trial: others keep every link');
+        config(['access.trial' => []]);
         $this->assertFalse(\App\Support\Access\Reach::route('money.payments.create', [], $officer), 'banking is switched over: checked in every mode');
 
         $this->actingAs($fm)->get('/banks')->assertOk()->assertSee('Make a payment');

@@ -37,7 +37,7 @@
         @endif
 
 
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+        @if(Auth::user()->seesEveryOffice('invoices'))
         <div class="row">
             @foreach($offices as $office)
             <div class="col-lg-2">
@@ -124,7 +124,7 @@
                     </thead>
                     <tbody>
 
-                        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']))
+                        @if(Auth::user()->seesEveryOffice('invoices'))
                         @foreach($reportInvoices as $key => $invoice)
                         <tr>
                             <td> {{$key + 1}} </td>

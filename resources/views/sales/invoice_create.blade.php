@@ -458,7 +458,7 @@
                                                     </button>
                                                     <div class="dropdown-menu">
                                                         <a class="dropdown-item" href="/service/{{$service->id}}/edit"><i class="icon-base bx bx-edit-alt me-2 text-primary"></i> Edit</a>
-                                                        @if(Auth::user()->hasRole(['Finance Manager']))
+                                                        @if(Auth::user()->canDo('invoices.delete'))
                                                         <!-- <a class="dropdown-item" href=""><i class="icon-base bx bx-trash me-2 text-danger"></i> Delete</a> -->
                                                         <form action="/service/{{$service->id}}" method="POST">
                                                             @csrf

@@ -15,8 +15,6 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class PaymentRunController extends Controller
 {
-    /** Same roles as the salaries report. */
-    private const VIEW_ROLES = ['Invoice', 'Manager', 'Internal Auditor', 'Officer', 'Finance Manager'];
 
     public function __construct()
     {
@@ -25,12 +23,12 @@ class PaymentRunController extends Controller
 
     private function authorizeView(): void
     {
-        abort_unless(Auth::user()?->hasRole(self::VIEW_ROLES), 403);
+        abort_unless(Auth::user()?->canDo('payroll.view') || Auth::user()?->canDo('payroll.reports'), 403);
     }
 
     private function authorizeManage(): void
     {
-        abort_unless(Auth::user()?->hasRole(['Finance Manager']), 403, 'Only a Finance Manager can manage payments.');
+        abort_unless(Auth::user()?->canDo('payroll.pay'), 403, 'You need "Pay out" (Payroll) to manage payments.');
     }
 
     private function monthFrom(Request $request)
@@ -50,7 +48,7 @@ class PaymentRunController extends Controller
         $report = PaymentRuns::report($month);
         $months = DB::table('salaries')->selectRaw('DISTINCT DATE_FORMAT(salary_month, "%Y-%m") as ym')
             ->whereNotNull('salary_month')->where('salary_month', '>', '2000-01-01')->orderByDesc('ym')->limit(36)->pluck('ym');
-        $canManage = Auth::user()->hasRole(['Finance Manager']);
+        $canManage = Auth::user()->canDo('payroll.pay');
 
         return view('salaries.payments', compact('report', 'month', 'months', 'canManage'));
     }

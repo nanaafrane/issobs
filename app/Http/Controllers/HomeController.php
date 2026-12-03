@@ -71,7 +71,7 @@ class HomeController extends Controller
         // dd($id);
         $user = User::findOrFail($id);
         $this->authorize('view', $user);
-        if ($user->department?->name == 'Accounts') {
+        if ($user->inDepartment(\App\Models\Department::ACCOUNTS)) {
             return view('sales.userProfile', compact('user'));
         }
 

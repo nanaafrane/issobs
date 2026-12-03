@@ -109,7 +109,7 @@ class SendMoneyController extends Controller
 
     //     $action = $request->input('action_type') ?? $request->input('submit');
 
-    //     if (! Auth::user()?->hasRole(['Finance Manager'])) {
+    //     if (! Auth::user()?->canDo('payroll.pay')) {
     //         return back()->with('error', 'Only a Finance Manager can send or confirm salary payments.');
     //     }
 

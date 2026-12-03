@@ -28,7 +28,7 @@
             </div>
         </div><br>
 
-         @if(Auth::user()->hasRole(['Invoice','Manager', 'Officer', 'Internal Auditor','Finance Manager' ]))
+         @if((Auth::user()->canDo('payroll.view') || Auth::user()->canDo('payroll.reports')))
         <div class="row">
             @foreach($offices as $office)
             <div class="col-lg-2">

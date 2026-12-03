@@ -58,8 +58,6 @@ class DashboardContext
         return \App\Models\Role::idOrNull(\App\Models\Role::GUARD) ?? 0;
     }
 
-    /** Roles that see the company-wide figures on every dashboard they can open. */
-    public const HEAD_OFFICE_ROLES = ['Invoice', 'Finance Manager', 'Director', 'Internal Auditor'];
 
     public function __construct(
         public readonly User $user,
@@ -179,15 +177,7 @@ class DashboardContext
         $byPermission = collect($board === self::EXECUTIVE ? $access->readModules() : (self::BOARD_MODULES[$board] ?? []))
             ->contains(fn ($m) => $access->readScope($m) === Access::ALL);
 
-        $all = $byPermission || match ($board) {
-            // The rules from before permissions, kept so nobody sees fewer offices than before.
-            self::EXECUTIVE, self::ACCOUNTS => $user->hasRole(self::HEAD_OFFICE_ROLES),
-            self::HR => $user->hasPermission('HR') || EmployeeMovementsReport::scopeFor($user)[0],
-            self::OPERATIONS => Roster::seesAllClients($user) || $user->hasRole(['Internal Auditor']),
-            default => false,
-        };
-
-        return $all ? null : Field::managedIds($user->field_id ? (int) $user->field_id : null);
+        return $byPermission ? null : Field::managedIds($user->field_id ? (int) $user->field_id : null);
     }
 
     /** The modules behind each working dashboard: whoever can read one of them gets the board. */
@@ -200,7 +190,7 @@ class DashboardContext
     /**
      * Dashboards this user may open (the tabs at the top of each one): by permission, so a
      * role or department added on screen (an "Accountant", a "Branch Manager") gets the
-     * boards its access says. The department rules from before still add their board.
+     * boards its access says.
      */
     public static function boardsFor(User $user): array
     {
@@ -210,18 +200,9 @@ class DashboardContext
 
         $access = Access::for($user);
         $reads = $access->readModules();
-        $dept = $user->department?->name;
-        $director = $user->hasRole(['Director', 'Internal Auditor'])
-            || ($user->hasRole(['Manager']) && $dept === 'Administration');
-        $legacy = [
-            self::ACCOUNTS => $director || in_array($dept, ['Accounts', 'Administration'], true) || $user->hasRole(['Finance Manager', 'Invoice']),
-            self::HR => $director || $dept === 'HR',
-            self::OPERATIONS => $director || $dept === 'Operations',
-        ];
-
         $boards = $reads ? [self::EXECUTIVE] : [];
         foreach (self::BOARD_MODULES as $board => $modules) {
-            if (array_intersect($modules, $reads) || $legacy[$board]) {
+            if (array_intersect($modules, $reads)) {
                 $boards[] = $board;
             }
         }
@@ -238,10 +219,11 @@ class DashboardContext
         }
 
         $boards = self::boardsFor($user);
-        $byDepartment = match ($user->department?->name) {
-            'Accounts', 'Administration' => self::ACCOUNTS,
-            'HR' => self::HR,
-            'Operations' => self::OPERATIONS,
+        // The board of their department first, when they may open it (by key: renaming is fine).
+        $byDepartment = match (true) {
+            $user->inDepartment(\App\Models\Department::ACCOUNTS, \App\Models\Department::ADMINISTRATION) => self::ACCOUNTS,
+            $user->inDepartment(\App\Models\Department::HR) => self::HR,
+            $user->inDepartment(\App\Models\Department::OPERATIONS) => self::OPERATIONS,
             default => null,
         };
         if ($byDepartment && in_array($byDepartment, $boards, true)) {

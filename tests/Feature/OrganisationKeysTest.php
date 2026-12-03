@@ -101,7 +101,8 @@ class OrganisationKeysTest extends TestCase
         $this->seed(\Database\Seeders\AccessSeeder::class); // routing follows the grants
         $admin = User::create(['name' => 'A', 'email' => 'a@x.test', 'password' => Hash::make('x'), 'department_id' => 7, 'role_id' => 3, 'field_id' => 1]);
 
-        $this->actingAs($admin)->put('/role/3', ['name' => 'Branch Manager', 'key' => 'director'])->assertRedirect();
+        $system = User::create(['name' => 'S', 'email' => 's@x.test', 'password' => Hash::make('x'), 'department_id' => 5, 'field_id' => 1]);
+        $this->actingAs($system)->put('/role/3', ['name' => 'Branch Manager', 'key' => 'director'])->assertRedirect();
 
         $this->assertSame('Branch Manager', Role::find(3)->name);
         $this->assertSame(Role::MANAGER, Role::find(3)->key, 'a form never sets a key');
@@ -136,5 +137,33 @@ class OrganisationKeysTest extends TestCase
             }
         }
         $this->assertSame([], $hits, "Use Role::idOf(Role::...) / \$user->roleIs(...) instead:\n" . implode("\n", $hits));
+    }
+
+    /** Who may do what is a permission; what a role IS is its key. Never its name. */
+    public function test_no_check_by_role_or_department_name(): void
+    {
+        $patterns = [
+            '/->(hasRole|hasPermission|hasNotRole)\(/',
+            '/(role|department)\??->name\s*(===?|!==?)/',
+        ];
+        $hits = [];
+        foreach ([app_path(), resource_path('views')] as $dir) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir)) as $file) {
+                if ($file->getExtension() !== 'php') {
+                    continue;
+                }
+                foreach (file($file->getPathname()) as $n => $line) {
+                    if (str_contains($line, "=== 'System'")) { // the System super user, by name as a fallback to its key
+                        continue;
+                    }
+                    foreach ($patterns as $p) {
+                        if (preg_match($p, $line)) {
+                            $hits[] = str_replace(base_path() . '/', '', $file->getPathname()) . ':' . ($n + 1) . '  ' . trim($line);
+                        }
+                    }
+                }
+            }
+        }
+        $this->assertSame([], $hits, "Use \$user->canDo('module.action'), or roleIs() / inDepartment() by key:\n" . implode("\n", $hits));
     }
 }

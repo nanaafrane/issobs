@@ -36,9 +36,9 @@ class AppServiceProvider extends ServiceProvider
         Schema::defaultStringLength(200);
         Overtime::observe(OvertimeObserver::class);
 
-        // Salary amounts: one rule for every screen (employee list, category page, ...).
-        // Managers see staff and priorities, never pay.
-        Gate::define('view-salaries', fn ($user) => ! $user->hasRole(['Manager']));
+        // Salary amounts: one rule for every screen (employee list, category page, ...):
+        // the "View pay" permission of employees.
+        Gate::define('view-salaries', fn ($user) => $user->canDo('employees.view_pay'));
 
         // The access screens (/access): System users, HR Manager, or users.manage_access.
         Gate::define('manage-access', fn ($user) => \App\Policies\UserPolicy::canManageStaff($user));

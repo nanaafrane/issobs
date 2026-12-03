@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  *  Remove sends a guard back to pending (he shows on the Bank / MoMo page again); Add back
  *  puts him on the list again. A salary that changed after it was saved or confirmed is
  *  flagged and has to be confirmed again. Holding a salary takes it off the list.
- *  Beyond the funds: blocked; a Finance Manager or Director can go on with a reason.
+ *  Beyond the funds: blocked; a payroll approver (payroll.approve_ho) can go on with a reason.
  */
 class PayList
 {
@@ -28,12 +28,14 @@ class PayList
 
     public static function canSave(?User $user): bool
     {
-        return (bool) $user && (self::canDecide($user) || $user->hasPermission('Accounts'));
+        // Put salaries on a pay list: whoever adds to payroll.
+        return (bool) $user && (self::canDecide($user) || $user->canDo('payroll.create'));
     }
 
     public static function canDecide(?User $user): bool
     {
-        return (bool) $user?->hasRole(['Finance Manager', 'Director']);
+        // Confirm a pay list, go on beyond the funds: payroll's head-office approver.
+        return (bool) $user?->canDo('payroll.approve_ho');
     }
 
     /** [salary_id => saved | confirmed] for salaries on a list now. */

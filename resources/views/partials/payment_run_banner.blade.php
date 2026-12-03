@@ -1,5 +1,5 @@
 {{-- Which payment an approval on this page goes into. Needs $month (any date in the payroll month). --}}
-@if(Auth::user()?->hasRole(['Finance Manager']) && isset($month))
+@if(Auth::user()?->canDo('payroll.pay') && isset($month))
     @php
         $prMonth = \App\Support\PaymentRuns::month($month);
         $prOpen = \App\Support\PaymentRuns::openRun($prMonth);

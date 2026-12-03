@@ -22,6 +22,6 @@ final class HeadOffice
 
     public static function isApprover(?User $user): bool
     {
-        return (bool) $user && in_array($user->role?->name ?? null, self::approvers(), true);
+        return Access::roleListed($user, self::approvers());
     }
 }

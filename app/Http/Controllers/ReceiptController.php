@@ -862,7 +862,7 @@ class ReceiptController extends Controller
      */
     private function officeTotals($receipts, string $sumColumn): array
     {
-        return $this->officeGroups($receipts, [
+        return $this->officeGroupsFor('receipts', $receipts, [
             'total' => fn ($rows) => $rows->sum($sumColumn),
             'count' => fn ($rows) => $rows->count(),
         ]);
@@ -896,7 +896,7 @@ class ReceiptController extends Controller
     {
         $whtAmountReceipt = Receipt::with(['client.field', 'invoice', 'user'])->where('amount_received', '>', 0.00)->get();
 
-        return view('sales.receipt_whtAmount', compact('whtAmountReceipt') + $this->officeGroups($whtAmountReceipt, [
+        return view('sales.receipt_whtAmount', compact('whtAmountReceipt') + $this->officeGroupsFor('receipts', $whtAmountReceipt, [
             'amountReceived' => fn ($rows) => $rows->sum('amount_received'),
             'wHTAmount' => fn ($rows) => $rows->sum('wht_amount'),
         ]));
@@ -912,7 +912,7 @@ class ReceiptController extends Controller
         $whtAmountReceiptAmountReceived = $whtAmountReceipt->sum('amount_received');
 
         return view('sales.receipt_whtAmount', compact('whtAmountReceipt', 'month', 'whtAmountReceiptWHTamount', 'whtAmountReceiptAmountReceived')
-            + $this->officeGroups($whtAmountReceipt, [
+            + $this->officeGroupsFor('receipts', $whtAmountReceipt, [
                 'amountReceived' => fn ($rows) => $rows->sum('amount_received'),
                 'wHTAmount' => fn ($rows) => $rows->sum('wht_amount'),
             ]));

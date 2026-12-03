@@ -166,6 +166,23 @@ final class Access
      * and its sub-offices (Field::managedIds), "all" = any. A record with no office
      * (null) is reached only with "all".
      */
+    /**
+     * Is the user's role in a list from config (access.enforce_roles, head_office_approvers,
+     * all_office_report_roles)? Entries may be keys ("director") or names ("Director"); a
+     * renamed standard role still matches its standard name.
+     */
+    public static function roleListed(?User $user, array $list): bool
+    {
+        $role = $user?->role;
+        if (! $role || ! $list) {
+            return false;
+        }
+        $list = array_map([\App\Support\Organisation::class, 'normalise'], $list);
+        $names = array_filter([$role->name, $role->key, \App\Support\Organisation::ROLES[$role->key ?? ''][0] ?? null]);
+
+        return (bool) array_intersect($list, array_map([\App\Support\Organisation::class, 'normalise'], $names));
+    }
+
     /** Offices a permission covers: null = every office, [] = none. */
     public function fieldIdsFor(string $key): ?array
     {

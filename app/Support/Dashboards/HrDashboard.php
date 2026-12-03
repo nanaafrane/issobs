@@ -157,7 +157,7 @@ class HrDashboard
             ->first();
 
         return [
-            'visible' => $ctx->user->hasRole(['Invoice', 'Manager', 'Internal Auditor', 'Officer', 'Finance Manager', 'Director']),
+            'visible' => $ctx->user->canDo('payroll.view') || $ctx->user->canDo('payroll.reports'),
             'months' => $ctx->monthsLabel(),
             'heads' => (int) $row->people,
             'gross' => round((float) $row->gross_pay, 2),

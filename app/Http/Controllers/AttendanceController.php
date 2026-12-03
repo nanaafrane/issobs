@@ -681,7 +681,7 @@ class AttendanceController extends Controller
     public function staffing(Request $request, Client $client)
     {
         $user = Auth::user();
-        abort_unless(Roster::canManage($user, $client) || $user->hasPermission('Accounts'), 403, 'You cannot see this client.');
+        abort_unless(Roster::canManage($user, $client) || $user->canDo('payroll.view'), 403, 'You cannot see this client.');
         $month = $this->month($request);
 
         return response()->json(\App\Support\Attendance\StaffingMonth::panel(

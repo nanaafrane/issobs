@@ -56,10 +56,6 @@ class ClientController extends Controller
         $assign_staff = \App\Support\Approvals\TwoStage::approversFor($user, 'clients');
 
         // dd($fieldsAll);
-        // if($user->role?->name == 'Finance Manager')
-        // {
-            
-        // }
         // The offices a client can be put in: every office for head office, else the user's
         // office and its sub-offices (works for any new office).
         $fields = $user->seesEveryOffice('clients')

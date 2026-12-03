@@ -79,9 +79,7 @@ final class Reach
             'enforced' => $switched || $mode === 'enforce'
                 || in_array('*', config('access.enforce', []), true)
                 || in_array($needs['module'], config('access.enforce', []), true)
-                || in_array($user->role?->name, config('access.enforce_roles', []), true)
-                // ... by name or key: a renamed Director stays enforced.
-                || ($user->role?->key && in_array(\App\Support\Organisation::ROLES[$user->role->key][0] ?? '', config('access.enforce_roles', []), true)),
+                || Access::roleListed($user, config('access.enforce_roles', [])),
         ];
     }
 
