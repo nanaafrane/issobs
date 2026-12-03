@@ -26,7 +26,7 @@
 
 
 
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']) || (Auth::user()->hasRole(['Manager']) && Auth::user()->hasPermission('HR')))
+        @if(Auth::user()->seesEveryOffice('employees'))
         <div class="row mb-4">
             <div class="col-lg-12 col-md-6 mb-4 mb-md-0">
                 <div  class="card h-100 bg-dark text-white">
@@ -103,12 +103,12 @@
 
                     <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
 
-                    @if(Auth::user()->hasRole(['Manager']) && Auth::user()->hasPermission('Administration') )
+                    @if(Auth::user()->canDo('employees.approve_branch'))
                     <div class="form-check form-check-inline">                            
                         <button class="btn btn-dark" type="submit" onclick="document.getElementById('employee_action_type').value='branch'; return confirm('Kindly Confirm?')"> <i class="icon-base bx bx-arrow-from-left"> </i> {{ __('Approve') }}</button>
                     </div>    
 
-                    @elseif(Auth::user()->hasRole(['Invoice']) || (Auth::user()->hasRole(['Manager']) && Auth::user()->hasPermission('HR')) )
+                    @elseif(Auth::user()->canDo('employees.approve_ho'))
                     <div class="form-check form-check-inline">                            
                         <button class="btn btn-success" type="submit" onclick="document.getElementById('employee_action_type').value='headOffice'; return confirm('Kindly Confirm?')"> <i class="icon-base bx bx-arrow-from-left"> </i> {{ __('Approve') }}</button>
                     </div>

@@ -98,6 +98,7 @@ class OrganisationKeysTest extends TestCase
     {
         $this->firstWatchRows();
         Organisation::assignKeysByName();
+        $this->seed(\Database\Seeders\AccessSeeder::class); // routing follows the grants
         $admin = User::create(['name' => 'A', 'email' => 'a@x.test', 'password' => Hash::make('x'), 'department_id' => 7, 'role_id' => 3, 'field_id' => 1]);
 
         $this->actingAs($admin)->put('/role/3', ['name' => 'Branch Manager', 'key' => 'director'])->assertRedirect();

@@ -29,7 +29,7 @@ return [
      | Modules switched over (step 4): their controllers no longer check roles, so the route
      | check is their only check and is always enforced, whatever ACCESS_MODE says.
      */
-    'switched' => ['banking', 'creditors', 'receipts', 'expenses', 'overtime', 'fleet'],
+    'switched' => ['banking', 'creditors', 'receipts', 'expenses', 'overtime', 'fleet', 'clients', 'employees'],
 
     /*
      | Switched-over modules on trial after a deploy: logged (php artisan access:denials), not
@@ -144,6 +144,11 @@ return [
         // Maintenance types: the controller asks fleet.edit or banking.create.
         \App\Http\Controllers\MaintenanceController::class . '@storeType' => 'view',
         \App\Http\Controllers\MaintenanceController::class . '@updateType' => 'view',
+
+        // Clients and employees (switched over): the list of terminated clients is a list;
+        // verifying cash employees is head office's.
+        \App\Http\Controllers\ClientController::class . '@clientTerminated' => 'view',
+        \App\Http\Controllers\EmployeeController::class . '@employeesCashVerify' => 'approve_ho',
 
         // Payroll › Absent deductions and Pay priority rules: "Pay rules", every page of them.
         \App\Http\Controllers\AbsentDeductionController::class . '@index' => 'rules',

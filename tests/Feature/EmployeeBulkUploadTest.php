@@ -36,7 +36,12 @@ class EmployeeBulkUploadTest extends TestCase
         Storage::fake('local');
 
         $dept = Department::create(['name' => 'HR']);
-        $role = Role::forceCreate(['id' => 1, 'name' => 'Administrator', 'key' => Role::INVOICE_OFFICER]);   // the invoice officer creates employees as Active
+        $role = Role::forceCreate(['id' => 1, 'name' => 'Administrator', 'key' => Role::INVOICE_OFFICER]);
+        // Employees approved at head office by whoever adds them (employees.create + approve_ho): Active.
+        foreach (['employees.view', 'employees.create', 'employees.edit', 'employees.approve_ho'] as $key) {
+            \App\Models\RolePermission::create(['role_id' => $role->id, 'department_id' => null, 'scope' => 'all',
+                'permission_id' => \App\Models\Permission::firstOrCreate(['key' => $key], ['module' => 'employees', 'action' => explode('.', $key)[1], 'label' => $key])->id]);
+        }
         Field::forceCreate(['id' => 1, 'name' => 'Accra']);
         $this->admin = User::create([
             'name' => 'Admin', 'email' => 'admin@example.test', 'password' => Hash::make('x'),

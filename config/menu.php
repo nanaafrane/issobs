@@ -21,7 +21,8 @@
 |            path/*; except: paths that must not
 |   can      only where the page's own permission is not what decides it, e.g. a
 |            "Pending" list that only approvers need: "employees.approve_branch|employees.approve_ho"
-|   gate     a Laravel gate instead (the Access screen: manage-access)
+|   gate     a Laravel gate or policy instead: 'manage-access', or ['viewAny', User::class]
+|   approvals  shown when the user has something they may approve (the approvals inbox)
 |   always   shown to everyone signed in (pages outside the modules: the dashboard)
 |   icon     boxicons class (top-level entries)
 |   items    a group's links
@@ -31,7 +32,8 @@
 return [
     [
         'items' => [
-            ['label' => 'Dashboard', 'url' => 'home', 'always' => true, 'icon' => 'bx bx-home-smile text-primary', 'active' => ['home', 'home/*']],
+            ['label' => 'Dashboard', 'url' => 'home', 'always' => true, 'icon' => 'bx bx-home-smile text-primary', 'active' => ['home', 'home/*', 'dashboard/*']],
+            ['label' => 'Waiting for me', 'route' => 'approvals.index', 'approvals' => true, 'icon' => 'bx bx-task text-primary', 'active' => ['approvals*']],
         ],
     ],
 
@@ -82,6 +84,10 @@ return [
                 ['label' => 'Employee Banks', 'url' => 'employeesBank'],
                 ['label' => 'Employee Cash', 'url' => 'employeesCash'],
             ]],
+            ['label' => 'System Users', 'icon' => 'bx bx-user-pin text-info', 'items' => [
+                ['label' => 'Register', 'url' => 'staffAdd', 'gate' => ['create', \App\Models\User::class]],
+                ['label' => 'List', 'url' => 'staff', 'gate' => ['viewAny', \App\Models\User::class], 'except' => ['staffAdd']],
+            ]],
             ['label' => 'Categories', 'url' => 'category', 'icon' => 'bx bx-category text-info', 'active' => ['category*']],
         ],
     ],
@@ -130,6 +136,8 @@ return [
             ['label' => 'Payroll', 'icon' => 'bx bx-money-withdraw', 'items' => [
                 ['label' => 'Add to Salaries', 'url' => 'salaries', 'except' => ['salaries/create']],
                 ['label' => 'Salaries', 'url' => 'salaries/create', 'active' => ['salaries/create', 'salariesCreate*']],
+                ['label' => 'Upload salaries', 'url' => 'salary-upload'],
+                ['label' => 'Invoice to Payroll', 'url' => 'salariesInvPayroll'],
                 ['label' => 'Transactions', 'url' => 'salariesTransaction', 'active' => ['salariesTransaction', 'salariesMonth*']],
                 ['label' => 'Salaries Report', 'route' => 'salaries.report', 'active' => ['salaries-report']],
                 ['label' => 'Salary payments', 'route' => 'salary-payments.index', 'active' => ['salary-payments*']],

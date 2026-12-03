@@ -130,6 +130,6 @@ class BankingAccessTest extends TestCase
             'role_id' => Role::idOf(Role::MANAGER), 'department_id' => Department::idOf(Department::ADMINISTRATION)]);
 
         $this->actingAs($manager)->get(route('money.transfers'))->assertForbidden();
-        $this->assertNotSame(403, $this->actingAs($manager)->get('/client')->status(), 'not switched over: off means off');
+        $this->assertNotSame(403, $this->actingAs($manager)->get('/invoice')->status(), 'not switched over: off means off');
     }
 }

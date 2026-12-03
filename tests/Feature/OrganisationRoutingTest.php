@@ -74,13 +74,18 @@ class OrganisationRoutingTest extends TestCase
         $this->assertSame(['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending', 'assit_status' => 'pending'], $w('branchAssistant'));
         $this->assertSame(['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending', 'assit_status' => 'pending'], $w('hrAssistant'));
         $this->assertSame(['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending', 'assit_status' => 'pending', 'ho_status' => null], $w('hrAssistant', true));
-        foreach (['finance', 'hrManager', 'accountsManager', 'director', 'officer'] as $who) {
+        foreach (['finance', 'accountsManager', 'director', 'officer'] as $who) {
             $this->assertNull($w($who), "$who cannot add employees");
         }
+        // Changed with employees moving to permissions: HR managers hold employees create and
+        // approve_ho, so theirs are approved at head office straight away (they had no path).
+        $this->assertSame(['status' => 'Active', 'ho_status' => 'approved', 'user_id2' => $this->u['hrManager']->id], $w('hrManager'));
 
         $names = fn (string $who) => EmployeeCreator::approversFor($this->u[$who])->pluck('name')->sort()->values()->all();
         $this->assertSame(['branchManager'], $names('branchAssistant'), 'the branch manager of the same office');
-        $this->assertSame(['accountsManager', 'hrManager', 'invoice'], $names('branchManager'), 'head office: Invoice or Manager in Accounts / HR');
+        // Head-office approvers for employees (employees.approve_ho): HR and the invoice officer.
+        // The Accounts manager, who has no employee permissions, is no longer offered.
+        $this->assertSame(['hrManager', 'invoice'], $names('branchManager'));
         $this->assertSame(['branchManager'], $names('hrAssistant'), 'an assistant in HR is also sent to the branch manager of their office');
         $this->assertSame([], $names('invoice'));
     }

@@ -35,7 +35,7 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h3 class="card-header mb-0"> <i class="icon-base bx bxs-user-account"></i> All Employees </h3>
                     <div class="d-flex flex-wrap gap-2">
-                        @if(Auth::user()->hasRole(['Finance Manager']))
+                        @if(Auth::user()->canDo('payroll.rules'))
                             <a href="{{ route('pay-priority.index') }}" class="btn btn-outline-danger"><i class="bx bxs-bolt me-1"></i> Pay priority rules</a>
                         @endif
                         <a href="{{ route('employees.import') }}" class="btn btn-outline-primary"><i class="bx bx-upload me-1"></i> Bulk upload</a>
@@ -51,7 +51,7 @@
 
 
 
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']) || (Auth::user()->department?->name == 'HR' && Auth::user()->role?->name == 'Manager'))
+        @if(Auth::user()->seesEveryOffice('employees'))
         <div class="row mb-4">
             <div class="col-lg-12 col-md-6 mb-4 mb-md-0">
                 <div class="card h-100 bg-dark text-white emp-card js-emp-card" data-field="" role="button" tabindex="0" title="Show employees in all field offices">

@@ -73,7 +73,12 @@ final class Menu
             return true;
         }
         if (isset($link['gate'])) {
-            return \Illuminate\Support\Facades\Gate::forUser($user)->allows($link['gate']);
+            [$ability, $arguments] = is_array($link['gate']) ? [$link['gate'][0], array_slice($link['gate'], 1)] : [$link['gate'], []];
+
+            return \Illuminate\Support\Facades\Gate::forUser($user)->allows($ability, $arguments);
+        }
+        if (! empty($link['approvals'])) {
+            return (bool) (\App\Support\Approvals\ApprovalInbox::for($user)?->summary()['can'] ?? false);
         }
         $needs = self::needs($link);
         if ($needs === null) {

@@ -22,7 +22,7 @@ class UserPolicy
     public static function canManageStaff(User $user): bool
     {
         return Access::isSuperUser($user)
-            || ($user->hasRole(['Manager']) && $user->hasPermission('HR'))
+            || $user->canDo('users.create')
             || $user->canDo('users.manage_access');
     }
 

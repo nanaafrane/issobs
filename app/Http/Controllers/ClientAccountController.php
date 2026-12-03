@@ -96,7 +96,7 @@ class ClientAccountController extends Controller
     private function allowedFieldIds(): ?array
     {
         $user = Auth::user();
-        if ($user?->hasRole(['Finance Manager', 'Invoice', 'Director'])) {
+        if ($user?->seesEveryOffice('clients')) {
             return null;
         }
 

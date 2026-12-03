@@ -113,8 +113,11 @@ class AccessSeeder extends Seeder
             'attendance' => [['view', 'create', 'edit'], 'all'],
         ],
 
+        // Branch assistants add clients and employees for their office; a branch approver
+        // approves them first (App\Support\Approvals\TwoStage).
         'Admin Assistant' => [
-            'clients' => [['view'], 'office'],
+            'clients' => [['view', 'create', 'edit'], 'office'],
+            'employees' => [['view', 'create', 'edit'], 'office'],
             'invoices' => [['view'], 'office'],
             'receipts' => [['view', 'create'], 'office'],
         ],

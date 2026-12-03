@@ -19,7 +19,7 @@
           <a href="{{ url('employees', $employee_pay_info->employee_id) }}" class="btn btn-outline-secondary btn-sm mb-2">
             <i class="bx bx-user me-1"></i> Employee Details
           </a>
-          @if(Auth::user()->hasRole(['Finance Manager', 'Manager']))
+          @if(Auth::user()->canDo('employees.view_pay'))
             <a href="{{ url('employeesSalary', $employee_pay_info->employee_id) }}" class="btn btn-outline-secondary btn-sm mb-2">
               <i class="bx bx-money-withdraw me-1"></i> Salaries
             </a>

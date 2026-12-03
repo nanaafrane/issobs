@@ -331,7 +331,7 @@
             </div>
             <div class="col-2">
 
-                 @if ($client->status == 'terminated' && Auth::user()->hasRole(['Invoice', 'Manager']))
+                 @if ($client->status == 'terminated' && (Auth::user()->canDo('clients.terminate') && (Auth::user()->canDo('clients.approve_ho') || Auth::user()->canDo('clients.approve_branch'))))
                     <button
                         type="button"
                         class="btn btn-success btn-buy-now"
@@ -381,11 +381,7 @@
                                                     <select name="staff" class="form-select @error('inputGroupSelect01') is-invalid @enderror" id="inputGroupSelect01" value="{{ old('staff')}}" >
                                                         <option selected disabled>Choose...</option>
                                                                 @foreach($assign_staff as $user)
-                                                                    @if($user->field_id == Auth::user()->field_id)
                                                                     <option value="{{$user->id}}"> {{$user->name}} </option>
-                                                                    @elseif(Auth::user()->hasRole(['Manager']))
-                                                                    <option value="{{$user->id}}"> {{$user->name}} </option>
-                                                                    @endif
                                                                 @endforeach
                                                     </select>
                                                 </div>
@@ -407,7 +403,7 @@
                             </div>
                         </div>
                     </div>
-                 @elseif($client->status == 'active' && Auth::user()->hasRole(['Invoice', 'Manager']))
+                 @elseif($client->status == 'active' && (Auth::user()->canDo('clients.terminate') && (Auth::user()->canDo('clients.approve_ho') || Auth::user()->canDo('clients.approve_branch'))))
                     <button
                         type="button"
                         class="btn btn-danger btn-buy-now"
@@ -457,11 +453,7 @@
                                                     <select name="staff" class="form-select @error('inputGroupSelect01') is-invalid @enderror" id="inputGroupSelect01" value="{{ old('staff')}}" >
                                                         <option selected disabled>Choose...</option>
                                                                 @foreach($assign_staff as $user)
-                                                                    @if($user->field_id == Auth::user()->field_id)
                                                                     <option value="{{$user->id}}"> {{$user->name}} </option>
-                                                                    @elseif(Auth::user()->hasRole(['Manager']))
-                                                                    <option value="{{$user->id}}"> {{$user->name}} </option>
-                                                                    @endif
                                                                 @endforeach
                                                     </select>
                                                 </div>

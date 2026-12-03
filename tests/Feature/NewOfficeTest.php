@@ -38,7 +38,7 @@ class NewOfficeTest extends TestCase
         foreach (['System', 'Accounts', 'Administration', 'HR', 'Operations'] as $name) {
             $this->dept[$name] = Department::create(['name' => $name]);
         }
-        foreach (['Administrator', 'Finance Manager', 'Director', 'Invoice', 'Manager', 'Officer'] as $name) {
+        foreach (['Administrator', 'Finance Manager', 'Director', 'Invoice', 'Manager', 'Officer', 'Admin Assistant'] as $name) {
             $this->role[$name] = Role::create(['name' => $name]);
         }
         // The seven offices of today (Shai Hills under Tema, as the migration sets it).
@@ -223,7 +223,7 @@ class NewOfficeTest extends TestCase
         $this->actingAs($manager)->get('/employees/create')->assertOk()->assertSee('VOLTA form client')->assertSee('VNORTH form client')->assertDontSee('ACCRA form client');
 
         // The sub-office's own user sees only the sub-office.
-        $northUser = $this->user('Administration', 'Officer', $this->office['VoltaNorth']->id);
+        $northUser = $this->user('Administration', 'Admin Assistant', $this->office['VoltaNorth']->id); // clients: view, own office
         $this->actingAs($northUser)->get('/client')->assertOk()->assertSee('VNORTH client')->assertDontSee('VOLTA client');
     }
 
@@ -243,7 +243,7 @@ class NewOfficeTest extends TestCase
         $this->actingAs($temaUser)->get('/employees/create')->assertOk()->assertSee('TEMA form client')->assertSee('SHAI form client');
 
         // Shai Hills users used to get a blank client list (no branch for their office name).
-        $shaiUser = $this->user('Administration', 'Officer', 7);
+        $shaiUser = $this->user('Administration', 'Admin Assistant', 7); // clients: view, own office
         $this->actingAs($shaiUser)->get('/client')->assertOk()->assertSee('SHAI client')->assertDontSee('TEMA client');
     }
 }

@@ -52,20 +52,8 @@ class ClientController extends Controller
         $fieldsAll = Field::all();
         $user =  Auth::user();
 
-        $staff =  User::all();
-        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
-        $invoice_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
-        $assign_staff = [];
-
-        if($user->role->name == 'Admin Assistant')
-            {
-                $assign_staff = $manager;
-            }
-
-        if($user->role->name == 'Manager')
-            {
-                $assign_staff = $invoice_manager;
-            }
+        // Who it can be sent to for approval (App\Support\Approvals\TwoStage).
+        $assign_staff = \App\Support\Approvals\TwoStage::approversFor($user, 'clients');
 
         // dd($fieldsAll);
         // if($user->role?->name == 'Finance Manager')
@@ -74,7 +62,7 @@ class ClientController extends Controller
         // }
         // The offices a client can be put in: every office for head office, else the user's
         // office and its sub-offices (works for any new office).
-        $fields = ($user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager'))
+        $fields = $user->seesEveryOffice('clients')
             ? $fieldsAll
             : $fieldsAll->whereIn('id', \App\Support\Offices::idsFor($user))->values();
         // dd($fields);
@@ -113,32 +101,16 @@ class ClientController extends Controller
            $client->user_id = $user_id;
 
 
-            if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
-                {
-                    // return "You are at head office";
-                $client->status = 'active';
-                $client->ho_status = 'approved';
-                $client->user_id2 = $user_id;
-                }
-            if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
-                {
-                    // return "You are a Manager";
-                $client->status = 'pending';
-                $client->ho_status = 'pending';
-                $client->user_id2 = $request->staff;
-
-                $client->bran_status = 'approved';
-                $client->user_id1 = $user_id;
-                }
-            if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
-                {
-                    // return "You are an Admin Assistance";
-                $client->status = 'pending';
-                $client->bran_status = 'pending';
-                $client->user_id1 = $request->staff;
-                $client->coll_status = 'pending';
-
-                }
+            // Where the new client starts: by its maker's permissions (App\Support\Approvals\TwoStage).
+            match (\App\Support\Approvals\TwoStage::placeOf(Auth::user(), 'clients')) {
+                \App\Support\Approvals\TwoStage::HEAD_OFFICE => $client->forceFill(['status' => 'active', 'ho_status' => 'approved', 'user_id2' => $user_id]),
+                \App\Support\Approvals\TwoStage::BRANCH => $client->forceFill(['status' => 'pending', 'ho_status' => 'pending', 'user_id2' => $request->staff,
+                    'bran_status' => 'approved', 'user_id1' => $user_id]),
+                \App\Support\Approvals\TwoStage::STAFF => $client->forceFill(['status' => 'pending', 'bran_status' => 'pending', 'user_id1' => $request->staff,
+                    'coll_status' => 'pending']),
+                // Anyone else who may add clients: head office approves it (it used to get no status).
+                default => $client->forceFill(['status' => 'pending', 'ho_status' => 'pending']),
+            };
             $client->save();
 
             // Guards required per shift, from the contract's start month.
@@ -203,8 +175,7 @@ class ClientController extends Controller
     private function clientList(string $view, \Closure $filter, bool $standardAndState = false)
     {
         $user = Auth::user();
-        $headOffice = in_array($user->role?->name, ['Invoice', 'Finance Manager'], true)
-            || ($user->role?->name === 'Manager' && $user->department?->name === 'HR');
+        $headOffice = $user->seesEveryOffice('clients');
         $ids = $headOffice ? null : \App\Support\Offices::idsFor($user);
 
         $clients = $filter(Client::query())
@@ -262,8 +233,17 @@ class ClientController extends Controller
         //  dd($receipts);
         $alreadyProcessed = [];
 
-        $invoice_manager =  User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->first();
+        // Who it goes to next: a head-office approver for clients (the invoice officer first).
+        $invoice_manager = \App\Support\Access\Access::holders('clients.approve_ho')
+            ->sortBy(fn ($u) => $u->roleIs(Role::INVOICE_OFFICER) ? 0 : 1)->first();
         $user = Auth::user();
+        $access = \App\Support\Access\Access::for($user);
+        if (in_array($action, ['headOffice', 'decline'], true) && ! $access->allows('clients.approve_ho')) {
+            return back()->with('error', 'Only a head-office approver can approve or decline clients.');
+        }
+        if ($action === 'branch' && ! $access->allows('clients.approve_branch')) {
+            return back()->with('error', 'Only a branch approver can give branch approval.');
+        }
 
         // $invoice_manager = $staff->;
 
@@ -274,7 +254,11 @@ class ClientController extends Controller
             if( $action == 'branch' )
                 
                 {
-                    // dd($client);
+                    // Branch approval: for this client's office only.
+                    if (! $access->coversField('clients.approve_branch', $client->field_id ? (int) $client->field_id : null)) {
+                        $alreadyProcessed[] = ' client: ' . $client->id . ' (not your office)';
+                        continue;
+                    }
                     $exists = Client::where('id', $client->id)
                         ->where('bran_status', 'approved')
                         ->exists();
@@ -289,7 +273,7 @@ class ClientController extends Controller
 
                     $client->coll_status = 'approved';
                     $client->ho_status = 'pending';
-                    $client->user_id2 =  $invoice_manager->id;
+                    $client->user_id2 =  $invoice_manager?->id ?? $client->user_id2;
 
                     $client->save();
                     // return 'you are a Branch Manager';
@@ -409,19 +393,8 @@ class ClientController extends Controller
         //     $q->where('client_id', '!=', $client->id)->orWhereNull('client_id');
         $user = Auth::user();
         $staff =  User::all();
-        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
-        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
-        $assign_staff = [];
-        // dd($manager);
-        if($user->role->name == 'Admin Assistant')
-            {
-                $assign_staff = $manager;
-            }
-
-        if($user->role->name == 'Manager')
-            {
-                $assign_staff = $finance_manager;
-            }
+        // Who it can be sent to for approval (App\Support\Approvals\TwoStage).
+        $assign_staff = \App\Support\Approvals\TwoStage::approversFor($user, 'clients');
 
         return view('clients.edit', compact('client', 'fields', 'categories', 'staff', 'assign_staff'));
     }
@@ -490,7 +463,7 @@ class ClientController extends Controller
         $client->status_date = $month->format('Y-m-d');
         $user_id = Auth::id();
 
-        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
+        if(\App\Support\Approvals\TwoStage::approvesAtHeadOffice(Auth::user(), 'clients'))
             {
                 // return "You are at head office";
             // $client->status = 'terminated';
@@ -503,7 +476,7 @@ class ClientController extends Controller
             return redirect('clientTerminated')->with('info', $client->id. ' '.'Client Has Been Terminated !.');
 
             }
-        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
+        elseif(Auth::user()->canDo('clients.approve_branch'))
             {
                 // return "You are a Manager";
             // $client->status = 'pending';
@@ -602,7 +575,7 @@ class ClientController extends Controller
         $client->status_date = $month;
         $user_id = Auth::id();
 
-        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
+        if(\App\Support\Approvals\TwoStage::approvesAtHeadOffice(Auth::user(), 'clients'))
             {
                 // return "You are at head office";
             $client->status = 'active';
@@ -611,7 +584,7 @@ class ClientController extends Controller
             $client->ho_date = $month;
             $client->user_id2 = $user_id;
             }
-        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
+        elseif(Auth::user()->canDo('clients.approve_branch'))
             {
                 // return "You are a Manager";
             $client->status = 're-instate';

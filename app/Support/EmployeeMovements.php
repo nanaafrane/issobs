@@ -69,14 +69,16 @@ class EmployeeMovements
      */
     public static function canDecide(?User $user): bool
     {
-        return $user !== null && ($user->roleIs(Role::INVOICE_OFFICER) || $user->hasRole(['Invoice'])
-            || ($user->hasRole(['Manager']) && $user->hasPermission('HR')));
+        // Head-office approval of employees (the invoice officer and HR by default).
+        return $user !== null && $user->canDo('employees.approve_ho');
     }
 
     /** The head-office user a request is assigned to when the requester picks nobody. */
     public static function defaultApprover(): ?int
     {
-        $id = User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->value('id');
+        // Whoever approves employees at head office; the invoice officer first, as before.
+        $id = \App\Support\Access\Access::holders('employees.approve_ho')
+            ->sortBy(fn (User $u) => $u->roleIs(Role::INVOICE_OFFICER) ? 0 : 1)->first()?->id;
 
         return $id ? (int) $id : null;
     }

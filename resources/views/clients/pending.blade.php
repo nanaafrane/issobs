@@ -26,7 +26,7 @@
         </div>
 
         <!-- Summary Statistics Cards -->
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']) || (Auth::user()->department?->name == 'HR' && Auth::user()->role?->name == 'Manager') )
+        @if(Auth::user()->seesEveryOffice('clients'))
         <div class="row mb-4">
                 <div class="col-12">
                      <div class="card border-left-dark bg-warning text-white h-100 py-2">
@@ -108,12 +108,12 @@
                     <div class="card-header pb-4">
                     <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                   
-                    @if(Auth::user()->hasRole(['Manager']) && Auth::user()->hasPermission('Administration'))
+                    @if(Auth::user()->canDo('clients.approve_branch'))
                     <div class="form-check form-check-inline">                            
                         <button class="btn btn-dark" type="submit" onclick="document.getElementById('client_action_type').value='branch'; return confirm('Kindly Confirm?')"> <i class="icon-base bx bx-arrow-from-left"> </i> {{ __('Approve') }}</button>
                     </div>    
 
-                    @elseif(Auth::user()->hasRole(['Invoice']))
+                    @elseif(Auth::user()->canDo('clients.approve_ho'))
                     <div class="form-check form-check-inline">                            
                         <button class="btn btn-success" type="submit" onclick="document.getElementById('client_action_type').value='headOffice'; return confirm('Kindly Confirm?')"> <i class="icon-base bx bx-arrow-from-left"> </i> {{ __('Approve') }}</button>
                     </div>

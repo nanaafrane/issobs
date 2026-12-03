@@ -77,4 +77,21 @@ class DashboardsByPermissionTest extends TestCase
         $this->assertSame(D::HR, D::homeBoardFor($user(Role::MANAGER, Department::HR)));
         $this->assertSame(D::OPERATIONS, D::homeBoardFor($user(Role::MANAGER, Department::OPERATIONS)));
     }
+
+    public function test_the_dashboard_shows_their_menu(): void
+    {
+        $accountant = $this->newRole('Accountant', 'Finance', ['invoices.view', 'receipts.view', 'banking.view'], 'all');
+        $html = $this->actingAs($accountant)->get('/home')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'id="layout-menu"'));
+        $this->assertStringContainsString('href="' . url('invoice') . '"', $html, 'their invoices list');
+        $this->assertStringContainsString('href="' . url('banks') . '"', $html);
+        $this->assertStringNotContainsString('href="' . url('receipt-multi/create') . '"', $html, 'view only: no New Receipt');
+
+        $branch = $this->newRole('Branch Manager', 'Branch', ['receipts.view', 'receipts.create', 'receipts.approve_branch'], 'group');
+        $html = $this->actingAs($branch)->get('/home')->assertOk()->getContent();
+        $this->assertStringContainsString('href="' . url('receipt-multi/create') . '"', $html);
+        $this->assertStringContainsString('href="' . url('receiptPending') . '"', $html, 'they approve: the pending list');
+        $this->assertStringContainsString('Waiting for me', $html);
+        $this->assertStringNotContainsString('href="' . url('invoice') . '"', $html, 'no invoices grant');
+    }
 }

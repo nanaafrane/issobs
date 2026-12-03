@@ -20,12 +20,12 @@
           <a href="{{ url('employees', $employee_pay_info->employee_id) }}" class="btn btn-outline-secondary btn-sm mb-2">
             <i class="bx bx-user me-1"></i> Employee Details
           </a>
-          @if(Auth::user()->hasRole(['Finance Manager', 'Manager']))
+          @if(Auth::user()->canDo('employees.view_pay'))
             <a href="{{ url('employeesSalary', $employee_pay_info->employee_id) }}" class="btn btn-outline-secondary btn-sm mb-2">
               <i class="bx bx-money-withdraw me-1"></i> Salaries
             </a>
           @endif
-           @if($employee_pay_info->employee?->ho_status !== 'approved'  || (Auth::user()->department?->name == 'HR' && Auth::user()->role?->name == 'Manager') || Auth::user()->hasRole(['Finance Manager']) )
+           @if($employee_pay_info->employee?->ho_status !== 'approved' || (Auth::user()->canDo('employees.edit') && Auth::user()->accessScope('employees.edit') === \App\Support\Access\Access::ALL))
             <a href="{{ url('employeesPayInfo/'.$employee_pay_info->employee_id) }}" class="btn btn-dark btn-sm mb-2">
               <i class="bx bx-edit-alt me-1"></i> Edit Bank Details
             </a>

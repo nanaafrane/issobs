@@ -33,7 +33,7 @@
             <form action="/employeesCashVerify" method="POST">
             @csrf
                 <div class="col">
-                     @if(Auth::user()->hasRole([ 'Invoice']))
+                     @if(Auth::user()->canDo('employees.approve_ho'))
                     <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
 
                     <div class="form-check form-check-inline">                            

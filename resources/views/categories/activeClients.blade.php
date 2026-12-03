@@ -164,7 +164,7 @@
                                     <button type="button" class="btn btn-xs btn-link p-0 text-nowrap js-tick-outstanding" data-field="{{ $f['id'] }}">
                                         Tick {{ $f['outstanding'] }}
                                     </button>
-                                    @if(Auth::user()->hasRole(['Finance Manager']))
+                                    @if(Auth::user()->canDo('payroll.rules'))
                                     <select class="form-select form-select-sm js-card-apply"
                                             data-field="{{ $f['id'] }}" data-name="{{ $f['name'] }}" data-outstanding="{{ $f['outstanding'] }}"
                                             title="Put all {{ $f['outstanding'] }} outstanding clients of {{ $f['name'] }} into a category">
@@ -199,7 +199,7 @@
                         <span class="fs-4 fw-bold"><span id="selectedCount">0</span></span>
                     </div>
 
-                    @if(Auth::user()->hasRole(['Finance Manager']))
+                    @if(Auth::user()->canDo('payroll.rules'))
                     <div class="col-md-3">
                         <label for="categorySelect" class="form-label"><strong>Category to apply</strong></label>
                         <select id="categorySelect" name="category" class="form-select" required>
@@ -331,7 +331,7 @@
             </div>
         </div>
 
-        @if(Auth::user()->hasRole(['Finance Manager']))
+        @if(Auth::user()->canDo('payroll.rules'))
             {{-- Per-card apply (submitted by JS after a confirm) --}}
             <form id="fieldApplyForm" action="{{ route('category.fieldAssign') }}" method="POST" class="d-none">
                 @csrf

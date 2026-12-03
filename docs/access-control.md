@@ -77,7 +77,7 @@ Finance Manager, create users, or reset anyone's password. `App\Policies\UserPol
    `config/modules.php` instead of the three copied side-nav partials), then controllers, then
    views, with feature tests for each module. **Done so far** (see "Step 4 progress" below):
    the side menu; banking and creditors; payroll's pay-rules pages; receipts; expenses,
-   overtime and fleet; approvals; dashboards. Progress is `grep -rc hasRole app resources`
+   overtime and fleet; approvals; dashboards; clients and employees; every page's menu. Progress is `grep -rc hasRole app resources`
    going down to zero. `ApprovalInbox` moves to `*.approve_branch` / `*.approve_ho`.
 5. ✅ Screens: **Access by role** and **Access by user** (`/access`). See below.
 6. Remove `hasRole()` and `hasPermission()`.
@@ -149,8 +149,10 @@ menus happened to show. Notable changes for the standard roles:
   (EmployeeCreator) and appear in no list. The invoice officer keeps it.
 * Officers in Operations: Guard Attendance, by permission now (they mark attendance).
 
-Pages outside the side menu (HR, operations, users, sales and others carry their own copied
-menu, about 27 views) move to the one menu in a later step.
+Every page now uses this menu, the dashboards included (the copied menus in about 27 views,
+`dashboards/nav/*` and the read-only "Executive" menu are gone). Only the System console
+keeps its own. "Waiting for me" shows when the user has something to approve; System Users
+follows the user policy (`users.create` / `users.manage_access`).
 
 ### Switched-over modules (`config/access.php` `switched`)
 
@@ -195,6 +197,21 @@ same permissions (`canDo('banking.reverse')`).
     offered them); HR Managers keep overtime but no longer give branch review (it was
     "any Manager in the office group"): grant `overtime.approve_branch` if they should.
 
+* **clients, employees**: no role checks left.
+  - New and changed clients and employees start where their maker's permissions put them
+    (`App\Support\Approvals\TwoStage`, shared with receipts): `approve_ho` approved at
+    once, `approve_branch` to head office, makers for their own offices to a branch approver,
+    anyone else to head office (before, their records got no status and showed in no list).
+    An edit by someone outside the approval changes no approval status.
+  - "Send to" lists are whoever holds the next approval for that office.
+  - Approval posts (`clientAproval`, `employeesAproval`) check `approve_branch` for each
+    record's office and `approve_ho` for head office (clients were not checked at all).
+  - Salary details: `employees.view_pay`. Pay categories and pay-priority links:
+    `payroll.rules`. Deleting a client: `clients.delete`. Cash verification: `approve_ho`.
+  - Branch Admin Assistants get clients and employees view / create / edit for their office
+    (they always added them; the migration adds the grant). HR Managers' new employees are
+    approved at once (they hold `approve_ho`). `tests/Feature/ClientsEmployeesAccessTest`.
+
 ### Approvals (done)
 
 Who approves follows the permissions, whatever the role or department is called:
@@ -226,7 +243,7 @@ approved, only a void (`receipts.void`).
 
 ### Deploying a switched-over module
 
-Set `ACCESS_TRIAL=receipts,expenses,overtime,fleet` (comma-separated) for a few days: the module is logged, not
+Set `ACCESS_TRIAL=receipts,expenses,overtime,fleet,clients,employees` (comma-separated) for a few days: the module is logged, not
 refused. `php artisan access:denials` then lists anyone the new checks would refuse, e.g. a
 company's own role with no grant. Fix the grants on the Access screen, then remove
 `ACCESS_TRIAL`.

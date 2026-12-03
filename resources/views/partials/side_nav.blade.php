@@ -1,5 +1,6 @@
 {{-- The one side menu (config/menu.php, App\Support\Menu): a link shows when the user
      has the permission its page needs. Nothing here checks a role or department. --}}
+@once
 @php($menu = \App\Support\Menu::for(Auth::user()))
 <aside id="layout-menu" class="layout-menu menu-vertical menu bg-menu-theme">
   <div class="app-brand demo">
@@ -49,3 +50,4 @@
     @endforeach
   </ul>
 </aside>
+@endonce

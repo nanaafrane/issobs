@@ -229,8 +229,7 @@ class EmployeeController extends Controller
     {
         $user = Auth::user();
  
-        return (bool) ($user?->hasRole(['Invoice', 'Finance Manager'])
-            || ($user?->department?->name === 'HR' && $user?->role?->name === 'Manager'));
+        return (bool) $user?->seesEveryOffice('employees');
     }
  
     /** Same rule the original list used: Managers do not see salaries. */
@@ -446,7 +445,7 @@ class EmployeeController extends Controller
  
         $user = Auth::user();
         $canViewAll = $this->employeeCanViewAll();
-        $canEditAll = $user?->hasRole(['Finance Manager']) ?? false;
+        $canEditAll = $user && $user->canDo('employees.edit') && $user->accessScope('employees.edit') === \App\Support\Access\Access::ALL;
         $canViewSalary = $this->employeeCanViewSalary();
  
         $data = $rows->map(function ($employee) use ($canViewAll, $canEditAll, $canViewSalary) {
@@ -549,25 +548,14 @@ class EmployeeController extends Controller
         $staff =  User::all();
         $user =  Auth::user();
 
-        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
-        $headOfficemanager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS, Department::HR))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER, Role::MANAGER));
-        $assign_staff = [];
-
-        if($user->role->name == 'Admin Assistant')
-            {
-                $assign_staff = $manager;
-            }
-
-        if($user->role->name == 'Manager')
-            {
-                $assign_staff = $headOfficemanager;
-            }
+        // Who it can be sent to for approval (App\Support\Approvals\TwoStage).
+        $assign_staff = \App\Support\EmployeeCreator::approversFor($user);
 
 
         // Offices and clients a new / moved employee can be put in: every office for head office,
         // else the user's office and its sub-offices (App\Support\Offices). The old Tema rule
         // loaded clients number 3 and 7 instead of the clients OF offices 3 and 7.
-        $headOffice = $user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager');
+        $headOffice = $user->seesEveryOffice('employees');
         $officeIds = $headOffice ? null : \App\Support\Offices::idsFor($user);
         $clients = Client::where('status', 'Active')->where('ho_status', 'approved')
             ->when($officeIds !== null, fn ($q) => $q->whereIn('field_id', $officeIds ?: [0]))->get();
@@ -625,7 +613,7 @@ class EmployeeController extends Controller
 
     public function EmpSalary($id)
     {
-        if(Auth::user()->roleIs(Role::FINANCE_MANAGER, Role::MANAGER))
+        if(Auth::user()->canDo('employees.view_pay'))
             {
                 $employee = employee::with('salaries.client')->findOrFail($id);
                 return view('employees.salaries', compact('employee'));
@@ -739,19 +727,8 @@ class EmployeeController extends Controller
 
         $user = Auth::user();
         $staff =  User::all();
-        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
-        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
-        $assign_staff = [];
-        // dd($manager);
-        if($user->role->name == 'Admin Assistant')
-            {
-                $assign_staff = $manager;
-            }
-
-        if($user->role->name == 'Manager')
-            {
-                $assign_staff = $finance_manager;
-            }
+        // Who it can be sent to for approval (App\Support\Approvals\TwoStage).
+        $assign_staff = \App\Support\EmployeeCreator::approversFor($user);
 
 
         // Shifts and overtime, month by month (App\Support\Attendance\GuardMonths).
@@ -777,26 +754,15 @@ class EmployeeController extends Controller
 
         $user = Auth::user();
         $staff =  User::all();
-        $manager = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
-        $finance_manager = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER));
-        $assign_staff = [];
-        // dd($manager);
-        if($user->role->name == 'Admin Assistant')
-            {
-                $assign_staff = $manager;
-            }
-
-        if($user->role->name == 'Manager')
-            {
-                $assign_staff = $finance_manager;
-            }
+        // Who it can be sent to for approval (App\Support\Approvals\TwoStage).
+        $assign_staff = \App\Support\EmployeeCreator::approversFor($user);
 
 
 
         // Offices and clients a new / moved employee can be put in: every office for head office,
         // else the user's office and its sub-offices (App\Support\Offices). The old Tema rule
         // loaded clients number 3 and 7 instead of the clients OF offices 3 and 7.
-        $headOffice = $user->role?->name == 'Finance Manager' || $user->role?->name == 'Invoice' || ($user->department?->name == 'HR' && $user->role?->name == 'Manager');
+        $headOffice = $user->seesEveryOffice('employees');
         $officeIds = $headOffice ? null : \App\Support\Offices::idsFor($user);
         $clients = Client::where('status', 'Active')->where('ho_status', 'approved')
             ->when($officeIds !== null, fn ($q) => $q->whereIn('field_id', $officeIds ?: [0]))->get();
@@ -884,42 +850,10 @@ class EmployeeController extends Controller
         // record). Re-instating is done with "Re-instate". Same rule as bulk update.
         $statusBeforeEdit = $employee->getOriginal('status');
 
-        if(Auth::user()->roleIs(Role::INVOICE_OFFICER))
-            {
-                $employee->status = 'Active';
-               $employee->ho_status = 'approved';
-               $employee->user_id2 = $user_id;
-            }
-        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::MANAGER))
-            {
-               $employee->ho_status = 'pending';
-               $employee->user_id2 = $staff;
-               $employee->status = 'Pending';
-
-               $employee->bran_status = 'approved';
-               $employee->user_id1 = $user_id;
-            }
-        if(Auth::user()->inDepartment(Department::ADMINISTRATION) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
-            {
-               $employee->ho_status = null;
-               $employee->bran_status = 'pending';
-               $employee->user_id1 = $staff;
-               $employee->status = 'Pending';
-
-               $employee->assit_status = 'pending';
-
-            }
-
-        if(Auth::user()->inDepartment(Department::HR) && Auth::user()->roleIs(Role::ADMIN_ASSISTANT))
-            {
-               $employee->ho_status = null;
-               $employee->bran_status = 'pending';
-               $employee->user_id1 = $staff;
-               $employee->status = 'Pending';
-
-               $employee->assit_status = 'pending';
-
-            }
+        // Where the edit goes for approval: by the editor's permissions (EmployeeCreator::workflowFor).
+        foreach (\App\Support\EmployeeCreator::workflowFor(Auth::user(), true) ?? [] as $attr => $value) {
+            $employee->{$attr} = $value === 'APPROVER' ? $staff : $value;
+        }
 
         // $employee->user_id1 = Auth::id();
 
@@ -1140,6 +1074,7 @@ class EmployeeController extends Controller
 
     public function employeesCashVerify(Request $request)
     {
+        abort_unless(Auth::user()?->canDo('employees.approve_ho'), 403, 'Only head office verifies cash employees.');
 
         // dd($request->all());
          $employeeIds = $request->input('employees', []);
@@ -1197,7 +1132,7 @@ class EmployeeController extends Controller
         // Head office sees every office; a field office sees its own office and its
         // sub-offices (a Tema officer also sees Shai Hills), one card each.
         $user = Auth::user();
-        $seesAllOffices = $user->hasRole(['Invoice', 'Finance Manager']) || ($user->hasRole(['Manager']) && $user->hasPermission('HR'));
+        $seesAllOffices = $user->seesEveryOffice('employees');
         $managed = $seesAllOffices ? [] : \App\Models\Field::managedIds($user->field_id ? (int) $user->field_id : null);
         $visiblePending = $seesAllOffices ? $pendingEmployees : $inField($managed);
         $officeNames = \App\Models\Field::whereIn('id', $managed ?: [0])->pluck('name', 'id');
@@ -1245,7 +1180,8 @@ class EmployeeController extends Controller
         $declined = [];
         $approvedMoves = [];
 
-        $invoice_manager =  User::withRoleKey(Role::INVOICE_OFFICER, Department::ACCOUNTS)->first();
+        // Who it goes to next: a head-office approver for employees.
+        $invoice_manager = \App\Models\User::find(\App\Support\EmployeeMovements::defaultApprover());
         $user = Auth::user();
 
         // The buttons on the pending page are shown by role; check the same here, so a
@@ -1254,8 +1190,8 @@ class EmployeeController extends Controller
         if (in_array($action, ['headOffice', 'decline'], true) && ! $M::canDecide($user)) {
             return back()->with('error', 'Only head office or HR can approve or decline.');
         }
-        if ($action === 'branch' && ! ($user->hasRole(['Manager']) && $user->hasPermission('Administration'))) {
-            return back()->with('error', 'Only a branch (Administration) manager can give branch approval.');
+        if ($action === 'branch' && ! $user->canDo('employees.approve_branch')) {
+            return back()->with('error', 'Only a branch approver can give branch approval.');
         }
         if (! in_array($action, ['branch', 'headOffice', 'decline'], true)) {
             return back()->with('error', 'Choose Approve or Decline.');
@@ -1269,7 +1205,11 @@ class EmployeeController extends Controller
             if( $action == 'branch' )
                 
                 {
-                    // dd($employee);
+                    // Branch approval: for this employee's office only.
+                    if (! \App\Support\Access\Access::for($user)->coversField('employees.approve_branch', $employee->field_id ? (int) $employee->field_id : null)) {
+                        $alreadyProcessed[] = ' employee: ' . $employee->id . ' (not your office)';
+                        continue;
+                    }
                     $exists = employee::where('id', $employee->id)
                         ->where('bran_status', 'approved')
                         ->exists();

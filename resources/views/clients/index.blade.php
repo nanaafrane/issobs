@@ -26,7 +26,7 @@
         </div>
 
         <!-- Summary Statistics Cards -->
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']) || (Auth::user()->department?->name == 'HR' && Auth::user()->role?->name == 'Manager') )
+        @if(Auth::user()->seesEveryOffice('clients'))
         <div class="row mb-4">
                 <div class="col-12">
                      <div class="card border-left-dark bg-secondary h-100 py-2">
@@ -249,7 +249,7 @@
                                                 <a class="dropdown-item" href="{{ url('client', $client->id) }}"><i class="bx bxs-bullseye me-1"></i> View</a>
                                                 <a class="dropdown-item" href="client/{{ $client->id }}/edit"><i class="bx bx-edit-alt me-1"></i> Edit</a>
                                                 <a class="dropdown-item" href="{{ route('attendance.show', $client->id) }}"><i class="bx bx-qr-scan me-1"></i> Attendance, QR &amp; PINs</a>
-                                                @if(Auth::user()->hasPermission('HR') || Auth::user()->hasRole(['Invoice']))
+                                                @if(Auth::user()->canDo('clients.delete'))
                                                 <form action="client/{{ $client->id }}" method="POST" class="d-inline">
                                                     @csrf
                                                     @method('DELETE')
@@ -354,7 +354,7 @@
                                                         <a class="dropdown-item" href="{{ url('client', $client->id) }}"><i class="bx bxs-bullseye me-1"></i> View</a>
                                                         <a class="dropdown-item" href="client/{{ $client->id }}/edit"><i class="bx bx-edit-alt me-1"></i> Edit</a>
                                                 <a class="dropdown-item" href="{{ route('attendance.show', $client->id) }}"><i class="bx bx-qr-scan me-1"></i> Attendance, QR &amp; PINs</a>
-                                                        @if(Auth::user()->hasPermission('HR') || Auth::user()->hasRole(['Invoice']))
+                                                        @if(Auth::user()->canDo('clients.delete'))
                                                         <form action="client/{{ $client->id }}" method="POST" class="d-inline">
                                                             @csrf
                                                             @method('DELETE')

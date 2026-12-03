@@ -52,7 +52,7 @@ class SideMenuTest extends TestCase
         foreach (config('menu') as $section) {
             foreach ($section['items'] as $e) {
                 foreach ($e['items'] ?? [$e] as $l) {
-                    $this->assertTrue(! empty($l['always']) || isset($l['gate']) || Menu::needs($l) !== null, "{$l['label']}: its page has no permission check");
+                    $this->assertTrue(! empty($l['always']) || ! empty($l['approvals']) || isset($l['gate']) || Menu::needs($l) !== null, "{$l['label']}: its page has no permission check");
                 }
             }
         }
@@ -77,7 +77,8 @@ class SideMenuTest extends TestCase
 
         $assistant = $this->labels($this->user(Role::ADMIN_ASSISTANT, Department::ADMINISTRATION));
         $this->assertContains('Receipts › New Receipt', $assistant);
-        $this->assertNotContains('Employees › List', $assistant);
+        $this->assertContains('Employees › New Recruit', $assistant, 'branch assistants add employees for their office');
+        $this->assertNotContains('Employees › Pending', $assistant, 'only approvers need the pending list');
         $this->assertNotContains('Receipts › Pending', $assistant, 'only approvers need the pending list');
 
         $this->assertContains('Guard Attendance', $this->labels($this->user(Role::OFFICER, Department::OPERATIONS)));

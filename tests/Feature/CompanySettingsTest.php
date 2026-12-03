@@ -168,14 +168,15 @@ class CompanySettingsTest extends TestCase
     public function test_a_new_install_creates_no_documents_until_prefixes_are_saved(): void
     {
         config(['company.require_setup' => true]);
-        $fm = $this->user('Accounts', 'Finance Manager');
+        $fm = $this->user('Accounts', 'Invoice'); // makes invoices, receipts and employees
 
         foreach (['invoice.create', 'receipt.multi.create', 'employees.create', 'employees.import'] as $route) {
             $this->actingAs($fm)->get(route($route))->assertRedirect(route('company.settings'));
         }
-        $this->actingAs($fm)->get(route('company.settings'))->assertOk()->assertSee('First, choose the document prefixes');
+        $settings = $this->user('Accounts', 'Finance Manager'); // saves the company settings
+        $this->actingAs($settings)->get(route('company.settings'))->assertOk()->assertSee('First, choose the document prefixes');
 
-        $this->actingAs($fm)->put(route('company.settings.update'), $this->form())->assertSessionHasNoErrors();
+        $this->actingAs($settings)->put(route('company.settings.update'), $this->form())->assertSessionHasNoErrors();
         $this->actingAs($fm)->get(route('employees.import'))->assertOk();
     }
 

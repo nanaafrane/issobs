@@ -44,24 +44,22 @@ class EmployeeCreator
      */
     public static function workflowFor(User $user, bool $forUpdate = false): ?array
     {
-        $w = [];
-
-        if ($user->roleIs(Role::INVOICE_OFFICER)) {
-            $w = ['status' => 'Active', 'ho_status' => 'approved', 'user_id2' => $user->id];
-        }
-        if ($user->inDepartment(Department::ADMINISTRATION) && $user->roleIs(Role::MANAGER)) {
-            $w = array_merge($w, ['ho_status' => 'pending', 'user_id2' => 'APPROVER', 'status' => 'Pending',
-                'bran_status' => 'approved', 'user_id1' => $user->id]);
-        }
-        if ($user->inDepartment(Department::ADMINISTRATION, Department::HR) && $user->roleIs(Role::ADMIN_ASSISTANT)) {
-            $w = array_merge($w, ['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending',
-                'assit_status' => 'pending']);
-            if ($forUpdate) {
-                $w['ho_status'] = null; // as EmployeeController::update() does on an edit
-            }
+        // By permission (App\Support\Approvals\TwoStage), whatever the role is called.
+        $makes = $forUpdate ? 'edit' : 'create';
+        if (! $user->canDo("employees.$makes")) {
+            return null;
         }
 
-        return $w ?: null;
+        return match (\App\Support\Approvals\TwoStage::placeOf($user, 'employees', $makes)) {
+            \App\Support\Approvals\TwoStage::HEAD_OFFICE => ['status' => 'Active', 'ho_status' => 'approved', 'user_id2' => $user->id],
+            \App\Support\Approvals\TwoStage::BRANCH => ['ho_status' => 'pending', 'user_id2' => 'APPROVER', 'status' => 'Pending',
+                'bran_status' => 'approved', 'user_id1' => $user->id],
+            \App\Support\Approvals\TwoStage::STAFF => ['bran_status' => 'pending', 'user_id1' => 'APPROVER', 'status' => 'Pending',
+                'assit_status' => 'pending'] + ($forUpdate ? ['ho_status' => null] : []),
+            // Anyone else who may add employees: head office approves them. An edit by them
+            // changes no approval (it must never send an active employee back to Pending).
+            default => $forUpdate ? [] : ['status' => 'Pending', 'ho_status' => 'pending'],
+        };
     }
 
     /** Does this user's workflow hand the employee to a chosen approver ("Assign to")? */
@@ -85,17 +83,7 @@ class EmployeeCreator
     /** "Assign to" choices - same as the form. */
     public static function approversFor(User $user): Collection
     {
-        $staff = User::all();
-        $list = collect();
-        if ($user->role?->name === 'Admin Assistant') {
-            $list = $staff->whereIn('department_id', Department::idsOf(Department::ADMINISTRATION))->whereIn('role_id', Role::idsOf(Role::MANAGER));
-        }
-        if ($user->role?->name === 'Manager') {
-            $list = $staff->whereIn('department_id', Department::idsOf(Department::ACCOUNTS, Department::HR))->whereIn('role_id', Role::idsOf(Role::INVOICE_OFFICER, Role::MANAGER));
-        }
-
-        // The form shows only approvers in the user's own field office, except for Managers.
-        return $list->filter(fn ($u) => $u->field_id == $user->field_id || $user->hasRole(['Manager']))->values();
+        return \App\Support\Approvals\TwoStage::approversFor($user, 'employees');
     }
 
     /** Field offices this user may assign (same idea as the form). */
@@ -121,8 +109,7 @@ class EmployeeCreator
 
     private static function seesAllFields(User $user): bool
     {
-        return in_array($user->role?->name, ['Finance Manager', 'Invoice'], true)
-            || ($user->department?->name === 'HR' && $user->role?->name === 'Manager');
+        return $user->seesEveryOffice('employees');
     }
 
     /**

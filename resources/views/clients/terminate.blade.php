@@ -26,7 +26,7 @@
         </div>
 
         <!-- Summary Statistics Cards -->
-        @if(Auth::user()->hasRole(['Invoice', 'Finance Manager']) || (Auth::user()->department?->name == 'HR' && Auth::user()->role?->name == 'Manager') )
+        @if(Auth::user()->seesEveryOffice('clients'))
         <div class="row mb-4">
                 <div class="col-12">
                      <div class="card border-left-dark bg-danger text-white h-100 py-2">

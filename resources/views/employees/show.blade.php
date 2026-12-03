@@ -35,7 +35,7 @@
 
             <span class="badge {{ $statusBadgeClass }} mb-2">{{ ucfirst($employee->status) }}</span>
             <div class="btn-toolbar justify-content-end flex-wrap gap-2">
-              @if ($employee->ho_status !== 'approved' || Auth::user()->hasRole(['Finance Manager', 'Invoice']) || (Auth::user()->hasRole(['Manager']) && Auth::user()->hasPermission('HR')))
+              @if ($employee->ho_status !== 'approved' || (Auth::user()->canDo('employees.edit') && Auth::user()->accessScope('employees.edit') === \App\Support\Access\Access::ALL))
                 <a href="{{ url('employees/'.$employee->id.'/edit') }}" class="btn btn-dark btn-sm">
                   <i class="bx bx-edit-alt me-1"></i> Edit
                 </a>
@@ -47,7 +47,7 @@
               </a>
               @endif
 
-              @if(Auth::user()->hasRole(['Finance Manager', 'Manager']))
+              @if(Auth::user()->canDo('employees.view_pay'))
                 <a href="{{ url('employeesSalary', $employee->id) }}" class="btn btn-outline-secondary btn-sm">
                   <i class="bx bx-money-withdraw me-1"></i> Salaries
                 </a>
@@ -290,7 +290,7 @@
           </div>
         @endif
         @include('employees._work_months')
-        @if(Auth::user()->hasRole(['Manager', 'Invoice']) && $employee->ho_status === 'approved' && ($canTerminate || $canReinstate))
+        @if((Auth::user()->canDo('employees.approve_branch') || Auth::user()->canDo('employees.approve_ho')) && $employee->ho_status === 'approved' && ($canTerminate || $canReinstate))
           <div class="card bg-info mt-4">
             <div class="card-body text-end">
               <button
@@ -345,9 +345,7 @@
                       <select name="staff" class="form-select @error('staff') is-invalid @enderror" id="staff">
                         <option value="" selected>Choose…</option>
                         @foreach($assign_staff as $user)
-                          @if($user->field_id == Auth::user()->field_id || Auth::user()->hasRole(['Manager']))
-                            <option value="{{ $user->id }}" @selected(old('staff') == $user->id)>{{ $user->name }}</option>
-                          @endif
+                          <option value="{{ $user->id }}" @selected(old('staff') == $user->id)>{{ $user->name }}</option>
                         @endforeach
                       </select>
                     </div>

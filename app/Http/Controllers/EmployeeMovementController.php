@@ -90,7 +90,7 @@ class EmployeeMovementController extends Controller
     {
         $user = Auth::user();
 
-        return $user->hasRole(['Invoice', 'Finance Manager']) || ($user->hasRole(['Manager']) && $user->hasPermission('HR'));
+        return $user->canDo('employees.edit') && $user->accessScope('employees.edit') === \App\Support\Access\Access::ALL;
     }
 
     /**

@@ -607,7 +607,7 @@ class CategoryController extends Controller
      */
     public function bulkAssign(Request $request)
     {
-        abort_unless(Auth::user()->hasRole(['Finance Manager']), 403);
+        abort_unless(Auth::user()->canDo('payroll.rules'), 403, 'You need "Pay rules" (Payroll) to put clients into pay categories.');
 
         $data = $request->validate([
             'month'      => ['required', 'regex:/^\d{4}-\d{2}(-\d{2})?$/'],
@@ -642,7 +642,7 @@ class CategoryController extends Controller
      */
     public function fieldAssign(Request $request)
     {
-        abort_unless(Auth::user()->hasRole(['Finance Manager']), 403);
+        abort_unless(Auth::user()->canDo('payroll.rules'), 403, 'You need "Pay rules" (Payroll) to put clients into pay categories.');
 
         $data = $request->validate([
             'month'    => ['required', 'regex:/^\d{4}-\d{2}(-\d{2})?$/'],
