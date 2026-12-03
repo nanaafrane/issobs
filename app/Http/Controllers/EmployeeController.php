@@ -909,7 +909,9 @@ class EmployeeController extends Controller
             return back()->with('error', 'No Guard Selected to ReAssign.');
         }
 
-        collect($request->employees)->map(function ($employeeId, $index) use ($request) {
+        $from = $request->input('moved_from') ?: now()->toDateString();
+        $refused = [];
+        collect($request->employees)->map(function ($employeeId, $index) use ($request, $from, &$refused) {
 
             //  $clients = $request->input('client_id', []);
             //  $locations = $request->input('location', []);
@@ -917,15 +919,27 @@ class EmployeeController extends Controller
             // update category for the client and month
             $employee = employee::findOrFail($employeeId);
             if ($employee) {
+                // Not before the guard's current posting started: that would rewrite where they were.
+                $current = \App\Models\GuardPosting::where('employee_id', $employee->id)->whereNull('ended_on')->value('started_on');
+                if ((int) $request->client_id[$index] !== (int) $employee->client_id && $current && substr((string) $current, 0, 10) > $from) {
+                    $refused[] = $employee->name . ' (posted at the current client from ' . \Carbon\Carbon::parse($current)->format('j M') . ')';
+
+                    return;
+                }
                 $employee->client_id = $request->client_id[$index];
                 $employee->location = $request->location[$index];
+                $employee->postedFrom = $from;   // attendance: days before stay with the old client
                 $employee->save();
             }
 
             
         });
 
-         return back()->with('success', 'Guard successfully ReAssigned!');  
+         if ($refused) {
+             return back()->with('warning', 'Re-assigned, except: ' . implode(', ', $refused) . '. Choose a later "posted there from" date for them.');
+         }
+
+         return back()->with('success', 'Guard successfully ReAssigned from ' . \Carbon\Carbon::parse($from)->format('j M Y') . '!');  
         
 
         // // dd($employees);

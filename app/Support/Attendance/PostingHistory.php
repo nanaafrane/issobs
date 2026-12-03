@@ -45,8 +45,47 @@ class PostingHistory
             return;     // history not started yet: the first `staffing:postings` run takes everyone as they are
         }
         $on = Carbon::instance($on ?? Carbon::today())->startOfDay();
-        $want = self::wanted($employee, Roster::shiftOf(...));
+        $want = self::wanted($employee, Roster::shiftOf(...), $on);
         self::apply((int) $employee->id, $want, $on, $source);
+    }
+
+    /**
+     * The day a change to a guard takes effect in the posting history: a termination ends the
+     * posting after the last day employed, a re-instatement starts it on the day back at work,
+     * a re-assignment on the date it was made from (employee->postedFrom). Else today.
+     */
+    public static function effectiveOn(employee $e): Carbon
+    {
+        if (($e->wasChanged('status') || $e->wasChanged('status_date')) && $e->status_date) {
+            $date = Carbon::parse($e->status_date)->startOfDay();
+
+            return $e->status === 'Terminated' ? $date->addDay() : $date;
+        }
+        if ($e->wasChanged('client_id') && $e->postedFrom) {
+            return Carbon::parse($e->postedFrom)->startOfDay();
+        }
+
+        return Carbon::today();
+    }
+
+    /**
+     * A termination / re-instatement undone (entered by mistake): one posting again, as if it
+     * never happened, instead of a gap between the two halves.
+     */
+    public static function rejoin(employee $e): void
+    {
+        $rows = GuardPosting::where('employee_id', $e->id)->orderByDesc('started_on')->orderByDesc('id')->limit(2)->get();
+        if ($rows->count() < 2) {
+            return;
+        }
+        [$latest, $before] = [$rows[0], $rows[1]];
+        if ($latest->ended_on === null && (int) $latest->client_id === (int) $before->client_id
+            && ($latest->shift ?: null) === ($before->shift ?: null)) {
+            DB::transaction(function () use ($latest, $before) {
+                $latest->delete();
+                $before->update(['ended_on' => null]);
+            });
+        }
     }
 
     /**
@@ -60,8 +99,10 @@ class PostingHistory
         $source = self::since() ? 'repair' : 'start';
         $out = ['opened' => 0, 'closed' => 0, 'changed' => 0];
 
-        $open = GuardPosting::whereNull('ended_on')->get()->keyBy('employee_id');
-        $active = employee::whereIn('status', Roster::ACTIVE_STATUSES)->whereNotNull('client_id')->where('client_id', '>', 0)
+        // Open postings, and postings ending on a day still to come (a termination entered ahead).
+        $open = GuardPosting::where(fn ($q) => $q->whereNull('ended_on')->orWhere('ended_on', '>=', $on->toDateString()))
+            ->orderBy('id')->get()->keyBy('employee_id');
+        $active = Roster::workingToday(employee::query())->whereNotNull('client_id')->where('client_id', '>', 0)
             ->get(['id', 'client_id', 'status'])->keyBy('id');
         $shifts = self::shiftMap($active->all());
 
@@ -153,7 +194,7 @@ class PostingHistory
 
     private static function fromRoster(?array $clientIds, ?array $employeeIds): array
     {
-        $q = employee::whereIn('status', Roster::ACTIVE_STATUSES)->whereNotNull('client_id')->where('client_id', '>', 0);
+        $q = Roster::workingToday(employee::query())->whereNotNull('client_id')->where('client_id', '>', 0);
         if ($clientIds !== null) {
             $q->whereIn('client_id', $clientIds ?: [0]);
         }
@@ -228,9 +269,12 @@ class PostingHistory
     // ------------------------------------------------------------------ internals
 
     /** @return array{client_id:int, shift:?string}|null */
-    private static function wanted(employee $e, callable $shiftOf): ?array
+    private static function wanted(employee $e, callable $shiftOf, ?Carbon $on = null): ?array
     {
-        if (! in_array($e->status, Roster::ACTIVE_STATUSES, true) || ! (int) $e->client_id) {
+        // Terminated with the last day employed on or after $on: still posted that day.
+        $stillThere = $e->status === 'Terminated' && $e->status_date && $on
+            && Carbon::parse($e->status_date)->toDateString() >= $on->toDateString();
+        if ((! in_array($e->status, Roster::ACTIVE_STATUSES, true) && ! $stillThere) || ! (int) $e->client_id) {
             return null;
         }
         $client = \App\Models\Client::find($e->client_id);
@@ -250,13 +294,30 @@ class PostingHistory
     private static function apply(int $employeeId, ?array $want, Carbon $on, string $source): void
     {
         DB::transaction(function () use ($employeeId, $want, $on, $source) {
-            $open = GuardPosting::where('employee_id', $employeeId)->whereNull('ended_on')->orderByDesc('id')->lockForUpdate()->get();
+            if (! $want) {
+                // Not posted from $on (terminated, or no client): nothing from that day on,
+                // whatever was recorded after it (a termination entered after the guard left).
+                $day = $on->toDateString();
+                GuardPosting::where('employee_id', $employeeId)->where('started_on', '>=', $day)->delete();
+                GuardPosting::where('employee_id', $employeeId)->where('started_on', '<', $day)
+                    ->where(fn ($q) => $q->whereNull('ended_on')->orWhere('ended_on', '>=', $day))
+                    ->update(['ended_on' => $on->copy()->subDay()->toDateString()]);
+
+                return;
+            }
+            $open = GuardPosting::where('employee_id', $employeeId)
+                ->where(fn ($q) => $q->whereNull('ended_on')->orWhere('ended_on', '>=', $on->toDateString()))
+                ->orderByDesc('id')->lockForUpdate()->get();
             $have = $open->first();
             // Never more than one open row: extra ones end with the first.
             foreach ($open->slice(1) as $extra) {
                 $extra->update(['ended_on' => max($extra->started_on->toDateString(), $on->copy()->subDay()->toDateString())]);
             }
             if (self::same($have, $want)) {
+                if ($have && $have->ended_on !== null) {
+                    $have->update(['ended_on' => null]);   // a termination ahead was withdrawn
+                }
+
                 return;
             }
             if ($have) {

@@ -292,7 +292,50 @@ Tests: `php artisan test --filter=MovedGuardTest` (4 tests).
 
 ---
 
-## 11. Next steps (not in this patch)
+## 11. Who can be marked, on which day
+
+Every way of recording attendance (the sheet, Fill, Move, scans, the supervisor's phone,
+offline marks) asks one question for the guard and the day: **employed that day, and
+posted to this client that day?** Not "today", so a past or mixed month stays right.
+
+* **Employed** (`App\Support\Attendance\Employment`) comes from HR movements, by date:
+  *Date of joining*, *Last day employed* (a termination, approved or still waiting),
+  *Back at work from* (re-instated). A declined or withdrawn termination counts for nothing.
+* **Posted** (`App\Support\Attendance\Postings`) comes from the posting history
+  (`guard_postings`) for the days it covers, else the guard's current client.
+
+### After a guard's last day
+
+A **T** on the sheet raises a termination request whose last day employed is the day before
+the first T (`AttendanceTerminations`). From the next day on, nothing can be marked for the
+guard on any sheet (no P, A, Off, Sick, Pass, no move, no Fill, no scan); only **T** and
+**Clear**. Clearing every T withdraws the request and opens marking again. The same holds
+for a termination entered on the employee page.
+
+A termination entered **ahead of time** (last day still to come) keeps the guard on the sheet,
+and able to sign in, until that day. The posting history ends on the last day employed, not on
+the day the termination was typed in.
+
+Marks made after a last day before these checks existed are listed by
+`php artisan attendance:after-last-day` (it changes nothing).
+
+### A guard moved to another client mid-month
+
+Re-assigning a guard (Clients / Employees › guards › Re-Assign) asks **Posted there from**
+(today by default, back to the start of last month). The posting history then says, for every
+day, where the guard was: say Airport 1–14, Bank from the 15th.
+
+* **Airport's sheet** keeps the guard for the 1st–14th (badge "to 14"). The 15th on is greyed:
+  "Posted at Bank that day: mark it on that sheet", and cannot be marked there.
+* **Bank's sheet** has the guard from the 15th (badge "from 15"). The 1st–14th are greyed.
+* **Unmarked** on each sheet counts only the guard's own days there; **Fill** marks only them.
+* Days at the other client are not "M": **M** is still only a shift the guard was sent
+  elsewhere from their own post (section 10).
+* Each record keeps its client, so totals, deductions and cover per client are each
+  client's own days. A record already on a day (marked before the move was entered) stays
+  where it was, visible on that sheet.
+
+## 12. Next steps (not in this patch)
 
 * **Invoicing**: *uncovered guard-shifts* per client is the quantity for an `ABSENT DEDUCTION` line on the client's invoice.
 * **Import** Jan–May from the Excel file if history is wanted in ISSOBS.

@@ -145,6 +145,7 @@
                               <div class="text-muted" style="font-size:.7rem">{{ employee_no($e->id) }} @include('partials.guard_contact', ['emp' => $e])
                                   @if($row['ot_cover'])<span class="badge bg-label-info" title="Posted elsewhere; covered shifts here on overtime">O.T cover</span>@elseif($row['relief'])<span class="badge bg-label-info" title="Posted at {{ $e->client?->business_name ?: $e->client?->name }}; moved here for some shifts">Relief</span>@elseif($row['former'])<span class="badge bg-label-secondary">moved</span>@endif
                                   @if($row['moved'])<span class="badge bg-label-info" title="Shifts this month worked at another client (M)">{{ $row['moved'] }} M</span>@endif
+                                  @if($row['span'])<span class="badge bg-label-warning" title="Posted here and employed only on these days this month">{{ $row['span'] }}</span>@endif
                                   @unless($row['former'])
                                       @if($e->attendance_pin)<i class="bx bx-key text-success" title="Has a PIN"></i>@else<i class="bx bx-key text-muted" title="No PIN yet"></i>@endif
                                       @if($e->attendance_device)<i class="bx bx-mobile text-success" title="Phone registered"></i>@endif
@@ -197,6 +198,13 @@
                           <td class="tot text-muted">{{ $row['unmarked'] ?: '' }}</td>
                           @foreach($sheet->days as $n => $d)
                               @php($cell = $row['cells'][$n] ?? [])
+                              @php($off = $cell ? null : ($row['off'][$n] ?? null))
+                              @if($off)
+                              {{-- Not this guard's day here (posted elsewhere, after the last day, before joining). --}}
+                              <td class="cell off-post off-{{ $off['kind'] }} {{ $d['future'] ? 'future' : '' }} {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }}"
+                                  data-date="{{ $d['date']->toDateString() }}" title="{{ \App\Support\Attendance\MonthSheet::offTitle($off, $sheet->clientNames) }}">{{ $off['kind'] === 'ended' ? '×' : '·' }}</td>
+                              @continue
+                              @endif
                               @php($away = $cell ? [] : ($row['away'][$n] ?? []))
                               @php($awayJson = $awayInfo($away))
                               <td class="cell {{ $away ? 'att-moved' : \App\Support\Attendance\MonthSheet::css($cell) }} {{ $d['future'] ? 'future' : '' }} {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }} {{ $d['date']->toDateString() === $today ? 'today' : '' }}"
@@ -462,7 +470,7 @@
 
       document.getElementById('att-grid').addEventListener('click', function (ev) {
           const td = ev.target.closest('td.cell');
-          if (!td) return;
+          if (!td || td.classList.contains('off-post')) return;   // not this guard's day here
           const tr = td.closest('tr');
           current = { td, employee: tr.dataset.employee, date: td.dataset.date, former: tr.classList.contains('former') };
           const recs = JSON.parse(td.dataset.recs || '{}');

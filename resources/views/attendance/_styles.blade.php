@@ -64,6 +64,9 @@
     .att-absent { color: #c62828; background-color: #fdecec !important; }
     .att-leave { color: #5f5fb3; background-color: #efeffd !important; }
     .att-terminated { color: #fff; background-color: #6b7280 !important; }
+    /* Days that are not the guard's here: posted elsewhere, after the last day employed, before joining. */
+    td.cell.off-post { cursor: not-allowed; color: #9ca3af; background: repeating-linear-gradient(45deg, #f3f4f6, #f3f4f6 4px, #e5e7eb 4px, #e5e7eb 8px) !important; }
+    td.cell.off-ended { color: #6b7280; }
     .att-moved { color: #0e7490; background-color: #e0f2fe !important; font-style: italic; }
     .att-pending { color: #8a5a00; background-color: #fff4d6 !important; }
     .att-grid tfoot td { background: #f8f9fa; font-weight: 600; text-align: center; }

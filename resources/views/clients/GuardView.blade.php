@@ -62,6 +62,12 @@
               </div>
 
               <div class="form-check form-check-inline">
+                <label class="form-label small mb-0" for="moved_from" title="The first day at the new client. Days before it stay on the old client's sheet.">Posted there from</label>
+                <input type="date" name="moved_from" id="moved_from" class="form-control form-control-sm" value="{{ old('moved_from', now()->toDateString()) }}"
+                       min="{{ now()->subMonthNoOverflow()->startOfMonth()->toDateString() }}" max="{{ now()->toDateString() }}" required>
+              </div>
+
+              <div class="form-check form-check-inline">
                 <button class="btn btn-dark" type="submit" onclick="return confirm('Kindly Confirm?')"> <i class="icon-base bx bx-arrow-from-left"> </i> {{ __('Re-Assign') }}</button>
               </div>
 

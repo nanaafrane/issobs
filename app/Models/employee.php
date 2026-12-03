@@ -10,6 +10,12 @@ class employee extends Model
 {
     //
 
+    /**
+     * When set before a save that changes client_id: the day the guard was posted there from
+     * (re-assignment backdated). Not a column. PostingHistory::effectiveOn.
+     */
+    public ?string $postedFrom = null;
+
     protected $fillable = [
         'image',  
         'name',
@@ -91,9 +97,11 @@ class employee extends Model
         // Posting history: where the guard is posted (client, active or not), whatever the screen.
         static::created(fn (self $employee) => \App\Support\Attendance\PostingHistory::record($employee));
         static::updated(function (self $employee) {
-            if ($employee->wasChanged(['client_id', 'status'])) {
-                \App\Support\Attendance\PostingHistory::record($employee);
+            if ($employee->wasChanged(['client_id', 'status', 'status_date'])) {
+                // From the day the change takes effect (last day employed, back at work, moved from).
+                \App\Support\Attendance\PostingHistory::record($employee, \App\Support\Attendance\PostingHistory::effectiveOn($employee));
             }
+            \App\Support\Attendance\Employment::flush();
         });
 
         // HR movements: head office approved this employee - by the Approve button, by saving

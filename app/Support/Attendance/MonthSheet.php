@@ -32,6 +32,8 @@ class MonthSheet
     /** @var array<int, array{day: int, night: int}> present guards per date and shift */
     public array $cover = [];
     public array $totals = [];
+    /** @var array<int, string> names of the other clients guards were posted at this month */
+    public array $clientNames = [];
 
     public function __construct(public Client $client, CarbonInterface|string|null $month)
     {
@@ -54,11 +56,15 @@ class MonthSheet
             ->get()
             ->groupBy('employee_id');
 
-        // Guards posted now, plus anyone with records this month who has since moved on.
+        // Each guard's days here (docs/guard-attendance.md): posted here and employed that day.
+        $postings = Postings::month($this->client, $this->month, $records->keys()->all());
+
+        // Guards posted now, guards posted here on some day of the month, and anyone with
+        // records this month who has since moved on.
         $guards = Roster::guards($this->client)->keyBy('id');
-        $former = $records->keys()->diff($guards->keys())->all();
+        $former = collect(array_keys($postings))->merge($records->keys())->unique()->diff($guards->keys())->all();
         if ($former) {
-            foreach (employee::whereIn('id', $former)->orderBy('name')->get(['id', 'name', 'phone_number', 'location', 'client_id', 'status']) as $e) {
+            foreach (employee::whereIn('id', $former)->orderBy('name')->get(['id', 'name', 'phone_number', 'location', 'client_id', 'status', 'status_date', 'updated_at']) as $e) {
                 $e->attendance_shift = null;
                 $e->former = true;
                 $guards[$e->id] = $e;
@@ -66,9 +72,9 @@ class MonthSheet
         }
 
         // Where guards posted here were on days they worked somewhere else (moved / relief / overtime cover),
-        // so the home sheet shows "M" instead of a blank or an absence.
+        // so the home sheet shows "M" instead of a blank or an absence. Only their days here count.
         $away = Attendance::with('client:id,name,business_name')
-            ->whereIn('employee_id', $guards->reject(fn ($g) => $g->former ?? false)->keys()->all() ?: [0])
+            ->whereIn('employee_id', $guards->keys()->all() ?: [0])
             ->where('client_id', '!=', $this->client->id)
             ->whereBetween('work_date', [$this->month->toDateString(), $end->toDateString()])
             ->get()
@@ -88,10 +94,29 @@ class MonthSheet
                 }
             }
 
+            $p = $postings[$guard->id] ?? null;
+            // No posting information (before the history, guard not posted here): every day as before.
+            $here = $p ? $p['here'] : array_fill_keys(array_keys($this->days), true);
             $awayCells = [];
             foreach ($away->get($guard->id, collect()) as $r) {
-                if (! isset($cells[$r->work_date->day])) {
+                if (! isset($cells[$r->work_date->day]) && isset($here[$r->work_date->day])) {
                     $awayCells[$r->work_date->day][$r->shift] = $r;
+                }
+            }
+            // Days that are not this guard's here: posted at another client, after the last day
+            // employed, or before joining. Shown greyed, not markable (a record there stays visible).
+            $offCells = [];
+            if ($p) {
+                foreach ($this->days as $n => $_) {
+                    if (isset($here[$n]) || isset($cells[$n])) {
+                        continue;
+                    }
+                    $offCells[$n] = match (true) {
+                        isset($p['ended'][$n]) => ['kind' => 'ended'],
+                        isset($p['before'][$n]) => ['kind' => 'before'],
+                        isset($p['elsewhere'][$n]) => ['kind' => 'elsewhere', 'client_id' => $p['elsewhere'][$n]],
+                        default => ['kind' => 'none'],
+                    };
                 }
             }
 
@@ -106,19 +131,26 @@ class MonthSheet
                 // Not posted here, and every record this month came from an overtime entry: a guard who covered a gap.
                 'ot_cover' => (bool) ($guard->former ?? false) && $mine->isNotEmpty() && $mine->every(fn ($r) => $r->overtime_id),
                 'cells' => $cells,
+                'off' => $offCells,
+                'span' => self::span($here, count($this->days)),
                 'worked' => $mine->where('status', Attendance::PRESENT)->count(),
                 'paid' => $mine->whereIn('status', Attendance::PAID)->count(),
                 'absent' => $mine->where('status', Attendance::ABSENT)->count(),
                 'pending' => $mine->where('status', Attendance::PENDING)->count(),
             ];
-            $markedDays = collect($cells)->keys()->merge(array_keys($awayCells))->unique()->filter(fn ($day) => ! $this->days[$day]['future'])->count();
-            $row['unmarked'] = $row['former'] ? 0 : max(0, $elapsed - $markedDays);
+            // Unmarked: this guard's own days here so far with nothing on them.
+            $row['unmarked'] = collect(array_keys($here))
+                ->filter(fn ($day) => ! $this->days[$day]['future'] && ! isset($cells[$day]) && ! isset($awayCells[$day]))->count();
 
             foreach ($sum as $k => $_) {
                 $sum[$k] += $row[$k];
             }
             $this->rows[] = $row;
         }
+
+        $otherIds = collect($this->rows)->flatMap(fn ($r) => collect($r['off'])->pluck('client_id'))->filter()->unique()->all();
+        $this->clientNames = $otherIds ? Client::whereIn('id', $otherIds)->get(['id', 'name', 'business_name'])
+            ->mapWithKeys(fn ($c) => [$c->id => $c->business_name ?: $c->name])->all() : [];
 
         $dayReq = (int) ($this->plan->day_guards ?? 0);
         $nightReq = (int) ($this->plan->night_guards ?? 0);
@@ -193,5 +225,40 @@ class MonthSheet
         }
 
         return $statuses->isEmpty() ? '' : 'att-leave';
+    }
+
+    /** "1–14", "from 15", "to 10" or null (the whole month): the guard's days here, for the row label. */
+    public static function span(array $here, int $daysInMonth): ?string
+    {
+        if (! $here) {
+            return 'no days here';
+        }
+        $days = array_keys($here);
+        sort($days);
+        [$first, $last] = [reset($days), end($days)];
+        $continuous = count($days) === $last - $first + 1;
+        if ($first === 1 && $last === $daysInMonth && $continuous) {
+            return null;
+        }
+        if (! $continuous) {
+            return count($days) . ' days';
+        }
+
+        return match (true) {
+            $first === 1 => 'to ' . $last,
+            $last === $daysInMonth => 'from ' . $first,
+            default => $first . '–' . $last,
+        };
+    }
+
+    /** Text for a day that is not the guard's here. */
+    public static function offTitle(array $off, array $clientNames): string
+    {
+        return match ($off['kind']) {
+            'ended' => 'After the last day employed: nothing can be marked',
+            'before' => 'Before joining: nothing can be marked',
+            'elsewhere' => 'Posted at ' . ($clientNames[$off['client_id']] ?? 'another client') . ' that day: mark it on that sheet',
+            default => 'Not posted here that day',
+        };
     }
 }

@@ -24,6 +24,18 @@ class Roster
     public const ACTIVE_STATUSES = ['Active', 'Re-Instate'];
     public const SHIFTS = ['day' => 'Day', 'night' => 'Night', 'rotate' => 'Rotate'];
 
+    /**
+     * Guards working today: Active, or Terminated with a last day employed still to come (a
+     * termination entered ahead of time keeps the guard on the sheet until that day).
+     */
+    public static function workingToday($query)
+    {
+        $today = now()->toDateString();
+
+        return $query->where(fn ($q) => $q->whereIn('status', self::ACTIVE_STATUSES)
+            ->orWhere(fn ($t) => $t->where('status', 'Terminated')->whereDate('status_date', '>=', $today)));
+    }
+
 
     /**
      * Active guards posted to a client, each with ->attendance_shift (day|night|rotate|null).
@@ -32,11 +44,10 @@ class Roster
      */
     public static function guards(Client $client): Collection
     {
-        $guards = employee::query()
-            ->whereIn('status', self::ACTIVE_STATUSES)
+        $guards = self::workingToday(employee::query())
             ->where('client_id', $client->id)
             ->orderBy('name')
-            ->get(['id', 'name', 'phone_number', 'location', 'client_id', 'status', 'attendance_pin', 'attendance_device']);
+            ->get(['id', 'name', 'phone_number', 'location', 'client_id', 'status', 'status_date', 'attendance_pin', 'attendance_device']);
 
         $shifts = self::shiftMap([$client->id], $guards->pluck('id')->all());
         $guards->each(fn ($e) => $e->attendance_shift = $shifts[$client->id][$e->id] ?? null);
@@ -100,7 +111,7 @@ class Roster
 
         $shifts = self::shiftMap($clientIds);
         $out = [];
-        $guards = employee::whereIn('status', self::ACTIVE_STATUSES)->whereIn('client_id', $clientIds)->get(['id', 'client_id']);
+        $guards = self::workingToday(employee::query())->whereIn('client_id', $clientIds)->get(['id', 'client_id']);
         foreach ($guards as $e) {
             $c = (int) $e->client_id;
             $shift = $shifts[$c][(int) $e->id] ?? null;

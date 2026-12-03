@@ -29,17 +29,19 @@ class KioskRecorder
     {
         $at = Carbon::instance($at ?? now());
 
+        // Employed that day first: after the last day employed, nothing (docs/guard-attendance.md).
+        if ($why = Employment::whyNot($guard, $date)) {
+            return ['ok' => false, 'message' => $why . ' Nothing can be marked for them that day.'];
+        }
+
         // A guard from another post can be marked present here (moved / relief for the shift),
         // but an absence belongs on their own post's sheet.
-        $relief = ! Roster::isPosted($guard, $client);
+        $relief = ! Postings::postedOn($guard, $client, $date);
         if ($relief && $status !== Attendance::PRESENT) {
             return ['ok' => false, 'message' => $guard->name . ' is not posted to this client. Mark an absence on their own client\'s sheet.'];
         }
         if ($relief && ! $guard->client_id) {
             return ['ok' => false, 'message' => $guard->name . ' has no client of their own, so they can\'t be marked as moved here.'];
-        }
-        if (! in_array($guard->status, Roster::ACTIVE_STATUSES, true)) {
-            return ['ok' => false, 'message' => $guard->name . '\'s employee record is not active.'];
         }
 
         $flags = [];

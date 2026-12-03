@@ -9,6 +9,27 @@ class EmployeeMovement extends Model
 {
     protected $guarded = ['id'];
 
+    /**
+     * Attendance follows HR movements by date (App\Support\Attendance\Employment). When a
+     * waiting termination's last day moves (the first "T" on the sheet moved), the guard's
+     * status date and posting move with it.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (self $m) {
+            \App\Support\Attendance\Employment::flush();
+            if ($m->type === \App\Support\EmployeeMovements::TERMINATION && $m->wasChanged('effective_date') && ! $m->wasRecentlyCreated
+                && in_array($m->status, [\App\Support\EmployeeMovements::PENDING, \App\Support\EmployeeMovements::APPROVED], true)) {
+                $e = $m->employee;
+                if ($e && $e->status === 'Terminated' && $m->effective_date) {
+                    $e->status_date = $m->effective_date->toDateString();
+                    $e->save();
+                }
+            }
+        });
+        static::deleted(fn () => \App\Support\Attendance\Employment::flush());
+    }
+
     protected $casts = [
         'effective_date' => 'date',
         'date_estimated' => 'boolean',

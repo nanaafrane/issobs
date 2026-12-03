@@ -169,6 +169,9 @@ class EmployeeMovements
             $e->save();
         });
 
+        // Entered by mistake: the guard's posting is one again, with no gap.
+        \App\Support\Attendance\PostingHistory::rejoin($e->fresh());
+
         return null;
     }
 
@@ -191,6 +194,9 @@ class EmployeeMovements
                 $e->save();
             }
         });
+
+        // Entered by mistake: the guard's posting is one again, with no gap.
+        \App\Support\Attendance\PostingHistory::rejoin($e->fresh());
 
         return null;
     }

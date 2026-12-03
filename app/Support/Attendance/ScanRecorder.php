@@ -70,12 +70,13 @@ class ScanRecorder
         }
         RateLimiter::clear($lockKey);
 
-        if (! in_array($guard->status, Roster::ACTIVE_STATUSES, true)) {
+        // Employed on the day of the scan (a guard whose last day is still to come can sign in).
+        if (! Employment::worksOn($guard, $at)) {
             return ['ok' => false, 'message' => 'Your employee record is not active. Please see operations.'];
         }
 
         $plan = ShiftPlans::forMonth($client->id, $at);
-        $posted = Roster::isPosted($guard, $client);
+        $posted = Postings::postedOn($guard, $client, $at);
         $ownShift = $posted ? Roster::shiftOf($guard, $client) : null;
         $slot = ShiftClock::resolve($at, $plan, $ownShift);
         $date = $slot['date']->toDateString();

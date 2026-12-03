@@ -22,7 +22,9 @@ class EmployeeClientRequest extends FormRequest
     public function rules(): array
     {
         return [
-            //
+            // The first day at the new client (attendance follows it: docs/guard-attendance.md).
+            'moved_from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today',
+                'after_or_equal:' . now()->subMonthNoOverflow()->startOfMonth()->toDateString()],
             // 'client_id'=> 'nullable|exists:clients,id',
             // 'location'=> 'nullable|string|max:255',
         ];

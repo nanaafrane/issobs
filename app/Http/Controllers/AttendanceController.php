@@ -268,9 +268,24 @@ class AttendanceController extends Controller
         if (in_array($data['status'], [Attendance::PRESENT, Attendance::ABSENT], true) && $date->isAfter(Carbon::today())) {
             return response()->json(['message' => 'Present / absent cannot be marked for a future date.'], 422);
         }
-        if (! Roster::isPosted($guard, $client)
-            && ! Attendance::where('client_id', $client->id)->where('employee_id', $guard->id)->exists()) {
-            return response()->json(['message' => 'This guard is not posted to this client.'], 422);
+        // Employed that day? After the last day employed (a "T", or a termination) only "T" and
+        // Clear; before joining, nothing. docs/guard-attendance.md
+        if ($why = \App\Support\Attendance\Employment::whyNot($guard, $date)) {
+            if (! in_array($data['status'], [Attendance::TERMINATED, 'clear'], true)) {
+                return response()->json(['message' => $why . ' Nothing can be marked for them on ' . $date->format('j M Y') . '.'], 422);
+            }
+        }
+        // Posted here THAT day (a guard moved mid-month belongs to the other sheet before / after),
+        // or correcting a record already here for that day.
+        $recordedHere = Attendance::where('client_id', $client->id)->where('employee_id', $guard->id)
+            ->where('work_date', $date->toDateString())->exists();
+        if (! $recordedHere && $data['status'] !== Attendance::TERMINATED && $data['status'] !== 'clear'
+            && ! \App\Support\Attendance\Postings::postedOn($guard, $client, $date)) {
+            $at = \App\Support\Attendance\Postings::clientOn($guard, $date);
+            $name = $at ? (Client::find($at)?->business_name ?: Client::find($at)?->name) : null;
+
+            return response()->json(['message' => $guard->name . ' was not posted to this client on ' . $date->format('j M Y')
+                . ($name ? ' (posted at ' . $name . ': mark them on that sheet, or use Move for a shift here).' : '.')], 422);
         }
 
         $existing = Attendance::where('employee_id', $guard->id)->where('work_date', $date->toDateString())->where('shift', $data['shift'])->first();
@@ -332,8 +347,11 @@ class AttendanceController extends Controller
             return response()->json(['ok' => true]);
         }
 
-        if (! Roster::isPosted($guard, $client)) {
-            return response()->json(['message' => 'Only guards posted to this client can be moved from here.'], 422);
+        if ($why = \App\Support\Attendance\Employment::whyNot($guard, $date)) {
+            return response()->json(['message' => $why], 422);
+        }
+        if (! \App\Support\Attendance\Postings::postedOn($guard, $client, $date)) {
+            return response()->json(['message' => 'Only guards posted to this client that day can be moved from here.'], 422);
         }
         if ($date->isAfter(Carbon::today())) {
             return response()->json(['message' => 'A move can only be recorded for today or earlier.'], 422);
@@ -386,7 +404,8 @@ class AttendanceController extends Controller
 
         $added = 0;
         $skipped = [];
-        DB::transaction(function () use ($guards, $client, $start, $last, &$added, &$skipped) {
+        $postings = \App\Support\Attendance\Postings::month($client, $start, $guards->pluck('id')->all());
+        DB::transaction(function () use ($guards, $client, $start, $last, $postings, &$added, &$skipped) {
             foreach ($guards as $guard) {
                 if (! in_array($guard->attendance_shift, Attendance::SHIFTS, true)) {
                     $skipped[] = $guard->name;
@@ -395,8 +414,10 @@ class AttendanceController extends Controller
                 $have = Attendance::where('employee_id', $guard->id)
                     ->whereBetween('work_date', [$start->toDateString(), $last->toDateString()])
                     ->pluck('work_date')->map(fn ($d) => $d->toDateString())->flip();
+                // Only the days the guard was posted HERE and employed (joined / moved / left mid-month).
+                $here = $postings[$guard->id]['here'] ?? [];
                 for ($d = $start->copy(); $d->lte($last); $d->addDay()) {
-                    if (! isset($have[$d->toDateString()])) {
+                    if (! isset($have[$d->toDateString()]) && isset($here[$d->day])) {
                         Attendance::create([
                             'client_id' => $client->id, 'employee_id' => $guard->id,
                             'work_date' => $d->toDateString(), 'shift' => $guard->attendance_shift,
