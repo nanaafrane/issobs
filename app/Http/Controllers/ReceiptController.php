@@ -135,7 +135,7 @@ class ReceiptController extends Controller
         }
 
         $report = ReceiptReport::fromRequest($request, $fieldIds);
-        $clients = $report->fieldClientsWithInvoices((int) $fieldId);
+        $clients = $report->fieldClientsWithInvoices((int) $fieldId, $request->input('export') === 'xlsx'); // payment details and invoice dates for Excel
         $office = Field::whereKey($fieldId)->value('name') ?? 'Field office #' . (int) $fieldId;
 
         if ($request->input('export') === 'xlsx') {

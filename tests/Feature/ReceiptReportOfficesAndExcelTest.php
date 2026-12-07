@@ -83,8 +83,9 @@ class ReceiptReportOfficesAndExcelTest extends TestCase
 
     private function invoice(Client $client, string $month, float $total): int
     {
+        $raised = \Carbon\Carbon::parse($month)->addDays(4); // raised on the 5th of its month
         return DB::table('invoices')->insertGetId(['client_id' => $client->id, 'invoice_month' => $month, 'total' => $total,
-            'status' => 'unpaid', 'created_at' => now(), 'updated_at' => now()]);
+            'status' => 'unpaid', 'created_at' => $raised, 'updated_at' => $raised]);
     }
 
     /** Accra: one client paying November by cash + cheque. Tema: one cash receipt. Shai Hills: one MoMo. */
@@ -150,6 +151,10 @@ class ReceiptReportOfficesAndExcelTest extends TestCase
         $all = $book->getSheetByName('All field offices')->toArray(null, true, false);
         $this->assertSame(['Client', 'Field office', 'Status'], array_slice($all[12], 0, 3));
         $this->assertSame('Paid on (receipt dates)', end($all[12]));
+        $ah = array_flip($all[12]);
+        $hills = collect(array_slice($all, 13, 3))->firstWhere(0, 'Hills Farm');
+        $this->assertSame('MoMo MM-5521 · MoMo Wallet', $hills[$ah['Payment details (MoMo ID · cheque no. · transfer ref., bank → account)']]);
+        $this->assertSame(250.0, (float) $hills[$ah['MoMo (GH₵)']]);
         $this->assertEqualsCanonicalizing(['Acme Ltd', 'Harbour Co', 'Hills Farm'], array_column(array_slice($all, 13, 3), 0));
         $this->assertStringContainsString('Total (3 clients)', (string) $all[16][0]);
 
@@ -170,12 +175,13 @@ class ReceiptReportOfficesAndExcelTest extends TestCase
         // A sheet per mode with its own details.
         $cheque = $book->getSheetByName('Cheque')->toArray(null, true, false);
         $ch = array_search('Receipt date', array_column($cheque, 0), true);
-        $this->assertSame(['Cheque (GH₵)', "Client's bank", 'Cheque no.', 'Banked into', 'Whole receipt (GH₵)'], array_slice($cheque[$ch], 6, 5));
-        $this->assertSame(600.0, (float) $cheque[$ch + 1][6]);
+        $this->assertSame(['Invoices paid', 'Invoice date (raised)', 'Cheque (GH₵)', "Client's bank", 'Cheque no.', 'Banked into', 'Whole receipt (GH₵)'], array_slice($cheque[$ch], 5, 7));
+        $this->assertSame(600.0, (float) $cheque[$ch + 1][7]);
+        $this->assertSame('05 Nov 2026', $cheque[$ch + 1][6], 'the date the invoice was raised');
         $this->assertStringContainsString('Total (1 receipt)', (string) $cheque[$ch + 2][0]);
         $momo = $book->getSheetByName('MoMo')->toArray(null, true, false);
         $mh = array_search('Receipt date', array_column($momo, 0), true);
-        $this->assertSame(['MoMo (GH₵)', 'MoMo transaction ID', 'Into wallet'], array_slice($momo[$mh], 6, 3));
+        $this->assertSame(['MoMo (GH₵)', 'MoMo transaction ID', 'Into wallet'], array_slice($momo[$mh], 7, 3));
     }
 
     public function test_field_office_drill_down_shows_paid_on_dates_and_receipts_by_mode(): void
@@ -205,8 +211,8 @@ class ReceiptReportOfficesAndExcelTest extends TestCase
         $sheet = $this->load($xlsx)->getActiveSheet()->toArray(null, true, false);
         $this->assertStringContainsString('Cheque receipts on 03 Nov 2026', (string) $sheet[0][0]);
         $ch = array_search('Receipt date', array_column($sheet, 0), true);
-        $this->assertSame(['Cheque (GH₵)', "Client's bank", 'Cheque no.', 'Banked into'], array_slice($sheet[$ch], 6, 4));
-        $this->assertSame(['GCB', 'CHQ-77', 'Ecobank Main'], array_slice($sheet[$ch + 1], 7, 3));
+        $this->assertSame(['Cheque (GH₵)', "Client's bank", 'Cheque no.', 'Banked into'], array_slice($sheet[$ch], 7, 4));
+        $this->assertSame(['GCB', 'CHQ-77', 'Ecobank Main'], array_slice($sheet[$ch + 1], 8, 3));
 
         $none = $this->actingAs($fm)->get('/receipt/field/' . $this->accra->id . '/receipt-details?' . $q . '&export=xlsx&mode=momo')->assertOk();
         $rows = $this->load($none)->getActiveSheet()->toArray(null, true, false);
@@ -219,9 +225,16 @@ class ReceiptReportOfficesAndExcelTest extends TestCase
         $fm = $this->user(Role::FINANCE_MANAGER, Department::ACCOUNTS, $this->accra);
         $xlsx = $this->actingAs($fm)->get('/receipt/field/' . $this->accra->id . '/details?' . http_build_query(self::WINDOW) . '&export=xlsx')->assertOk();
         $rows = $this->load($xlsx)->getActiveSheet()->toArray(null, true, false);
-        $this->assertSame('Paid on (receipt dates)', $rows[12][12]);
-        $this->assertSame('03 Nov 2026', $rows[13][12]);
-        $this->assertSame('Received (GH₵)', $rows[12][3]);
+        $h = array_flip($rows[12]);
+        $acme = $rows[13];
+        $this->assertSame('03 Nov 2026', $acme[$h['Paid on (receipt dates)']]);
+        $this->assertSame([1000.0, 400.0, 0.0, 600.0, 0.0], array_map('floatval', [$acme[$h['Received (GH₵)']], $acme[$h['Cash (GH₵)']], $acme[$h['MoMo (GH₵)']], $acme[$h['Cheque (GH₵)']], $acme[$h['Transfer (GH₵)']]]));
+        $this->assertArrayNotHasKey('Other (GH₵)', $h, 'no Other column when nothing was paid that way');
+        $this->assertSame('Cheque CHQ-77 · GCB → Ecobank Main', $acme[$h['Payment details (MoMo ID · cheque no. · transfer ref., bank → account)']]);
+        $inv = DB::table('invoices')->where('client_id', DB::table('clients')->where('business_name', 'Acme Ltd')->value('id'))->where('invoice_month', '2026-11-01')->value('id');
+        $this->assertSame(invoice_no($inv) . ' · 05 Nov 2026 (Nov 2026)', $acme[$h['Invoice no. · date raised (month)']]);
+        $total = end($rows);
+        $this->assertSame([1000.0, 400.0, 600.0], array_map('floatval', [$total[$h['Received (GH₵)']], $total[$h['Cash (GH₵)']], $total[$h['Cheque (GH₵)']]]));
     }
 
     public function test_staff_list_opens_when_a_user_has_no_department_or_role(): void

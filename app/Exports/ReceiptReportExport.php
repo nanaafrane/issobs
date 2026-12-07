@@ -33,7 +33,7 @@ class ReceiptReportExport implements WithMultipleSheets
         $all = collect();
         foreach ($offices as $o) {
             $fieldId = $o->field_id !== null ? (int) $o->field_id : null;
-            $clients = $this->report->fieldClientsWithInvoices($fieldId);
+            $clients = $this->report->fieldClientsWithInvoices($fieldId, true);
             $perOffice[] = new FieldOfficeReceiptsExport($clients, $this->report, $o->field_name, null, null, false, $this->title($o->field_name));
             $all = $all->concat($clients->map(fn ($c) => $c + ['office' => $o->field_name]));
         }
@@ -90,6 +90,7 @@ class ReceiptReportExport implements WithMultipleSheets
             'Client' => ['client', null, 32, false],
             'Payer' => ['payer', null, 22, false],
             'Invoices paid' => ['invoices', null, 30, false],
+            'Invoice date (raised)' => ['invoice_dates', null, 16, false],
         ];
     }
 

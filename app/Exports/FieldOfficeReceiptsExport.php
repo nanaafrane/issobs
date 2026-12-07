@@ -23,8 +23,8 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
     private const STATUS = ['paid' => 'Fully paid', 'part' => 'Part paid', 'unpaid' => 'Unpaid', 'none' => 'No invoices'];
 
     /**
-     * @param Collection<int, array> $rows ReceiptReport::fieldClientsWithInvoices(), possibly filtered
-     *                                     (with $withOffice: each row also has 'office')
+     * @param Collection<int, array> $rows ReceiptReport::fieldClientsWithInvoices(.., withDetails: true),
+     *                                     possibly filtered (with $withOffice: each row also has 'office')
      * @param string|null $filter a ReceiptReport::FIELD_CLIENT_FILTERS key, or null for every client
      */
     public function __construct(
@@ -43,20 +43,48 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
         return mb_substr(trim(preg_replace('/[\\\\\/?*\[\]:]+/', ' ', $this->sheetTitle ?? $this->office)), 0, 31) ?: 'Field office';
     }
 
-    /** Column heading => [number format, width]. */
+    /**
+     * Column heading => [value (row key or closure), number format, width, total (closure or null)].
+     * One list, so the header, rows, total row, formats and widths always line up.
+     */
     private function columns(): array
     {
         $months = $this->report->invoiceMonthCount();
         $men = $months > 1 ? 'Men (summed over ' . $months . ' months)' : 'Men';
+        $r = $this->rows;
+        $received = (float) $r->sum('total');
+        $money = '#,##0.00';
+        $sum = fn ($k) => fn () => round((float) $r->sum($k), 2);
+
+        $modes = [];
+        foreach (ReceiptReport::MODES as $mode => [$label]) {
+            if ($mode === 'other' && $r->sum('other') <= 0.004) {
+                continue; // no "Other" column when nothing was paid that way
+            }
+            $modes[$label . ' (GH₵)'] = [$mode, $money, 13, $sum($mode)];
+        }
 
         return array_merge(
-            ['Client' => [null, 40]],
-            $this->withOffice ? ['Field office' => [null, 18]] : [],
+            ['Client' => ['client', null, 40, null]],
+            $this->withOffice ? ['Field office' => ['office', null, 18, null]] : [],
             [
-                'Status' => [null, 12], 'Receipts' => [null, 10], 'Received (GH₵)' => ['#,##0.00', 15], 'Invoices' => [null, 10],
-                $men => ['#,##0.##', 12], 'Billed (GH₵)' => ['#,##0.00', 15], 'Paid invoices' => [null, 11], 'Paid (GH₵)' => ['#,##0.00', 15],
-                'Outstanding invoices' => [null, 13], 'Outstanding (GH₵)' => ['#,##0.00', 16], 'Share of received' => ['0.0%', 11],
-                'Paid on (receipt dates)' => [null, 40],
+                'Status' => [fn ($c) => self::STATUS[$c['status'] ?? 'none'] ?? '', null, 12, null],
+                'Receipts' => ['entries', null, 10, fn () => $r->sum('entries')],
+                'Received (GH₵)' => ['total', $money, 15, fn () => round($received, 2)],
+            ],
+            $modes,
+            [
+                'Payment details (MoMo ID · cheque no. · transfer ref., bank → account)' => ['details', null, 60, null],
+                'Invoices' => ['invoices', null, 10, fn () => $r->sum('invoices')],
+                'Invoice no. · date raised (month)' => ['invoice_list', null, 45, null],
+                $men => [fn ($c) => $c['men'] + 0, '#,##0.##', 12, fn () => $r->sum('men') + 0],
+                'Billed (GH₵)' => ['billed', $money, 15, $sum('billed')],
+                'Paid invoices' => ['paid_cnt', null, 11, fn () => $r->sum('paid_cnt')],
+                'Paid (GH₵)' => ['paid_amt', $money, 15, $sum('paid_amt')],
+                'Outstanding invoices' => ['os_cnt', null, 13, fn () => $r->sum('os_cnt')],
+                'Outstanding (GH₵)' => ['os_amt', $money, 16, $sum('os_amt')],
+                'Share of received' => [fn ($c) => $received > 0 ? $c['total'] / $received : 0, '0.0%', 11, fn () => $received > 0 ? 1 : 0],
+                'Paid on (receipt dates)' => [fn ($c) => implode(', ', array_map(fn ($d) => \Carbon\Carbon::parse($d)->format('d M Y'), $c['paid_on'] ?? [])), null, 40, null],
             ],
         );
     }
@@ -67,6 +95,7 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
         $months = $this->report->invoiceMonthCount();
         $men = $months > 1 ? 'Men (summed over ' . $months . ' months)' : 'Men';
         $what = $this->withOffice ? 'clients in every field office' : 'clients';
+        $columns = $this->columns();
 
         $out = [
             ['Field office details — ' . $this->office],
@@ -83,23 +112,17 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
             ['Outstanding invoices (' . $r->sum('part_cnt') . ' part paid)', $r->sum('os_cnt'), round($r->sum('os_amt'), 2)],
             [$men, $r->sum('men') + 0, null],
             [''],
-            array_keys($this->columns()),
+            array_keys($columns),
         ];
 
-        $received = (float) $r->sum('total');
-        $office = $this->withOffice ? fn ($c) => [$c['office'] ?? ''] : fn ($c) => [];
         foreach ($r as $c) {
-            $out[] = array_merge([$c['client']], $office($c), [
-                self::STATUS[$c['status'] ?? 'none'] ?? '', $c['entries'], $c['total'], $c['invoices'], $c['men'] + 0, $c['billed'],
-                $c['paid_cnt'], $c['paid_amt'], $c['os_cnt'], $c['os_amt'],
-                $received > 0 ? $c['total'] / $received : 0,
-                implode(', ', array_map(fn ($d) => \Carbon\Carbon::parse($d)->format('d M Y'), $c['paid_on'] ?? [])),
-            ]);
+            $out[] = array_map(fn ($col) => is_callable($col[0]) ? $col[0]($c) : ($c[$col[0]] ?? ''), array_values($columns));
         }
-        $out[] = array_merge(['Total (' . $r->count() . ' clients)'], $this->withOffice ? [''] : [], [
-            '', $r->sum('entries'), round($received, 2), $r->sum('invoices'), $r->sum('men') + 0,
-            round($r->sum('billed'), 2), $r->sum('paid_cnt'), round($r->sum('paid_amt'), 2), $r->sum('os_cnt'), round($r->sum('os_amt'), 2), $received > 0 ? 1 : 0, '',
-        ]);
+        $total = [];
+        foreach (array_values($columns) as $i => $col) {
+            $total[] = $i === 0 ? 'Total (' . $r->count() . ' clients)' : ($col[3] ? ($col[3])() : '');
+        }
+        $out[] = $total;
 
         return $out;
     }
@@ -123,7 +146,7 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
                 $sheet->freezePane('B' . ($head + 1));
                 $sheet->setAutoFilter("A{$head}:{$lastCol}" . max($head, $last - 1));
                 $i = 0;
-                foreach ($columns as [$format, $width]) {
+                foreach ($columns as [, $format, $width]) {
                     $col = Coordinate::stringFromColumnIndex(++$i);
                     if ($format) {
                         $sheet->getStyle($col . ($head + 1) . ':' . $col . $last)->getNumberFormat()->setFormatCode($format);
