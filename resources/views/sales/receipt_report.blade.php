@@ -83,7 +83,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <h4 class="mb-0"><i class="bx bx-bar-chart-alt-2"></i> Receipts report</h4>
             <a href="{{ url('receipt-report') . '?' . http_build_query($report->query() + ['export' => 'xlsx']) }}" class="btn btn-sm btn-success"
-               title="Summary, by field office, by invoice month, every receipt, top clients and collectors: one sheet each, for the dates and offices shown">
+               title="Field office details for every office (all together, then one sheet each), every receipt with its payment details, and a sheet per payment mode, for the dates shown">
                 <i class="bx bx-spreadsheet me-1"></i> Download Excel
             </a>
         </div>
@@ -706,6 +706,15 @@
         // Field-office "Receipts by payment mode" tab: every receipt, a card per payment mode
         // (count and total) to switch between them, and a day picker. Loaded on first open.
         const MODE_LABELS = { cash: 'Cash', momo: 'MoMo', cheque: 'Cheque', transfer: 'Transfer', other: 'Other' };
+        const MODE_DETAILS = @json(\App\Support\ReceiptReport::MODE_DETAILS); // mode => { key: heading }
+        // One line per non-cash mode used: "Cheque CHQ-12 · GCB → Ecobank Main".
+        function paymentDetails(r) {
+            const parts = [];
+            if (r.momo > 0.004) parts.push(['MoMo', r.momo_ref, '', r.momo_into]);
+            if (r.cheque > 0.004) parts.push(['Cheque', r.cheque_ref, r.cheque_bank, r.cheque_into]);
+            if (r.transfer > 0.004) parts.push(['Transfer', r.transfer_ref, r.transfer_bank, r.transfer_into]);
+            return parts.map(([m, ref, from, into]) => m + (ref ? ' ' + ref : '') + ((from || into) ? ' · ' + [from, into].filter(Boolean).join(' → ') : '')).join('\n');
+        }
         function setDetailsTab(tab) {
             if (!fieldState) return;
             fieldState.tab = tab;
@@ -786,16 +795,20 @@
             let head, body, foot;
             if (!mode) {
                 const used = Object.keys(MODE_LABELS).filter(k => all.some(r => (Number(r[k]) || 0) > 0.004));
-                head = [...baseHead, ...used.map(k => MODE_LABELS[k]), 'Received'];
-                body = rows.map(r => [...base(r), ...used.map(k => num((Number(r[k]) || 0) > 0.004 ? fmtMoney(r[k]) : '')), num(fmtMoney(r.received))]);
-                foot = [`Total (${plural(rows.length, 'receipt')})`, '', '', '', ...used.map(k => num(fmtMoney(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0)))), num(fmtMoney(total))];
+                const anyDetails = rows.some(r => paymentDetails(r));
+                head = [...baseHead, ...used.map(k => MODE_LABELS[k]), 'Received', ...(anyDetails ? [{ text: 'Payment details', cls: '' }] : [])];
+                body = rows.map(r => [...base(r), ...used.map(k => num((Number(r[k]) || 0) > 0.004 ? fmtMoney(r[k]) : '')), num(fmtMoney(r.received)),
+                    ...(anyDetails ? [{ html: esc(paymentDetails(r) || '–').replace(/\n/g, '<br>'), cls: 'small text-nowrap' }] : [])]);
+                foot = [`Total (${plural(rows.length, 'receipt')})`, '', '', '', ...used.map(k => num(fmtMoney(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0)))), num(fmtMoney(total)),
+                    ...(anyDetails ? [''] : [])];
             } else {
-                const banked = mode === 'cheque' || mode === 'transfer';
-                head = [...baseHead, MODE_LABELS[mode], ...(banked ? [{ text: 'Bank', cls: '' }, { text: 'Reference', cls: '' }] : []), 'Whole receipt', { text: 'Collector', cls: '' }];
+                const details = Object.entries(MODE_DETAILS[mode] || {}); // [key, heading]
+                head = [...baseHead, MODE_LABELS[mode], ...details.map(([, h]) => ({ text: h, cls: '' })), { text: 'Payer', cls: '' }, 'Whole receipt', { text: 'Collector', cls: '' }];
                 body = rows.map(r => [...base(r), num(fmtMoney(r[mode])),
-                    ...(banked ? [{ text: r[mode + '_bank'] || '–', cls: '' }, { text: r[mode + '_ref'] || '–', cls: '' }] : []),
+                    ...details.map(([k]) => ({ text: r[k] || '–', cls: 'text-nowrap' })),
+                    { text: r.payer || '–', cls: '' },
                     { text: fmtMoney(r.received), cls: 'text-end text-muted' }, { text: r.collector || '–', cls: '' }]);
-                foot = [`Total (${plural(rows.length, 'receipt')})`, '', '', '', num(fmtMoney(total)), ...(banked ? ['', ''] : []),
+                foot = [`Total (${plural(rows.length, 'receipt')})`, '', '', '', num(fmtMoney(total)), ...details.map(() => ''), '',
                     { text: fmtMoney(rows.reduce((a, r) => a + (Number(r.received) || 0), 0)), cls: 'text-end text-muted' }, ''];
             }
             exportNode.disabled = !renderRcptModalTable(head, body, foot);

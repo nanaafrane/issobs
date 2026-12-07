@@ -186,11 +186,15 @@ class ReceiptController extends Controller
             $name = 'Receipts_' . Str::slug($office, '_') . '_' . ($day ?? $report->from->format('Y-m-d') . '_to_' . $report->to->format('Y-m-d'))
                 . ($mode ? '_' . $mode : '') . '.xlsx';
 
-            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\SingleSheetExport(\App\Exports\ReceiptReportExport::receiptsSheet($shown, $office, [
+            $intro = [
                 $office . ' — ' . ucfirst($what),
-                'Receipts dated ' . $report->label() . ($report->hasInvoiceFilter() ? ' that paid ' . $report->invoiceFilterLabel() : '') . ' · head-office approved',
-                $mode ? 'Amounts in the ' . ReceiptReport::MODES[$mode][0] . ' column are what was paid that way; other columns show the rest of each receipt.' : 'Downloaded ' . now()->format('d M Y H:i'),
-            ])), $name);
+                'Receipts dated ' . $report->label() . ($report->hasInvoiceFilter() ? ' that paid ' . $report->invoiceFilterLabel() : '') . ' · head-office approved · downloaded ' . now()->format('d M Y H:i'),
+            ];
+            $sheet = $mode
+                ? \App\Exports\ReceiptReportExport::modeSheet($shown, $mode, $office, $intro)
+                : \App\Exports\ReceiptReportExport::receiptsSheet($shown, $office, $intro);
+
+            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\SingleSheetExport($sheet), $name);
         }
 
         return response()->json([

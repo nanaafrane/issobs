@@ -90,7 +90,7 @@
                                                 type="text"
                                                 id="department_id"
                                                 name="department_id"
-                                                value="{{$user->department->name}}"
+                                                value="{{ $user->department?->name ?? '—' }}"
                                                 disabled />
                                         </div>
                                         <div class="col-md-6">
@@ -100,7 +100,7 @@
                                                 class="form-control"
                                                 id="role_id"
                                                 name="role_id"
-                                                value="{{$user->role->name}}"
+                                                value="{{ $user->role?->name ?? '—' }}"
                                                 disabled />
                                         </div>
 

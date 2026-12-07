@@ -620,7 +620,7 @@ class ReceiptReport
      * invoices in the span: receipts, received, invoices, men, billed, paid, outstanding,
      * and paid_on: the receipt dates that settled those invoices (paidOnDates).
      */
-    public function fieldClientsWithInvoices(int $fieldId): \Illuminate\Support\Collection
+    public function fieldClientsWithInvoices(?int $fieldId): \Illuminate\Support\Collection
     {
         $inv = $this->invoiceBase()->where('clients.field_id', $fieldId)
             ->selectRaw('clients.id, clients.business_name, clients.name, ' . self::INVOICE_SUMS_SQL)
@@ -683,6 +683,16 @@ class ReceiptReport
      | Receipt by receipt (field-office "Receipts" tab, Excel "Receipts" sheet)
      * ------------------------------------------------------------------ */
 
+    /**
+     * What each payment mode records besides the amount: mode => [receiptRows key => heading].
+     * Cash and other have none.
+     */
+    public const MODE_DETAILS = [
+        'momo' => ['momo_ref' => 'MoMo transaction ID', 'momo_into' => 'Into wallet'],
+        'cheque' => ['cheque_bank' => "Client's bank", 'cheque_ref' => 'Cheque no.', 'cheque_into' => 'Banked into'],
+        'transfer' => ['transfer_bank' => 'From bank', 'transfer_ref' => 'Reference', 'transfer_into' => 'Into account'],
+    ];
+
     /** Payment modes: key => [label, column]. Together they make money received. */
     public const MODES = [
         'cash' => ['Cash', 'cash_amount'],
@@ -693,23 +703,29 @@ class ReceiptReport
     ];
 
     /**
-     * Every approved receipt in the window (one office, or all in scope), oldest first:
+     * Every approved receipt in the window (one office; false = every office in scope;
+     * null = clients without an office), oldest first:
      * date, number, office, client, collector, the invoices it paid, each payment mode
      * with its bank / reference, tax withheld, deductions and money received.
      *
      * @return \Illuminate\Support\Collection<int, array>
      */
-    public function receiptRows(?int $fieldId = null): \Illuminate\Support\Collection
+    public function receiptRows(int|false|null $fieldId = false): \Illuminate\Support\Collection
     {
         $rows = $this->base()
             ->leftJoin('fields', 'fields.id', '=', 'clients.field_id')
             ->leftJoin('users', 'users.id', '=', 'receipts.user_id')
-            ->when($fieldId !== null, fn ($q) => $q->where('clients.field_id', $fieldId))
+            ->leftJoin('banks as cheque_into', 'cheque_into.id', '=', 'receipts.cheque_to_bank_id')
+            ->leftJoin('banks as transfer_into', 'transfer_into.id', '=', 'receipts.transfer_to_bank_id')
+            ->leftJoin('banks as momo_into', 'momo_into.id', '=', 'receipts.momo_to_bank_id')
+            ->when($fieldId !== false, fn ($q) => $q->where('clients.field_id', $fieldId))
             ->selectRaw(self::DATE_SQL . ' as receipt_date')
             ->addSelect([
                 'receipts.id', 'receipts.invoice_id', 'receipts.status',
                 'receipts.cash_amount', 'receipts.momo_amount', 'receipts.cheque_amount', 'receipts.transfer_amount', 'receipts.other_payment_amnt',
                 'receipts.cheque_bank', 'receipts.cheque_reference', 'receipts.transfer_bank', 'receipts.transfer_reference',
+                'receipts.momo_transactin_id', 'receipts.from as payer',
+                'cheque_into.name as cheque_into', 'transfer_into.name as transfer_into', 'momo_into.name as momo_into',
                 'receipts.wht_amount', 'receipts.vat7_value', 'receipts.dAmount',
                 'invoices.invoice_month', 'clients.id as client_id', 'clients.business_name', 'clients.name as client_name',
                 'fields.id as field_id', 'fields.name as field_name', 'users.name as collector',
@@ -732,10 +748,15 @@ class ReceiptReport
                 'collector' => $r->collector ?? '',
                 'invoices' => implode(', ', array_map(fn ($i) => invoice_no($i['id']) . ($i['month'] ? ' (' . Carbon::parse($i['month'])->format('M Y') . ')' : ''), $paid)),
                 'status' => $r->status === 'completed' ? 'Full' : ($r->status === 'uncompleted' ? 'Part' : (string) $r->status),
-                'cheque_bank' => (string) $r->cheque_bank,
-                'cheque_ref' => (string) $r->cheque_reference,
-                'transfer_bank' => (string) $r->transfer_bank,
+                'payer' => (string) $r->payer,
+                'cheque_bank' => (string) $r->cheque_bank,           // the client's bank
+                'cheque_ref' => (string) $r->cheque_reference,       // cheque number
+                'cheque_into' => (string) $r->cheque_into,           // our account it was banked into
+                'transfer_bank' => (string) $r->transfer_bank,       // bank it came from
                 'transfer_ref' => (string) $r->transfer_reference,
+                'transfer_into' => (string) $r->transfer_into,       // our account it went into
+                'momo_ref' => (string) $r->momo_transactin_id,       // MoMo transaction ID
+                'momo_into' => (string) $r->momo_into,               // our MoMo wallet
                 'wht' => round((float) $r->wht_amount, 2),
                 'vat' => round((float) $r->vat7_value, 2),
                 'deductions' => round((float) $r->dAmount, 2),
@@ -814,7 +835,7 @@ class ReceiptReport
      *
      * @return array<int, list<string>>
      */
-    public function paidOnDates(int $fieldId): array
+    public function paidOnDates(?int $fieldId): array
     {
         [$a, $b] = $this->invoiceSpan();
         $rows = DB::table('receipt_allocations')
@@ -844,7 +865,7 @@ class ReceiptReport
      | Drill-downs (same window, same scope, same money definition)
      * ------------------------------------------------------------------ */
 
-    public function fieldClients(int $fieldId)
+    public function fieldClients(?int $fieldId)
     {
         return $this->base()->where('clients.field_id', $fieldId)
             ->selectRaw('clients.id, clients.business_name, clients.name, COUNT(*) as cnt, SUM(' . self::RECEIVED_SQL . ') as total')

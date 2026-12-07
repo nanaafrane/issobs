@@ -178,8 +178,8 @@
                             <td> {{$user->name}} </td>
                             <td> {{$user->email}} </td>
                             <td> {{$user->phone_number}} </td>
-                            <td> {{$user->department->name}} </td>
-                            <td> {{$user->role->name}} </td>
+                            <td> {{ $user->department?->name ?? '—' }} </td>
+                            <td> {{ $user->role?->name ?? '—' }} </td>
                             <td> {{$user->field?->name}} </td>
                             <td> {{$user->gender}} </td>
 

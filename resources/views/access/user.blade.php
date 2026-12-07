@@ -14,7 +14,7 @@
                 <small class="text-muted fs-6">
                     {{ $person->department?->name ?? 'No department' }} ·
                     @if($person->role)
-                        <a href="{{ route('access.role', $person->role) }}">{{ $person->role->name }}</a>
+                        @if($person->role)<a href="{{ route('access.role', $person->role) }}">{{ $person->role->name }}</a>@else<span class="text-danger">no role</span>@endif
                     @else
                         No role
                     @endif

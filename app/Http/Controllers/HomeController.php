@@ -60,7 +60,7 @@ class HomeController extends Controller
     public function showAllStaffs()
     {
         $this->authorize('viewAny', User::class);
-        $users = User::all();
+        $users = User::with(['department', 'role', 'field'])->get();
         $UsersCount = count($users);
         return view('users.index', compact('users', 'UsersCount'));
     }
