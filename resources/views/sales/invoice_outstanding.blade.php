@@ -18,7 +18,8 @@
             <div class="col-12">
                 <h3 class="card-header text-primary"> <i class="icon-base bx bx-receipt text-primary me-2"></i> Invoices Outstanding   @if (isset($month)) <strong> / For Month: {{  \Carbon\Carbon::parse($month)->format('F Y') }}</strong> @endif </h3>
             </div>
-        </div><br>
+        </div>
+        @include('partials.client_type_bar', ['typeCounts' => $typeCounts, 'typeSplit' => $typeSplit, 'key' => 'total', 'label' => 'Outstanding invoices'])<br>
 
         @if(isset($invoiceTotal) && isset($invoiceCount))
         <div class="row mb-4">
@@ -249,9 +250,9 @@
                                         <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
-                                        <td> {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @else
-                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @endif
                                         <td>
                                             @if($invoice->client?->status == 'terminated')
@@ -261,10 +262,10 @@
                                             @endif
                                         </td>
                                         <td> {{$invoice->client->phone_number}} </td>
-                                        <td> {{$invoice->client->field->name}} </td>
-                                        <td> {{$invoice->user->name}} </td>
+                                        <td> {{$invoice->client?->field?->name}} </td>
+                                        <td> {{$invoice->user?->name}} </td>
                                         <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                        <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                        <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                     
                                     
                                         <td>
@@ -377,9 +378,9 @@
                                         <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
-                                        <td> {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @else
-                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @endif
                                         <td>
                                             @if($invoice->client?->status == 'terminated')
@@ -389,10 +390,10 @@
                                             @endif
                                         </td>
                                         <td> {{$invoice->client->phone_number}} </td>
-                                        <td> {{$invoice->client->field->name}} </td>
-                                        <td> {{$invoice->user->name}} </td>
+                                        <td> {{$invoice->client?->field?->name}} </td>
+                                        <td> {{$invoice->user?->name}} </td>
                                         <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                        <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                        <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                     
                                     
                                         <td>
@@ -541,9 +542,9 @@
                                             <td> {{ invoice_no($invoice->id) }} </td>
                                             <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                             @if ($invoice->client->name === $invoice->client->business_name)
-                                            <td> {{$invoice->client->business_name}} </td>
+                                            <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                             @else
-                                            <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                            <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                             @endif
                                             <td>
                                                 @if($invoice->client?->status == 'terminated')
@@ -553,10 +554,10 @@
                                                 @endif
                                             </td>
                                             <td> {{$invoice->client->phone_number}} </td>
-                                            <td> {{$invoice->client->field->name}} </td>
-                                            <td> {{$invoice->user->name}} </td>
+                                            <td> {{$invoice->client?->field?->name}} </td>
+                                            <td> {{$invoice->user?->name}} </td>
                                             <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                            <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                            <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                         
                                         
                                             <td>
@@ -667,9 +668,9 @@
                                             <td> {{ invoice_no($invoice->id) }} </td>
                                             <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                             @if ($invoice->client->name === $invoice->client->business_name)
-                                            <td> {{$invoice->client->business_name}} </td>
+                                            <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                             @else
-                                            <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                            <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                             @endif
                                             <td>
                                                 @if($invoice->client?->status == 'terminated')
@@ -679,10 +680,10 @@
                                                 @endif
                                             </td>
                                             <td> {{$invoice->client->phone_number}} </td>
-                                            <td> {{$invoice->client->field->name}} </td>
-                                            <td> {{$invoice->user->name}} </td>
+                                            <td> {{$invoice->client?->field?->name}} </td>
+                                            <td> {{$invoice->user?->name}} </td>
                                             <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                            <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                            <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                         
                                         
                                             <td>
@@ -830,9 +831,9 @@
                                         <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
-                                        <td> {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @else
-                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @endif
                                         <td>
                                             @if($invoice->client?->status == 'terminated')
@@ -842,10 +843,10 @@
                                             @endif
                                         </td>
                                         <td> {{$invoice->client->phone_number}} </td>
-                                        <td> {{$invoice->client->field->name}} </td>
-                                        <td> {{$invoice->user->name}} </td>
+                                        <td> {{$invoice->client?->field?->name}} </td>
+                                        <td> {{$invoice->user?->name}} </td>
                                         <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                        <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                        <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                     
                                     
                                         <td>
@@ -958,9 +959,9 @@
                                         <td> {{ invoice_no($invoice->id) }} </td>
                                         <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                         @if ($invoice->client->name === $invoice->client->business_name)
-                                        <td> {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @else
-                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                        <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                         @endif
                                         <td>
                                             @if($invoice->client?->status == 'terminated')
@@ -970,10 +971,10 @@
                                             @endif
                                         </td>
                                         <td> {{$invoice->client->phone_number}} </td>
-                                        <td> {{$invoice->client->field->name}} </td>
-                                        <td> {{$invoice->user->name}} </td>
+                                        <td> {{$invoice->client?->field?->name}} </td>
+                                        <td> {{$invoice->user?->name}} </td>
                                         <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                        <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                        <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                     
                                     
                                         <td>
@@ -1122,9 +1123,9 @@
                                     <td> {{ invoice_no($invoice->id) }} </td>
                                     <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                     @if ($invoice->client->name === $invoice->client->business_name)
-                                    <td> {{$invoice->client->business_name}} </td>
+                                    <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                     @else
-                                    <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                    <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                     @endif
 
                                     <td>
@@ -1135,10 +1136,10 @@
                                             @endif
                                     </td>
                                     <td> {{$invoice->client->phone_number}} </td>
-                                    <td> {{$invoice->client->field->name}} </td>
-                                    <td> {{$invoice->user->name}} </td>
+                                    <td> {{$invoice->client?->field?->name}} </td>
+                                    <td> {{$invoice->user?->name}} </td>
                                     <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                    <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                    <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                 
                                 
                                     <td>
@@ -1249,9 +1250,9 @@
                                     <td> {{ invoice_no($invoice->id) }} </td>
                                     <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                     @if ($invoice->client->name === $invoice->client->business_name)
-                                    <td> {{$invoice->client->business_name}} </td>
+                                    <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                     @else
-                                    <td> {{$invoice->client->name}} {{$invoice->client->business_name}} </td>
+                                    <td> {{$invoice->client->name}} {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
                                     @endif
 
                                     <td>
@@ -1262,10 +1263,10 @@
                                             @endif
                                     </td>
                                     <td> {{$invoice->client->phone_number}} </td>
-                                    <td> {{$invoice->client->field->name}} </td>
-                                    <td> {{$invoice->user->name}} </td>
+                                    <td> {{$invoice->client?->field?->name}} </td>
+                                    <td> {{$invoice->user?->name}} </td>
                                     <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                    <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                    <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                 
                                 
                                     <td>

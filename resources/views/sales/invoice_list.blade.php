@@ -86,8 +86,9 @@
             <div class="row ">
                 <div class="col-12">
                     <div class="invoice-list-card card">
-                        <div class="card-header border-0 pb-1">
+                        <div class="card-header border-0 pb-1 d-flex flex-wrap gap-2 justify-content-between align-items-center">
                             <h4 class="mb-0 text-dark fw-bold">INVOICES</h4>
+                            <x-client-type-filter :counts="$typeCounts" />
                         </div>
                         <div class="card-body pt-0">
                             <div class="table-responsive text-normal-dark">
@@ -138,6 +139,7 @@
     @include('partials.dt_compact')
  
 <script>
+    const CLIENT_TYPE = @json($clientType);   // All / Standard / State switch
     $(function () {
         // invoice_month is always the 1st of a month, so MONTH pickers are the honest control:
         // a mid-month day picker could never match anything.
@@ -146,6 +148,7 @@
             type: 'month',
             presets: ['month', 'lastmonth', 'year'],
             exportUrl: '{{ route('invoice.export') }}',
+            extraParams: () => (CLIENT_TYPE ? { client_type: CLIENT_TYPE } : {}),
         });
  
         const table = $('#myTable').DataTable({
@@ -159,7 +162,7 @@
             // DtCompact.ajax: sends only searched columns, after ColumnControl adds them (partials/dt_compact).
             ajax: DtCompact.ajax({
                 url: $('#myTable').data('source'),
-                data: range.append,
+                data: function (d) { range.append(d); if (CLIENT_TYPE) d.client_type = CLIENT_TYPE; },
             }),
             order: [[7, 'desc']],
             columnControl: [{

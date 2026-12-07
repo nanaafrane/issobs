@@ -69,6 +69,7 @@ class DashboardContext
         public readonly ?array $fieldIds,     // null = every office
         public readonly ?array $allowedIds,   // null = every office (before the ?field filter)
         public readonly ?int $fieldId,        // the ?field filter, if any
+        public readonly ?string $clientType = null, // ?type=standard|state (App\Support\ClientType), null = all clients
     ) {
     }
 
@@ -87,7 +88,7 @@ class DashboardContext
             $fieldIds = $allowed === null ? $wanted : array_values(array_intersect($wanted, $allowed));
         }
 
-        return new self($user, $board, $period, $from, $to, $anchor, $fieldIds, $allowed, $fieldId);
+        return new self($user, $board, $period, $from, $to, $anchor, $fieldIds, $allowed, $fieldId, \App\Support\ClientType::fromRequest($request));
     }
 
     /**
@@ -102,14 +103,14 @@ class DashboardContext
             $fieldIds = $fieldIds === null ? $allowed : array_values(array_intersect($fieldIds, $allowed));
         }
 
-        return new self($this->user, $board, $this->period, $this->from, $this->to, $this->anchor, $fieldIds, $allowed, $this->fieldId);
+        return new self($this->user, $board, $this->period, $this->from, $this->to, $this->anchor, $fieldIds, $allowed, $this->fieldId, $this->clientType);
     }
 
     /** A copy of this context for another window (same user, board and offices). */
     public function withWindow(string $period, Carbon $from, Carbon $to, ?Carbon $anchor = null): self
     {
         return new self($this->user, $this->board, $period, $from->copy()->startOfDay(), $to->copy()->startOfDay(),
-            ($anchor ?? $from)->copy(), $this->fieldIds, $this->allowedIds, $this->fieldId);
+            ($anchor ?? $from)->copy(), $this->fieldIds, $this->allowedIds, $this->fieldId, $this->clientType);
     }
 
     /** [period, from, to, anchor] read from the request; bad or missing input gives this month. */
@@ -458,7 +459,19 @@ class DashboardContext
             ? ['period' => 'custom', 'from' => $this->from->toDateString(), 'to' => $this->to->toDateString()]
             : ['period' => $this->period, 'date' => $this->anchor->toDateString()];
 
-        return array_filter($q + ['field' => $this->fieldId], fn ($v) => $v !== null);
+        return array_filter($q + ['field' => $this->fieldId, 'type' => $this->clientType], fn ($v) => $v !== null);
+    }
+
+    /** Narrow a query with the clients table joined to the ?type= client type (null = all). */
+    public function applyClientType($query, string $column = 'clients.state_institution')
+    {
+        return \App\Support\ClientType::apply($query, $this->clientType, $column);
+    }
+
+    /** The same view for every client type (for the switch's counts and the split totals). */
+    public function allClientTypes(): self
+    {
+        return new self($this->user, $this->board, $this->period, $this->from, $this->to, $this->anchor, $this->fieldIds, $this->allowedIds, $this->fieldId, null);
     }
 
     /**

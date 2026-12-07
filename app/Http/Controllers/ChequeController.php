@@ -32,10 +32,12 @@ class ChequeController extends Controller
         }
         $scope = $fieldId ? [$fieldId] : $allowed;
 
-        $inHand = $this->book->inHand($scope);
+        $type = \App\Support\ClientType::fromRequest($request);
+        $allInHand = $this->book->inHand($scope);
+        [$inHand, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow($allInHand, ['cheque_amount']);
         $totals = ChequeBook::totals($inHand);
         $since = now()->subDays(60)->startOfDay();
-        $deposited = $this->book->deposited($scope, $since);
+        $deposited = $this->book->deposited($scope, $since, $type);
         $fields = $allowed === null ? Field::orderBy('name')->get() : Field::whereIn('id', $allowed ?: [0])->orderBy('name')->get();
         $banks = Bank::operating()->where('kind', 'bank')->orderBy('name')->get();
         $user = Auth::user();
@@ -45,7 +47,7 @@ class ChequeController extends Controller
             'reverse' => $user?->canDo('banking.reverse') ?? false,
         ];
 
-        return view('banks.cheques', compact('inHand', 'totals', 'deposited', 'since', 'fields', 'fieldId', 'banks', 'can'));
+        return view('banks.cheques', compact('inHand', 'totals', 'deposited', 'since', 'fields', 'fieldId', 'banks', 'can', 'typeSplit', 'typeCounts', 'type'));
     }
 
     /** Mark the ticked cheques deposited (one day, each into its receipt's bank unless one is chosen). */

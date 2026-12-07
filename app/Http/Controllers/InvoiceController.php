@@ -71,8 +71,8 @@ class InvoiceController extends Controller
             ->groupBy('invoices.status')->get();
 
         $topClients = (clone $base)
-            ->select('clients.id', 'clients.business_name', 'clients.name', DB::raw('SUM(invoices.total) as total'), DB::raw('COUNT(invoices.id) as cnt'))
-            ->groupBy('clients.id', 'clients.business_name', 'clients.name')
+            ->select('clients.id', 'clients.business_name', 'clients.name', 'clients.state_institution', DB::raw('SUM(invoices.total) as total'), DB::raw('COUNT(invoices.id) as cnt'))
+            ->groupBy('clients.id', 'clients.business_name', 'clients.name', 'clients.state_institution')
             ->orderByDesc('total')->limit(10)->get();
 
         $topIssuers = (clone $base)->join('users', 'users.id', '=', 'invoices.user_id')
@@ -87,12 +87,21 @@ class InvoiceController extends Controller
         $projection = ! in_array($period, \App\Support\PeriodPicker::MONTH_PERIODS, true) ? null : round(collect(range(1, 4))
             ->map(fn ($i) => (float) $this->reportBase($ctx->shifted($i))->sum('invoices.total'))->avg(), 2);
 
-        $outstanding = (new \App\Support\OutstandingInvoices($ctx->fieldIds, $ctx->from, $ctx->to))->summary();
+        $outstandingBook = new \App\Support\OutstandingInvoices($ctx->fieldIds, $ctx->from, $ctx->to, $ctx->clientType);
+        $outstanding = $outstandingBook->summary();
         $months = $ctx->monthsLabel();
+
+        // Standard vs state institutions (whatever the switch shows): invoiced and owed.
+        $typeSplit = \App\Support\ClientType::totalsByType($this->reportBase($ctx->allClientTypes())
+            ->selectRaw(\App\Support\ClientType::sql() . ' as client_type, COUNT(invoices.id) as cnt, SUM(invoices.total) as total')
+            ->groupBy(DB::raw(\App\Support\ClientType::sql()))->get(), ['total']);
+        $owedSplit = $outstandingBook->typeSplit();
+        $typeCounts = \App\Support\ClientType::counts($typeSplit);
 
         return view('sales.invoice_report', compact(
             'ctx', 'period', 'anchor', 'from', 'to', 'total', 'count', 'months',
-            'byField', 'byStatus', 'topClients', 'topIssuers', 'trend', 'projection', 'outstanding'
+            'byField', 'byStatus', 'topClients', 'topIssuers', 'trend', 'projection', 'outstanding',
+            'typeSplit', 'owedSplit', 'typeCounts'
         ));
     }
 
@@ -108,7 +117,8 @@ class InvoiceController extends Controller
         return Invoice::query()
             ->join('clients', 'clients.id', '=', 'invoices.client_id')
             ->whereBetween('invoices.invoice_month', $ctx->monthSpan())
-            ->when($ctx->fieldIds !== null, fn ($q) => $q->whereIn('clients.field_id', $ctx->fieldIds ?: [0]));
+            ->when($ctx->fieldIds !== null, fn ($q) => $q->whereIn('clients.field_id', $ctx->fieldIds ?: [0]))
+            ->tap(fn ($q) => $ctx->applyClientType($q));
     }
 
     /**
@@ -187,7 +197,11 @@ class InvoiceController extends Controller
      */
     public function index()
     {
-        return view('sales.invoice_list');
+        // Counts for the All / Standard / State switch.
+        $split = \App\Support\ClientType::totalsByType(Invoice::query()->leftJoin('clients', 'clients.id', '=', 'invoices.client_id')
+            ->selectRaw(\App\Support\ClientType::sql() . ' as client_type, COUNT(*) as cnt')->groupBy(DB::raw(\App\Support\ClientType::sql()))->get());
+
+        return view('sales.invoice_list', ['typeCounts' => \App\Support\ClientType::counts($split), 'clientType' => \App\Support\ClientType::fromRequest()]);
     }
 
        private const INVOICE_ORDER_COLUMNS = [
@@ -218,6 +232,7 @@ class InvoiceController extends Controller
                 'clients.business_name as client_business_name',
                 'clients.name as client_name',
                 'clients.phone_number',
+                'clients.state_institution',
                 'fields.name as field_name',
                 'users.name as staff_name',
             ])
@@ -236,6 +251,12 @@ class InvoiceController extends Controller
             $this->requestString($request, 'to'),
             true
         );
+
+        // All / Standard / State switch (?client_type=, sent by the list and its export).
+        $type = $this->requestString($request, 'client_type');
+        if (in_array($type, [\App\Support\ClientType::STANDARD, \App\Support\ClientType::STATE], true)) {
+            \App\Support\ClientType::apply($query, $type);
+        }
  
         $search = trim((string) $this->requestString($request, 'search.value'));
         if ($search !== '') {
@@ -358,7 +379,7 @@ class InvoiceController extends Controller
                 'row_number' => '',
                 'invoice_id' => $invoice->id,
                 'invoice_month' => $invoice->invoice_month ? Carbon::parse($invoice->invoice_month)->format('F, Y') : '',
-                'client_name' => $clientName,
+                'client_name' => e($clientName) . (\App\Support\ClientType::isState($invoice) ? ' <span class="badge bg-label-danger" title="State institution">State</span>' : ''),
                 'phone_number' => $invoice->phone_number,
                 'field_name' => $invoice->field_name,
                 'staff_name' => $invoice->staff_name,
@@ -388,7 +409,7 @@ class InvoiceController extends Controller
         $this->invoiceListOrder($query, $request);
  
         $headings = [
-            'Invoice No.', 'Invoice Month', 'Client', 'Phone', 'Field Office', 'Staff',
+            'Invoice No.', 'Invoice Month', 'Client', 'Client type', 'Phone', 'Field Office', 'Staff',
             'Date Created', 'Due Date', 'Amount', 'Status',
         ];
  
@@ -397,6 +418,7 @@ class InvoiceController extends Controller
                 invoice_prefix() . $i->id,
                 $i->invoice_month ? Carbon::parse($i->invoice_month)->format('F Y') : '',
                 trim((string) ($i->client_business_name ?: $i->client_name)),
+                \App\Support\ClientType::SHORT[\App\Support\ClientType::of($i)],
                 $i->phone_number,
                 $i->field_name,
                 $i->staff_name,
@@ -924,12 +946,12 @@ class InvoiceController extends Controller
 
     public function dashboardInvoiceWithOutstanding()
     {
-        $reportInvoices = Invoice::with('client')->whereIn('status', ['unpaid', 'uncompleted'])->get();
+        [$reportInvoices, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Invoice::with('client')->whereIn('status', ['unpaid', 'uncompleted'])->get(), ['total']);
         $reportPinvoices = $reportInvoices->filter(fn ($i) => $i->balance > 0 && $i->status === 'uncompleted')->values();
         // Invoices grouped by age (0-30 days, 31-60 days, 61-90 days, 90+ days)
         $reportInvoicesAging = $this->groupInvoicesByAging($reportInvoices);
 
-        return view('sales.invoice_outstanding', compact('reportInvoices', 'reportPinvoices', 'reportInvoicesAging')
+        return view('sales.invoice_outstanding', compact('reportInvoices', 'reportPinvoices', 'reportInvoicesAging', 'typeSplit', 'typeCounts')
             + $this->outstandingByOffice($reportInvoices));
     }
 
@@ -937,14 +959,14 @@ class InvoiceController extends Controller
     public function searchOutstandingInvoices(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month)->format('Y-m-d');
-        $reportInvoices = Invoice::with('client')->whereIn('status', ['unpaid', 'uncompleted'])->where('invoice_month', $month)->get();
+        [$reportInvoices, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Invoice::with('client')->whereIn('status', ['unpaid', 'uncompleted'])->where('invoice_month', $month)->get(), ['total']);
         $reportPinvoices = $reportInvoices->filter(fn ($i) => $i->balance > 0 && $i->status === 'uncompleted')->values();
         $invoiceTotal = $reportInvoices->sum('total');
         $invoiceCount = $reportInvoices->count();
         // The page shows them by age too (this search used to crash: it never passed them).
         $reportInvoicesAging = $this->groupInvoicesByAging($reportInvoices);
 
-        return view('sales.invoice_outstanding', compact('reportPinvoices', 'month', 'reportInvoices', 'invoiceTotal', 'invoiceCount', 'reportInvoicesAging')
+        return view('sales.invoice_outstanding', compact('reportPinvoices', 'month', 'reportInvoices', 'invoiceTotal', 'invoiceCount', 'reportInvoicesAging', 'typeSplit', 'typeCounts')
             + $this->outstandingByOffice($reportInvoices));
     }
 
@@ -965,9 +987,9 @@ class InvoiceController extends Controller
 
     public function dashboardPartPaymentOutstanding()
     {
-        $reportInvoices = Invoice::with('client')->where('balance', '>', 0.00)->where('status', 'uncompleted')->get();
+        [$reportInvoices, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Invoice::with('client')->where('balance', '>', 0.00)->where('status', 'uncompleted')->get(), ['balance']);
 
-        return view('sales.part_payment_outstanding', compact('reportInvoices') + $this->officeGroups($reportInvoices, [
+        return view('sales.part_payment_outstanding', compact('reportInvoices', 'typeSplit', 'typeCounts') + $this->officeGroups($reportInvoices, [
             'total' => fn ($rows) => $rows->sum('balance'),
             'count' => fn ($rows) => $rows->count(),
         ]));
@@ -977,11 +999,11 @@ class InvoiceController extends Controller
     public function searchPartPaymentOutstanding(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month)->format('Y-m-d');
-        $reportInvoices = Invoice::with('client')->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get();
+        [$reportInvoices, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Invoice::with('client')->where('balance', '>', 0.00)->where('status', 'uncompleted')->where('invoice_month', $month)->get(), ['balance']);
         $invoiceTotal = $reportInvoices->sum('balance');
         $invoiceCount = $reportInvoices->count();
 
-        return view('sales.part_payment_outstanding', compact('reportInvoices', 'month', 'invoiceTotal', 'invoiceCount') + $this->officeGroups($reportInvoices, [
+        return view('sales.part_payment_outstanding', compact('reportInvoices', 'month', 'invoiceTotal', 'invoiceCount', 'typeSplit', 'typeCounts') + $this->officeGroups($reportInvoices, [
             'total' => fn ($rows) => $rows->sum('balance'),
             'count' => fn ($rows) => $rows->count(),
         ]));

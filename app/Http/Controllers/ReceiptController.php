@@ -90,6 +90,8 @@ class ReceiptController extends Controller
             'topCollectors' => $report->topCollectors(),
             'trend' => $report->trend(),
             'projection' => $report->projection(),
+            'typeSplit' => $split = $report->typeSplit(),
+            'typeCounts' => \App\Support\ClientType::counts($split),
         ]);
     }
 
@@ -248,11 +250,12 @@ class ReceiptController extends Controller
         // Head office: every approved receipt. Everyone else: their office and its sub-offices
         // (App\Support\Offices; this used to be one branch per office name).
         $only = $this->receiptOfficeIds();
-        $receipts = Receipt::with('client')->where('ho_status', 'approved')
+        [$receipts, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with('client')->where('ho_status', 'approved')
             ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
-            ->get();
+            ->get(), ['total']);
+        $clientType = \App\Support\ClientType::fromRequest();
 
-        return view('sales.receipt_list', compact('receipts') + $this->officeTotals($receipts, 'total'));
+        return view('sales.receipt_list', compact('receipts', 'typeSplit', 'typeCounts', 'clientType') + $this->officeTotals($receipts, 'total'));
     }
 
 
@@ -331,7 +334,7 @@ class ReceiptController extends Controller
                 'receipts.dAmount', 'receipts.other_payment_amnt', 'receipts.wht_amount',
                 'receipts.vat7_value', 'receipts.advance_payment', 'receipts.status',
                 'invoices.invoice_month', 'invoices.total as invoice_total',
-                'clients.business_name as client_business_name', 'clients.name as client_name',
+                'clients.business_name as client_business_name', 'clients.name as client_name', 'clients.state_institution',
                 'clients.phone_number', 'fields.name as field_name', 'users.name as staff_name',
             ])
             // How many invoices this receipt paid (more than one for multi-invoice receipts).
@@ -364,6 +367,12 @@ class ReceiptController extends Controller
             $this->requestString($request, 'from'),
             $this->requestString($request, 'to')
         );
+
+        // All / Standard / State switch (?client_type=, sent by the list and its export).
+        $type = $this->requestString($request, 'client_type');
+        if (in_array($type, [\App\Support\ClientType::STANDARD, \App\Support\ClientType::STATE], true)) {
+            \App\Support\ClientType::apply($query, $type);
+        }
  
         // Global search box.
         $globalSearch = trim((string) $this->requestString($request, 'search.value'));
@@ -500,7 +509,7 @@ class ReceiptController extends Controller
                     ? 'Advance'
                     : invoice_prefix() . $receipt->invoice_id . ((int) $receipt->invoice_count > 1 ? ' +' . ((int) $receipt->invoice_count - 1) . ' more' : ''),
                 'invoice_month' => $receipt->invoice_month ? Carbon::parse($receipt->invoice_month)->format('F, Y') : '',
-                'client_name' => $clientName, 'phone_number' => $receipt->phone_number,
+                'client_name' => e($clientName) . (\App\Support\ClientType::isState($receipt) ? ' <span class="badge bg-label-danger" title="State institution">State</span>' : ''), 'phone_number' => $receipt->phone_number,
                 'field_name' => $receipt->field_name, 'staff_name' => $receipt->staff_name,
                 'created_at' => $createdCell,
                 'invoice_total' => number_format((float) $receipt->invoice_total, 2),
@@ -537,7 +546,7 @@ class ReceiptController extends Controller
         $this->receiptListOrder($query, $request);
  
         $headings = [
-            'Receipt No.', 'Receipt Date', 'Invoice No.', 'Invoice Month', 'Client', 'Phone', 'Field Office',
+            'Receipt No.', 'Receipt Date', 'Invoice No.', 'Invoice Month', 'Client', 'Client type', 'Phone', 'Field Office',
             'Staff', 'Date Created', 'Invoice Amount', 'Paid', 'Cheque Bank', 'Cheque Ref', 'Cheque Amount',
             'Transfer Bank', 'Transfer Ref', 'Transfer Amount', 'MoMo', 'Cash', 'Deductions', 'Other Payment',
             'WHT', 'VAT 7%', 'Balance', 'Advance', 'Status',
@@ -554,7 +563,7 @@ class ReceiptController extends Controller
                 $day($r->receipt_month),
                 invoice_prefix() . $r->invoice_id,
                 $r->invoice_month ? Carbon::parse($r->invoice_month)->format('F Y') : '',
-                $client, $r->phone_number, $r->field_name, $r->staff_name,
+                $client, \App\Support\ClientType::SHORT[\App\Support\ClientType::of($r)], $r->phone_number, $r->field_name, $r->staff_name,
                 $r->created_at ? Carbon::parse($r->created_at)->format('Y-m-d H:i') : '',
                 (float) $r->invoice_total, (float) $r->total,
                 $r->cheque_bank, $r->cheque_reference, (float) $r->cheque_amount,
@@ -738,9 +747,9 @@ class ReceiptController extends Controller
     /** Voided receipts, with reason, who and when. */
     public function voided()
     {
-        $voids = ReceiptVoid::with(['client', 'voidedBy'])->latest()->get();
+        [$voids, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(ReceiptVoid::with(['client', 'voidedBy'])->latest()->get(), ['amount']);
 
-        return view('sales.receipt_voided', compact('voids'));
+        return view('sales.receipt_voided', compact('voids', 'typeSplit', 'typeCounts'));
     }
 
     /**
@@ -864,11 +873,11 @@ class ReceiptController extends Controller
     public function receiptSearch(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month);
-        $reportReceipt = Receipt::with(['client.field', 'invoice', 'user'])->whereMonth('receipt_month', $month->month)->get();
+        [$reportReceipt, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with(['client.field', 'invoice', 'user'])->whereMonth('receipt_month', $month->month)->get(), ['total']);
         $reportReceiptCount = count($reportReceipt);
         $reportReceiptTotal = $reportReceipt->sum('total');
 
-        return view('sales.receipt_dashboard_search', compact('reportReceipt', 'reportReceiptCount', 'month', 'reportReceiptTotal')
+        return view('sales.receipt_dashboard_search', compact('reportReceipt', 'reportReceiptCount', 'month', 'reportReceiptTotal', 'typeSplit', 'typeCounts')
             + $this->officeTotals($reportReceipt, 'total'));
     }
 
@@ -876,11 +885,12 @@ class ReceiptController extends Controller
     public function receiptListSearch(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month);
-        $receipts = Receipt::with('client')->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get();
+        [$receipts, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with('client')->whereMonth('receipt_month', $month->month)->where('ho_status', 'approved')->get(), ['total']);
         $reportReceiptCount = count($receipts);
         $reportReceiptTotal = $receipts->sum('total');
+        $clientType = \App\Support\ClientType::fromRequest();
 
-        return view('sales.receipt_list', compact('receipts', 'reportReceiptCount', 'reportReceiptTotal', 'month')
+        return view('sales.receipt_list', compact('receipts', 'reportReceiptCount', 'reportReceiptTotal', 'month', 'typeSplit', 'typeCounts', 'clientType')
             + $this->officeTotals($receipts, 'total'));
     }
 
@@ -891,12 +901,12 @@ class ReceiptController extends Controller
         $month = Carbon::parse($request->month);
         $only = $this->receiptOfficeIds();
 
-        $receipts = Receipt::with('client')->whereMonth('receipt_month', $month->month)
+        [$receipts, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with('client')->whereMonth('receipt_month', $month->month)
             ->where(fn ($q) => $q->where('ho_status', '!=', 'approved')->orWhereNull('ho_status'))
             ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
-            ->get();
+            ->get(), ['total']);
 
-        return view('sales.receipt_pending', compact('receipts', 'month') + $this->officeTotals($receipts, 'total'));
+        return view('sales.receipt_pending', compact('receipts', 'month', 'typeSplit', 'typeCounts') + $this->officeTotals($receipts, 'total'));
     }
 
 
@@ -908,9 +918,9 @@ class ReceiptController extends Controller
      */
     private function paymentModeView(string $view, string $column, string $listVar)
     {
-        $all = Receipt::with(['client.field', 'invoice', 'user'])->where($column, '>', 0.00)->get();
+        [$all, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with(['client.field', 'invoice', 'user'])->where($column, '>', 0.00)->get(), [$column]);
 
-        return view($view, [$listVar => $all] + $this->officeTotals($all, $column));
+        return view($view, [$listVar => $all, 'typeSplit' => $typeSplit, 'typeCounts' => $typeCounts, 'typeKey' => $column] + $this->officeTotals($all, $column));
     }
 
     /**
@@ -951,9 +961,9 @@ class ReceiptController extends Controller
 
     public function dashboardWHTPayment()
     {
-        $whtAmountReceipt = Receipt::with(['client.field', 'invoice', 'user'])->where('amount_received', '>', 0.00)->get();
+        [$whtAmountReceipt, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with(['client.field', 'invoice', 'user'])->where('amount_received', '>', 0.00)->get(), ['wht_amount']);
 
-        return view('sales.receipt_whtAmount', compact('whtAmountReceipt') + $this->officeGroupsFor('receipts', $whtAmountReceipt, [
+        return view('sales.receipt_whtAmount', compact('whtAmountReceipt', 'typeSplit', 'typeCounts') + $this->officeGroupsFor('receipts', $whtAmountReceipt, [
             'amountReceived' => fn ($rows) => $rows->sum('amount_received'),
             'wHTAmount' => fn ($rows) => $rows->sum('wht_amount'),
         ]));
@@ -963,12 +973,12 @@ class ReceiptController extends Controller
     public function searchReceiptsWHTPayment(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month);
-        $whtAmountReceipt = Receipt::with(['client.field', 'invoice', 'user'])->where('amount_received', '>', 0.00)
-            ->whereMonth('receipt_month', $month->month)->get();
+        [$whtAmountReceipt, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with(['client.field', 'invoice', 'user'])->where('amount_received', '>', 0.00)
+            ->whereMonth('receipt_month', $month->month)->get(), ['wht_amount']);
         $whtAmountReceiptWHTamount = $whtAmountReceipt->sum('wht_amount');
         $whtAmountReceiptAmountReceived = $whtAmountReceipt->sum('amount_received');
 
-        return view('sales.receipt_whtAmount', compact('whtAmountReceipt', 'month', 'whtAmountReceiptWHTamount', 'whtAmountReceiptAmountReceived')
+        return view('sales.receipt_whtAmount', compact('whtAmountReceipt', 'month', 'whtAmountReceiptWHTamount', 'whtAmountReceiptAmountReceived', 'typeSplit', 'typeCounts')
             + $this->officeGroupsFor('receipts', $whtAmountReceipt, [
                 'amountReceived' => fn ($rows) => $rows->sum('amount_received'),
                 'wHTAmount' => fn ($rows) => $rows->sum('wht_amount'),
@@ -1018,12 +1028,12 @@ class ReceiptController extends Controller
         // Not yet approved by head office. Head office sees every office; everyone else their
         // office and its sub-offices (App\Support\Offices; this used to be one branch per office
         // name, and its ungrouped orWhere pulled in every office's receipts).
-        $receipts = Receipt::with('client')
+        [$receipts, $typeSplit, $typeCounts] = \App\Support\ClientType::narrow(Receipt::with('client')
             ->where(fn ($q) => $q->where('ho_status', '!=', 'approved')->orWhereNull('ho_status'))
             ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
-            ->get();
+            ->get(), ['total']);
 
-        return view('sales.receipt_pending', compact('receipts') + $this->officeTotals($receipts, 'total'));
+        return view('sales.receipt_pending', compact('receipts', 'typeSplit', 'typeCounts') + $this->officeTotals($receipts, 'total'));
     }
 
     public function receiptChannels(Request $request)

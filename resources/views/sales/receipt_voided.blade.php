@@ -10,6 +10,7 @@
         <p class="text-muted">Receipts are never removed without a trace: each voided receipt, and each one deleted before head office approved it, is kept here with the reason. Its payments were reversed on the day shown. Open one to see everything it recorded: how it was paid, references, the invoices it paid, and the bank and ledger reversals.</p>
 
         @include('flash-messages')
+        @include('partials.client_type_bar', ['typeCounts' => $typeCounts, 'typeSplit' => $typeSplit, 'key' => 'amount', 'label' => 'Voided'])
 
         <div class="card">
             <div class="table-responsive">
@@ -33,7 +34,7 @@
                             <td><a href="{{ route('receipt.voided.show', $v) }}"><strong>{{ receipt_no($v->receipt_id) }}</strong></a></td>
                             <td>
                                 @if($v->client)
-                                    <a href="{{ route('receipt.voided.show', $v) }}">{{ $v->client->business_name ?: $v->client->name }}</a>
+                                    <a href="{{ route('receipt.voided.show', $v) }}">{{ $v->client->business_name ?: $v->client->name }}</a><x-client-type-badge :client="$v->client" />
                                 @endif
                             </td>
                             <td>{{ !empty($r['receipt_month']) ? \Carbon\Carbon::parse($r['receipt_month'])->format('d M Y') : '' }}</td>

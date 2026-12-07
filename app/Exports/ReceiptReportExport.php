@@ -74,7 +74,9 @@ class ReceiptReportExport implements WithMultipleSheets
         $r = $this->report;
 
         return [
-            'Receipts dated ' . $r->label() . ($r->hasInvoiceFilter() ? ' that paid ' . $r->invoiceFilterLabel() : '') . ' · head-office approved · downloaded ' . now()->format('d M Y H:i'),
+            'Receipts dated ' . $r->label() . ($r->hasInvoiceFilter() ? ' that paid ' . $r->invoiceFilterLabel() : '')
+                . ($r->clientType ? ' · ' . \App\Support\ClientType::LABELS[$r->clientType] . ' only' : '')
+                . ' · head-office approved · downloaded ' . now()->format('d M Y H:i'),
         ];
     }
 
@@ -88,6 +90,7 @@ class ReceiptReportExport implements WithMultipleSheets
             'Receipt no.' => ['no', null, 13, false],
             'Field office' => ['office', null, 16, false],
             'Client' => ['client', null, 32, false],
+            'Client type' => [fn ($r) => \App\Support\ClientType::SHORT[($r['client_type'] ?? null) === \App\Support\ClientType::STATE ? \App\Support\ClientType::STATE : \App\Support\ClientType::STANDARD], null, 11, false],
             'Payer' => ['payer', null, 22, false],
             'Invoices paid' => ['invoice_nos', null, 22, false],
             'Invoice month' => ['invoice_months', null, 14, false],
@@ -108,6 +111,23 @@ class ReceiptReportExport implements WithMultipleSheets
         $value = fn ($spec, $r) => is_callable($spec) ? $spec($r) : ($r[$spec] ?? null);
 
         $out = $rows->map(fn ($r) => array_map(fn ($c) => $value($c[0], $r), array_values($columns)))->all();
+
+        // Standard / state subtotals (when the sheet has both).
+        $subtotals = [];
+        $byType = $rows->groupBy(fn ($r) => ($r['client_type'] ?? null) === \App\Support\ClientType::STATE ? \App\Support\ClientType::STATE : \App\Support\ClientType::STANDARD);
+        if ($byType->count() > 1) {
+            foreach ([\App\Support\ClientType::STANDARD, \App\Support\ClientType::STATE] as $type) {
+                $these = $byType[$type];
+                $line = [];
+                $j = 0;
+                foreach ($columns as [$key, , , $totalled]) {
+                    $j++;
+                    $line[] = $j === 1 ? \App\Support\ClientType::LABELS[$type] . ' (' . $these->count() . ')'
+                        : ($totalled ? round((float) $these->sum(fn ($r) => (float) $value($key, $r)), 2) : null);
+                }
+                $subtotals[] = $line;
+            }
+        }
         $total = [];
         $formats = [];
         $widths = [];
@@ -122,7 +142,7 @@ class ReceiptReportExport implements WithMultipleSheets
             $widths[$i] = $width;
         }
 
-        return new TableSheet($title, $intro, array_keys($columns), $out, $total, $formats, $widths);
+        return new TableSheet($title, $intro, array_keys($columns), $out, $total, $formats, $widths, $subtotals);
     }
 
     /**

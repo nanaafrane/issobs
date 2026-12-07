@@ -135,6 +135,7 @@ class CategoryController extends Controller
                 'clients.name',
                 'clients.business_name',
                 'clients.phone_number',
+                'clients.state_institution',
                 'fields.name as field_name',
                 'categories.id as category_row_id',
                 'categories.name as category_name',
@@ -173,6 +174,12 @@ class CategoryController extends Controller
         $payment = $this->requestString($request, 'payment');
         if ($payment !== null && isset(ClientInvoiceStatus::RECORD_LABELS[$payment])) {
             $this->wherePaymentRecord($query, $payment, $this->resolveMonth($request));
+        }
+
+        // Client type: standard / state institutions.
+        $type = $this->requestString($request, 'client_type');
+        if (in_array($type, [\App\Support\ClientType::STANDARD, \App\Support\ClientType::STATE], true)) {
+            \App\Support\ClientType::apply($query, $type);
         }
 
         // Field office (0 = clients with no field office)
@@ -428,7 +435,8 @@ class CategoryController extends Controller
                 'client_id'    => (int) $client->id,
                 // Opens the employees panel (the checkbox column still handles selection).
                 'client_name'  => '<a href="#" class="js-client-open fw-semibold" data-id="' . (int) $client->id
-                    . '" data-name="' . e($label) . '" title="Show employees and salaries">' . e($label) . '</a>',
+                    . '" data-name="' . e($label) . '" title="Show employees and salaries">' . e($label) . '</a>'
+                    . (\App\Support\ClientType::isState($client) ? ' <span class="badge bg-label-danger" title="State institution">State</span>' : ''),
                 'phone_number' => e((string) $client->phone_number),
                 'field_name'   => e((string) $client->field_name),
                 'category'     => $category,

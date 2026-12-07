@@ -83,8 +83,14 @@
             <div class="row ">
                 <div class="col-12">
                     <div class="card">
-                        <div class="card-header">
-                            <h4>RECEIPT</h4>
+                        <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                            <h4 class="mb-0">RECEIPT</h4>
+                            @isset($typeCounts)
+                                <div class="d-flex flex-wrap align-items-center gap-3">
+                                    @unless($clientType)<x-client-type-split :split="$typeSplit" key="total" money />@endunless
+                                    <x-client-type-filter :counts="$typeCounts" />
+                                </div>
+                            @endisset
                         </div>
                         <div class="card-header">
                             <div class="table-responsive text-normal-dark">
@@ -153,12 +159,14 @@
     @include('partials.dt_compact')
  
 <script>
+    const CLIENT_TYPE = @json($clientType ?? null);   // All / Standard / State switch
     // 1. Mount BEFORE creating the table: it inserts the bar above the table.
     const range = DtRange.mount('#myTable', {
         label: 'Receipt date',
         type: 'date',
         presets: ['today', 'week', 'month', 'lastmonth', 'year'],
         exportUrl: '{{ route('receipt.export') }}',
+        extraParams: () => (CLIENT_TYPE ? { client_type: CLIENT_TYPE } : {}),
     });
  
     // 2. Send the range with every request.
@@ -170,7 +178,7 @@
         // DtCompact.ajax: sends only searched columns, after ColumnControl adds them (partials/dt_compact).
         ajax: DtCompact.ajax({
             url: $('#myTable').data('source'),
-            data: range.append,
+            data: function (d) { range.append(d); if (CLIENT_TYPE) d.client_type = CLIENT_TYPE; },
         }),
         order: [[8, 'desc']],
         columnControl: [{

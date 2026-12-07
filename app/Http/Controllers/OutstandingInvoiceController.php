@@ -26,7 +26,7 @@ class OutstandingInvoiceController extends Controller
     public function index(Request $request)
     {
         $ctx = DashboardContext::fromRequest($request, $request->user(), DashboardContext::ACCOUNTS);
-        $book = new OutstandingInvoices($ctx->fieldIds, $ctx->from, $ctx->to);
+        $book = new OutstandingInvoices($ctx->fieldIds, $ctx->from, $ctx->to, $ctx->clientType);
         $status = array_key_exists((string) $request->input('status'), OutstandingInvoices::STATUSES) ? (string) $request->input('status') : null;
         $clientId = $request->integer('client') ?: null;
 
@@ -44,6 +44,8 @@ class OutstandingInvoiceController extends Controller
             'book' => $book,
             'rows' => $rows,
             'summary' => $book->summary(),
+            'typeSplit' => $split = $book->typeSplit(),
+            'typeCounts' => \App\Support\ClientType::counts($split),
             'offices' => $book->byOffice(),
             'status' => $status,
             'clientId' => $clientId,

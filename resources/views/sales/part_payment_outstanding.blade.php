@@ -20,7 +20,8 @@
             <div class="col-12">
                 <h3 class="card-header text-primary"> <i class="icon-base bx bx-receipt text-primary me-2"></i> Balance Outstanding  @if (isset($month)) <strong> / For Month: {{  \Carbon\Carbon::parse($month)->format('F Y') }}</strong> @endif </h3>
             </div>
-        </div><br>
+        </div>
+        @include('partials.client_type_bar', ['typeCounts' => $typeCounts, 'typeSplit' => $typeSplit, 'key' => 'balance', 'label' => 'Part-payment balance'])<br>
 
         @if(isset($invoiceTotal) && isset($invoiceCount))
         <div class="row mb-4">
@@ -87,6 +88,7 @@
         <div class="row">
             <form action="/searchPartPaymentOutstanding" method="GET">
                 @csrf
+                @if(\App\Support\ClientType::fromRequest())<input type="hidden" name="type" value="{{ \App\Support\ClientType::fromRequest() }}">@endif
                 <div class="col">
 
                     <label for="" class="form-label"> <strong>   CHOOSE A MONTH TO SEARCH </strong> </label> <br>
@@ -132,11 +134,11 @@
                                 <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                 <td> {{$invoice->client->name}}</td>
                                 <td> {{$invoice->client->phone_number}} </td>
-                                <td> {{$invoice->client->business_name}} </td>
-                                <td> {{$invoice->client->field->name}} </td>
-                                <td> {{$invoice->user->name}} </td>
+                                <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
+                                <td> {{$invoice->client?->field?->name}} </td>
+                                <td> {{$invoice->user?->name}} </td>
                                 <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                 <td> GH&#x20B5; {{number_format($invoice->balance,2)}} </td>
                             @if($invoice->status == 'completed')
                             <td><span class="badge bg-label-success">{{$invoice->status}}</span></td>
@@ -158,11 +160,11 @@
                                 <td> {{ $invoice->invoice_month?->format('F, Y') }}</td>
                                 <td> {{$invoice->client->name}}</td>
                                 <td> {{$invoice->client->phone_number}} </td>
-                                <td> {{$invoice->client->business_name}} </td>
-                                <td> {{$invoice->client->field->name}} </td>
-                                <td> {{$invoice->user->name}} </td>
+                                <td> {{$invoice->client->business_name}} <x-client-type-badge :client="$invoice->client" /></td>
+                                <td> {{$invoice->client?->field?->name}} </td>
+                                <td> {{$invoice->user?->name}} </td>
                                 <td> {{$invoice->created_at->format('F l d, Y, H:i A')}} </td>
-                                <td> {{$invoice->due_date->diffForHumans()}} </td>
+                                <td> {{$invoice->due_date?->diffForHumans()}} </td>
                                 <td> GH&#x20B5; {{number_format($invoice->balance,2)}} </td>
                             @if($invoice->status == 'completed')
                             <td><span class="badge bg-label-success">{{$invoice->status}}</span></td>

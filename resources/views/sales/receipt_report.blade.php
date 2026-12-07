@@ -82,6 +82,7 @@
 
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <h4 class="mb-0"><i class="bx bx-bar-chart-alt-2"></i> Receipts report</h4>
+            <x-client-type-filter :counts="$typeCounts" class="ms-lg-auto" />
             <a href="{{ url('receipt-report') . '?' . http_build_query($report->query() + ['export' => 'xlsx']) }}" class="btn btn-sm btn-success"
                title="Field office details for every office (all together, then one sheet each), every receipt with its payment details, and a sheet per payment mode, for the dates shown">
                 <i class="bx bx-spreadsheet me-1"></i> Download Excel
@@ -147,6 +148,7 @@
                 <div class="label">Money received</div>
                 <div class="value">{{ $ghs($t->received) }}</div>
                 <div class="sub">{!! $delta($t->received, $prevTotals->received) !!}</div>
+                @unless($report->clientType)<x-client-type-split :split="$typeSplit" key="received" money />@endunless
             </div></div>
             <div class="col-lg-3 col-sm-6"><div class="rep-kpi">
                 <div class="label">Receipts</div>
@@ -384,7 +386,7 @@
                                 @forelse($rows as $row)
                                 @php $name = $type === 'client' ? ($row->business_name ?: $row->name) : $row->name; @endphp
                                 <tr @if($row->id) class="rcpt-drill-row" data-type="{{ $type }}" data-{{ $type }}-id="{{ $row->id }}" title="Show the breakdown" @endif>
-                                    <td>{{ $name }}</td><td class="text-end">{{ $row->cnt }}</td><td class="text-end">{{ $n($row->total) }}</td><td class="text-end text-muted">{{ $pct($row->total, $t->received) }}</td>
+                                    <td>{{ $name }}@if($type === 'client')<x-client-type-badge :client="$row" />@endif</td><td class="text-end">{{ $row->cnt }}</td><td class="text-end">{{ $n($row->total) }}</td><td class="text-end text-muted">{{ $pct($row->total, $t->received) }}</td>
                                 </tr>
                                 @empty
                                 <tr><td colspan="4" class="text-muted text-center py-3">No receipts in this period.</td></tr>
@@ -682,7 +684,7 @@
             const num = v => ({ text: v, cls: 'text-end' });
             exportNode.disabled = !renderRcptModalTable(
                 ['Client', { text: 'Status', cls: '' }, 'Receipts', 'Received', 'Invoices', menLabel, 'Billed', 'Paid #', 'Paid', 'Owing #', 'Outstanding', { text: 'Paid on', cls: '' }],
-                rows.map(c => [c.client || c.business_name || c.name || '–',
+                rows.map(c => [withType(c.client || c.business_name || c.name || '–', c.client_type),
                     { html: `<span class="rcpt-status ${esc(c.status)}">${esc(STATUS_BADGE[c.status] || '')}</span>` },
                     num(fmtInt(c.entries)), num(fmtMoney(c.total)), num(fmtInt(c.invoices)), num(fmtInt(c.men)), num(fmtMoney(c.billed)),
                     num(fmtInt(c.paid_cnt)), { text: fmtMoney(c.paid_amt), cls: 'text-end text-success' },
@@ -695,6 +697,8 @@
         }
 
         // "Paid on": receipt dates that settled the client's invoices; the first three, then "+N".
+        // Client name with a "State" badge for state institutions.
+        const withType = (name, type) => ({ html: esc(name) + (type === 'state' ? ' <span class="badge bg-label-danger" title="State institution">State</span>' : ''), cls: '' });
         const fmtDay = d => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
         function paidOnCell(dates) {
             const list = Array.isArray(dates) ? dates : [];
@@ -790,7 +794,7 @@
             exportNode.innerHTML = '<i class="bx bx-spreadsheet me-1"></i> Export Excel' + (mode ? ' (' + esc(MODE_LABELS[mode]) + ')' : '');
 
             const num = v => ({ text: v, cls: 'text-end' });
-            const base = r => [{ text: fmtDay(r.date), cls: 'text-nowrap' }, { text: r.no, cls: 'text-nowrap' }, { text: r.client, cls: '' }, { text: r.invoices || '–', cls: 'small' }];
+            const base = r => [{ text: fmtDay(r.date), cls: 'text-nowrap' }, { text: r.no, cls: 'text-nowrap' }, withType(r.client, r.client_type), { text: r.invoices || '–', cls: 'small' }];
             const baseHead = [{ text: 'Date', cls: '' }, { text: 'Receipt', cls: '' }, { text: 'Client', cls: '' }, { text: 'Invoices paid', cls: '' }];
             let head, body, foot;
             if (!mode) {

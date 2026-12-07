@@ -77,10 +77,12 @@ class ClientAccountController extends Controller
             abort(403);
         }
 
-        $report = $aging->build($fieldIds);
+        $type = \App\Support\ClientType::fromRequest($request);
+        $report = $aging->build($fieldIds, null, $type);
         $fields = $allowed === null ? Field::orderBy('name')->get() : Field::whereIn('id', $allowed)->orderBy('name')->get();
+        $typeCounts = \App\Support\ClientType::counts($report['split']);
 
-        return view('receivables.aged', compact('report', 'fields', 'fieldId'));
+        return view('receivables.aged', compact('report', 'fields', 'fieldId', 'type', 'typeCounts'));
     }
 
     /** Aged receivables, one client: only the invoices they still owe on. */

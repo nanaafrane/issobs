@@ -32,8 +32,11 @@ class OutstandingInvoices
     public Carbon $monthFrom;  // first day of the first month
     public Carbon $monthTo;    // last day of the last month
 
-    /** @param int[]|null $fieldIds null = every office */
-    public function __construct(public ?array $fieldIds, Carbon $from, Carbon $to)
+    /**
+     * @param int[]|null $fieldIds null = every office
+     * @param string|null $clientType ClientType::STANDARD | ClientType::STATE | null (all)
+     */
+    public function __construct(public ?array $fieldIds, Carbon $from, Carbon $to, public ?string $clientType = null)
     {
         $this->monthFrom = $from->copy()->startOfMonth()->startOfDay();
         $this->monthTo = $to->copy()->endOfMonth()->startOfDay();
@@ -62,7 +65,18 @@ class OutstandingInvoices
             ->leftJoinSub($settled, 's', 's.invoice_id', '=', 'invoices.id')
             ->whereBetween('invoices.invoice_month', [$this->monthFrom->toDateString(), $this->monthTo->toDateString()])
             ->whereRaw('invoices.total - COALESCE(s.settled, 0) > 0.004')
-            ->when($this->fieldIds !== null, fn ($q) => $q->whereIn('clients.field_id', $this->fieldIds ?: [0]));
+            ->when($this->fieldIds !== null, fn ($q) => $q->whereIn('clients.field_id', $this->fieldIds ?: [0]))
+            ->tap(fn ($q) => ClientType::apply($q, $this->clientType));
+    }
+
+    /** Owed split by client type: ['standard' => [cnt, owed], 'state' => [...]] (ignores the type filter). */
+    public function typeSplit(): array
+    {
+        $rows = (new self($this->fieldIds, $this->monthFrom, $this->monthTo))->query()
+            ->selectRaw(ClientType::sql() . ' as client_type, COUNT(*) as cnt, SUM(invoices.total - COALESCE(s.settled, 0)) as owed')
+            ->groupBy(DB::raw(ClientType::sql()))->get();
+
+        return ClientType::totalsByType($rows, ['owed']);
     }
 
     /**
@@ -77,7 +91,7 @@ class OutstandingInvoices
         return $this->filtered($status, $clientId, $officeId)
             ->select([
                 'invoices.id', 'invoices.client_id', 'invoices.invoice_month', 'invoices.due_date', 'invoices.total', 'invoices.status',
-                'clients.business_name', 'clients.name as contact', 'clients.field_id', 'fields.name as office',
+                'clients.business_name', 'clients.name as contact', 'clients.field_id', 'fields.name as office', 'clients.state_institution',
                 DB::raw('COALESCE(s.settled, 0) as paid'),
             ])
             ->orderBy('invoices.invoice_month')->orderBy('clients.business_name')->orderBy('invoices.id')

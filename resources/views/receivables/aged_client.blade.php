@@ -23,7 +23,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
             <div>
                 <x-back-link :href="route('receivables.aged')" label="Aged receivables" />
-                <h3 class="text-primary mb-1 mt-1">{{ $name }}</h3>
+                <h3 class="text-primary mb-1 mt-1">{{ $name }}<x-client-type-badge :client="$client" show-standard class="fs-6" /></h3>
                 <div class="text-muted small">
                     @if($client->business_name && $client->name !== $client->business_name){{ $client->name }} · @endif
                     Invoices still owing · as of {{ $report['as_of']->format('d M Y') }}

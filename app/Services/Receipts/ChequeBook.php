@@ -39,9 +39,9 @@ class ChequeBook
      * @param array<int>|null $fieldIds offices (null = all)
      * @return Rows<int, Receipt> with client, office, bank, approved, due (overdue|today|soon|later), days
      */
-    public function inHand(?array $fieldIds = null): Rows
+    public function inHand(?array $fieldIds = null, ?string $clientType = null): Rows
     {
-        return $this->query($fieldIds)
+        return $this->query($fieldIds, $clientType)
             ->where('receipts.cheque_status', Receipt::CHEQUE_IN_HAND)
             ->orderBy('receipts.cheque_deposit_on')->orderBy('receipts.id')
             ->get()->each(fn (Receipt $r) => $this->describe($r));
@@ -52,9 +52,9 @@ class ChequeBook
      *
      * @param array<int>|null $fieldIds
      */
-    public function deposited(?array $fieldIds, Carbon $since): Rows
+    public function deposited(?array $fieldIds, Carbon $since, ?string $clientType = null): Rows
     {
-        return $this->query($fieldIds)
+        return $this->query($fieldIds, $clientType)
             ->where('receipts.cheque_status', Receipt::CHEQUE_DEPOSITED)
             ->where('receipts.cheque_deposited_on', '>=', $since->toDateString())
             ->leftJoin('users as depositor', 'depositor.id', '=', 'receipts.cheque_deposited_by')
@@ -63,9 +63,9 @@ class ChequeBook
             ->get()->each(fn (Receipt $r) => $this->describe($r));
     }
 
-    private function query(?array $fieldIds)
+    private function query(?array $fieldIds, ?string $clientType = null)
     {
-        return Receipt::query()
+        return \App\Support\ClientType::apply(Receipt::query(), $clientType)
             ->leftJoin('clients', 'clients.id', '=', 'receipts.client_id')
             ->leftJoin('fields', 'fields.id', '=', 'clients.field_id')
             ->leftJoin('banks', 'banks.id', '=', 'receipts.cheque_to_bank_id')
@@ -74,7 +74,7 @@ class ChequeBook
             ->select('receipts.*')
             ->addSelect([
                 DB::raw('COALESCE(clients.business_name, clients.name) as client_name'),
-                'fields.name as office', 'clients.field_id as office_id', 'banks.name as into_bank',
+                'fields.name as office', 'clients.field_id as office_id', 'banks.name as into_bank', 'clients.state_institution',
             ]);
     }
 

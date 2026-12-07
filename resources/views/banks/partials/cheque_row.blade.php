@@ -15,7 +15,7 @@
         @if($c->post_dated)<span class="badge bg-label-info ms-1" title="Cannot be presented before the date on the cheque">post-dated</span>@endif
     </td>
     <td class="text-nowrap"><a href="{{ url('receipt/' . $c->id) }}">{{ receipt_no($c->id) }}</a></td>
-    <td>{{ $c->client_name }}</td>
+    <td>{{ $c->client_name }}<x-client-type-badge :client="$c" /></td>
     <td>{{ $c->office }}</td>
     <td>{{ $c->cheque_reference }}</td>
     <td>{{ $c->cheque_bank }}</td>

@@ -19,6 +19,9 @@
                 <h3 class="card-header text-primary"> <i class="icon-base bx bx-receipt text-primary me-2"></i> Pending Receipts </h3>
             </div>
         </div><br>
+        @isset($typeCounts)
+            @include('partials.client_type_bar', ['typeCounts' => $typeCounts, 'typeSplit' => $typeSplit, 'key' => 'total', 'label' => 'Pending receipts'])
+        @endisset
 
             <div class="card-header  ml-2  d-none d-lg-block">
                 @include('flash-messages')
@@ -72,6 +75,7 @@
         <!-- <div class="row">
             <form action="/receiptPendingSearch" method="GET">
                 @csrf
+                @if(\App\Support\ClientType::fromRequest())<input type="hidden" name="type" value="{{ \App\Support\ClientType::fromRequest() }}">@endif
                 <div class="col">
 
                     <label for="" class="form-label"> <strong>   CHOOSE A MONTH TO SEARCH </strong> </label> <br>
@@ -215,13 +219,13 @@
                                 <td>{{ invoice_no($receipt->invoice_id) }} </td>
                                 <td> {{ $receipt->invoice?->invoice_month?->format('F, Y') }} </td>
                                 @if ($receipt->client->name === $receipt->client->business_name)
-                                <td> {{$receipt->client->business_name}} </td>
+                                <td> {{$receipt->client->business_name}} <x-client-type-badge :client="$receipt->client" /> </td>
                                 @else
-                                <td> {{$receipt->client->name}} {{$receipt->client->business_name}} </td>
+                                <td> {{$receipt->client->name}} {{$receipt->client->business_name}} <x-client-type-badge :client="$receipt->client" /> </td>
                                 @endif
                                 <td> {{$receipt->client->phone_number}} </td>
-                                <td> {{$receipt->client->field->name}} </td>
-                                <td> {{$receipt->user->name}} </td>
+                                <td> {{$receipt->client?->field?->name}} </td>
+                                <td> {{$receipt->user?->name}} </td>
                                 <td> {{$receipt->created_at->diffForHumans()}} </td>
                                 <!-- <td>GH&#x20B5; {{$receipt->invoice->total}} </td> -->
                                 <td>  GH&#x20B5; {{$receipt->invoice->total}}</td>

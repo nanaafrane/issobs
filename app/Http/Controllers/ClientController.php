@@ -93,7 +93,7 @@ class ClientController extends Controller
            $client->guards = $request->guards;
            $client->start_date = $request->start_date;
            $client->scope_of_work = $request->scope_of_work;
-           $client->state_institution = $request->state_institution;
+           $client->state_institution = \App\Support\ClientType::store($request->state_institution);
            $client->user_id = $user_id;
 
 
@@ -177,11 +177,17 @@ class ClientController extends Controller
         $clients = $filter(Client::query())
             ->when($ids !== null, fn ($q) => $q->whereIn('field_id', $ids ?: [0]))
             ->get();
-        $data = compact('clients');
+        // All / Standard / State switch (the Active page has its own Standard / State tabs).
+        $state = $clients->filter(fn ($c) => \App\Support\ClientType::isState($c))->count();
+        $typeCounts = ['all' => $clients->count(), 'standard' => $clients->count() - $state, 'state' => $state];
+        if (! $standardAndState && ($type = \App\Support\ClientType::fromRequest())) {
+            $clients = $clients->filter(fn ($c) => \App\Support\ClientType::of($c) === $type)->values();
+        }
+        $data = compact('clients', 'typeCounts');
 
         if ($standardAndState) {
-            $data['standardClients'] = $clients->where('state_institution', null)->values();
-            $data['stateClients'] = $clients->where('state_institution', 1)->values();
+            $data['standardClients'] = $clients->reject(fn ($c) => \App\Support\ClientType::isState($c))->values();
+            $data['stateClients'] = $clients->filter(fn ($c) => \App\Support\ClientType::isState($c))->values();
         }
         if ($headOffice) {
             $data['fields'] = Field::all();
@@ -502,7 +508,11 @@ class ClientController extends Controller
     public function update(UpdateClientRequest $request, Client $client)
     {
         // dd($request->all());
-        $client->update($request->except(['day_guards', 'night_guards', 'day_start', 'day_end', 'night_start', 'night_end', 'effective_month', 'plan_note', 'guards']));
+        $client->update(array_merge(
+            $request->except(['day_guards', 'night_guards', 'day_start', 'day_end', 'night_start', 'night_end', 'effective_month', 'plan_note', 'guards']),
+            // An unticked checkbox is not sent: without this, a client could never stop being a state institution.
+            ['state_institution' => \App\Support\ClientType::store($request->input('state_institution'))],
+        ));
 
         // Shift plan: saved only when the guard numbers were filled in and something changed.
         if ($request->filled('day_guards') || $request->filled('night_guards')) {

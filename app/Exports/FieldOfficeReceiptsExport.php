@@ -19,7 +19,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
  */
 class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, WithStrictNullComparison
 {
-    private const HEAD_ROW = 13;
+    private const HEAD_ROW = 17;
     private const STATUS = ['paid' => 'Fully paid', 'part' => 'Part paid', 'unpaid' => 'Unpaid', 'none' => 'No invoices'];
 
     /**
@@ -67,6 +67,7 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
         return array_merge(
             ['Client' => ['client', null, 40, null]],
             $this->withOffice ? ['Field office' => ['office', null, 18, null]] : [],
+            ['Client type' => [fn ($c) => \App\Support\ClientType::SHORT[($c['client_type'] ?? null) === \App\Support\ClientType::STATE ? \App\Support\ClientType::STATE : \App\Support\ClientType::STANDARD], null, 11, null]],
             [
                 'Status' => [fn ($c) => self::STATUS[$c['status'] ?? 'none'] ?? '', null, 12, null],
                 'Receipts' => ['entries', null, 10, fn () => $r->sum('entries')],
@@ -96,6 +97,11 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
         $men = $months > 1 ? 'Men (summed over ' . $months . ' months)' : 'Men';
         $what = $this->withOffice ? 'clients in every field office' : 'clients';
         $columns = $this->columns();
+        $state = $r->filter(fn ($c) => ($c['client_type'] ?? null) === \App\Support\ClientType::STATE);
+        $std = $r->reject(fn ($c) => ($c['client_type'] ?? null) === \App\Support\ClientType::STATE);
+        if ($this->report->clientType) {
+            $what = \App\Support\ClientType::LABELS[$this->report->clientType] . ' — ' . $what;
+        }
 
         $out = [
             ['Field office details — ' . $this->office],
@@ -107,9 +113,13 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
             [''],
             ['Summary', 'Count', 'Amount (GH₵)'],
             ['Receipts (head-office approved)', $r->sum('entries'), round($r->sum('total'), 2)],
+            ['   from standard clients', $std->sum('entries'), round($std->sum('total'), 2)],
+            ['   from state institutions', $state->sum('entries'), round($state->sum('total'), 2)],
             ['Invoices', $r->sum('invoices'), round($r->sum('billed'), 2)],
             ['Paid invoices (count fully paid · amount settled)', $r->sum('paid_cnt'), round($r->sum('paid_amt'), 2)],
             ['Outstanding invoices (' . $r->sum('part_cnt') . ' part paid)', $r->sum('os_cnt'), round($r->sum('os_amt'), 2)],
+            ['   owed by standard clients', $std->sum('os_cnt'), round($std->sum('os_amt'), 2)],
+            ['   owed by state institutions', $state->sum('os_cnt'), round($state->sum('os_amt'), 2)],
             [$men, $r->sum('men') + 0, null],
             [''],
             array_keys($columns),
@@ -139,7 +149,9 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
                 $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
                 $sheet->getStyle('A4')->getFont()->setItalic(true);
                 $sheet->getStyle('A6:C6')->getFont()->setBold(true);
-                $sheet->getStyle('C7:C10')->getNumberFormat()->setFormatCode('#,##0.00');
+                $sheet->getStyle('C7:C14')->getNumberFormat()->setFormatCode('#,##0.00');
+                $sheet->getStyle('A8:C9')->getFont()->setItalic(true);
+                $sheet->getStyle('A13:C14')->getFont()->setItalic(true);
                 $sheet->getStyle("A{$head}:{$lastCol}{$head}")->getFont()->setBold(true);
                 $sheet->getStyle("A{$head}:{$lastCol}{$head}")->getAlignment()->setWrapText(true);
                 $sheet->getStyle("A{$last}:{$lastCol}{$last}")->getFont()->setBold(true);

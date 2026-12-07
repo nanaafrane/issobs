@@ -19,8 +19,9 @@
         <!-- Page Header -->
         <div class="row mb-4">
             <div class="col-12">
-                <div class="d-flex justify-content-between align-items-center">
+                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
                     <h3 class="mb-0"><i class="bx bx-bxs-user-detail me-2"></i>Pending Clients</h3>
+                    <x-client-type-filter :counts="$typeCounts" />
                 </div>
             </div>
         </div>
@@ -189,10 +190,10 @@
                                     <td>  {{ $client->status_date?->format('F l d, Y') }} </td>
                                     <td>  {{ $client->start_date?->format('F l d, Y') }} </td>
                                     <td>
-                                        @if($client->state_institution == '1' )
-                                            <i class="bx bx-building text-danger me-2"></i>State
+                                        @if(\App\Support\ClientType::isState($client))
+                                            <span class="badge bg-label-danger"><i class="bx bx-buildings me-1"></i>State</span>
                                         @else
-                                            <i class="bx bx-bxs-group text-danger me-2"></i> Standard
+                                            <span class="badge bg-label-secondary"><i class="bx bx-briefcase me-1"></i>Standard</span>
                                         @endif
                                     </td>
                                     <td>

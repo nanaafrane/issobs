@@ -237,6 +237,12 @@
                                 <option value="{{ $option }}">{{ $option }} only</option>
                             @endforeach
                         </select>
+                        <label for="typeFilter" class="mb-0 small text-muted ms-2">Client type</label>
+                        <select id="typeFilter" class="form-select form-select-sm" style="width:auto">
+                            <option value="">All</option>
+                            <option value="standard">Standard</option>
+                            <option value="state">State institutions</option>
+                        </select>
                         <label for="paymentFilter" class="mb-0 small text-muted ms-2">Payment record</label>
                         <select id="paymentFilter" class="form-select form-select-sm" style="width:auto" title="Invoice payments over the last {{ \App\Support\ClientInvoiceStatus::HISTORY_MONTHS }} months">
                             <option value="">Any</option>
@@ -397,7 +403,7 @@
         let panelVisible = true; // is the main apply panel on screen? (see sticky bar)
 
         // Filters driven by the tiles / field cards / dropdown.
-        const filters = { state: '', field_id: '', payment: '' };
+        const filters = { state: '', field_id: '', payment: '', client_type: '' };
         const PAYMENT_LABELS = @json($recordLabels);
         const FIELD_NAMES = {};
         $('.js-field-card').each(function () { FIELD_NAMES[$(this).data('field')] = $(this).data('name'); });
@@ -449,6 +455,7 @@
                     d.state = filters.state;
                     d.field_id = filters.field_id;
                     d.payment = filters.payment;
+                    d.client_type = filters.client_type;
                 },
             }),
             order: [[3, 'asc']],
@@ -511,7 +518,7 @@
 
         // Fetch ids for EVERY row matching the current search / column filters (all pages).
         function tickAllMatching(overrides, $btn) {
-            const params = Object.assign({}, table.ajax.params() || {}, { month: MONTH, state: filters.state, field_id: filters.field_id, payment: filters.payment }, overrides || {});
+            const params = Object.assign({}, table.ajax.params() || {}, { month: MONTH, state: filters.state, field_id: filters.field_id, payment: filters.payment, client_type: filters.client_type }, overrides || {});
             const label = $btn.text();
             $btn.prop('disabled', true).text('Loading...');
 
@@ -556,6 +563,7 @@
             });
             $('#stateFilter').val(filters.state);
             $('#paymentFilter').val(filters.payment);
+            $('#typeFilter').val(filters.client_type);
 
             const $bar = $('#activeFilters').empty();
             if (filters.field_id !== '' || filters.state !== '' || filters.payment !== '') {
@@ -618,6 +626,7 @@
 
         $('#stateFilter').on('change', function () { setFilters({ state: $(this).val() }); });
         $('#paymentFilter').on('change', function () { setFilters({ payment: $(this).val() }); });
+        $('#typeFilter').on('change', function () { setFilters({ client_type: $(this).val() }); });
 
         // Default A clients that owe: take them out of the selection (nothing is saved until Apply).
         $('#btnUntickOwing').on('click', function () {

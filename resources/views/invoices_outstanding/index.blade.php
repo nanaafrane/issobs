@@ -33,9 +33,12 @@
                     Invoices for <strong>{{ $book->monthsLabel() }}</strong> not yet fully paid · {{ $ctx->scopeLabel() }} · balances as at today ({{ now()->format('j M Y') }})
                 </div>
             </div>
-            <a href="{{ $link(['export' => 'xlsx']) }}" class="btn btn-success btn-sm" @if($rows->isEmpty()) aria-disabled="true" @endif>
-                <i class="bx bx-spreadsheet me-1"></i> Download Excel
-            </a>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <x-client-type-filter :counts="$typeCounts" />
+                <a href="{{ $link(['export' => 'xlsx']) }}" class="btn btn-success btn-sm" @if($rows->isEmpty()) aria-disabled="true" @endif>
+                    <i class="bx bx-spreadsheet me-1"></i> Download Excel
+                </a>
+            </div>
         </div>
 
         <form method="GET" action="{{ route('invoices.outstanding') }}" class="row g-2 align-items-end mb-3" id="os-window">
@@ -63,6 +66,7 @@
                     <small class="text-muted">OUTSTANDING</small>
                     <div class="value text-danger">{{ $ghs($s['owed']) }}</div>
                     <div class="sub">{{ number_format($s['count']) }} {{ \Illuminate\Support\Str::plural('invoice', $s['count']) }} · {{ number_format($s['clients']) }} {{ \Illuminate\Support\Str::plural('client', $s['clients']) }}</div>
+                    @unless($ctx->clientType)<x-client-type-split :split="$typeSplit" key="owed" money />@endunless
                 </a>
             </div>
             <div class="col-lg-3 col-6">
@@ -124,7 +128,7 @@
                         <tr data-text="{{ strtolower(invoice_no($r->id) . ' ' . $r->client . ' ' . $r->office) }}" data-owed="{{ $r->owed }}">
                             <td><a href="{{ url('invoice/' . $r->id) }}">{{ invoice_no($r->id) }}</a></td>
                             <td class="text-nowrap">{{ $r->invoice_month?->format('M Y') }}</td>
-                            <td><a href="{{ $link(['client' => $r->client_id]) }}" class="text-body">{{ $r->client }}</a></td>
+                            <td><a href="{{ $link(['client' => $r->client_id]) }}" class="text-body">{{ $r->client }}</a><x-client-type-badge :client="$r" /></td>
                             <td>{{ $r->office }}</td>
                             <td class="text-nowrap">{{ $r->due?->format('d M Y') }}</td>
                             <td class="os-num {{ $r->days_overdue > 90 ? 'text-danger fw-semibold' : ($r->days_overdue > 0 ? 'text-warning' : 'text-muted') }}">{{ $r->days_overdue ? $r->days_overdue . ' d' : 'not due' }}</td>

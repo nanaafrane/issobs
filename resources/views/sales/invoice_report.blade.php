@@ -20,7 +20,10 @@
     <div class="container-xxl flex-grow-1 container-p-y">
 
         <div class="row mb-4">
-            <div class="col-12"><h3 class="mb-0"><i class="bx bx-bar-chart-alt-2"></i> Invoices Reports</h3></div>
+            <div class="col-12 d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                <h3 class="mb-0"><i class="bx bx-bar-chart-alt-2"></i> Invoices Reports</h3>
+                <x-client-type-filter :counts="$typeCounts" />
+            </div>
         </div>
 
         @php
@@ -50,8 +53,8 @@
         </div>
 
         <div class="row g-3 mb-4">
-            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">TOTAL INVOICED</small><div class="value">GH&#x20B5; {{ number_format($total,2) }}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">INVOICES</small><div class="value">{{ $count }}</div></div></div>
+            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">TOTAL INVOICED</small><div class="value">GH&#x20B5; {{ number_format($total,2) }}</div>@unless($ctx->clientType)<x-client-type-split :split="$typeSplit" key="total" money />@endunless</div></div>
+            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">INVOICES</small><div class="value">{{ $count }}</div>@unless($ctx->clientType)<x-client-type-split :split="$typeSplit" />@endunless</div></div>
             <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">AVG PER INVOICE</small><div class="value">GH&#x20B5; {{ $count ? number_format($total / $count, 2) : '0.00' }}</div></div></div>
             @php $nextWord = ['monthly' => 'month', 'quarterly' => 'quarter', 'semiannual' => 'half-year', 'yearly' => 'year'][$period] ?? 'period'; @endphp
             <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">PROJECTED NEXT {{ strtoupper($nextWord) }}</small>
@@ -71,7 +74,7 @@
                 <a href="{{ $osUrl() }}" class="small fw-normal">View the list and download Excel →</a>
             </div>
             <div class="card-body row g-3">
-                <div class="col-lg-3 col-6"><a href="{{ $osUrl() }}" class="rep-kpi h-100 text-body"><small class="text-muted">OUTSTANDING</small><div class="value text-danger">{{ $ghs($outstanding['owed']) }}</div><div class="sub">{{ number_format($outstanding['count']) }} {{ \Illuminate\Support\Str::plural('invoice', $outstanding['count']) }} · {{ number_format($outstanding['clients']) }} {{ \Illuminate\Support\Str::plural('client', $outstanding['clients']) }}</div></a></div>
+                <div class="col-lg-3 col-6"><a href="{{ $osUrl() }}" class="rep-kpi h-100 text-body"><small class="text-muted">OUTSTANDING</small><div class="value text-danger">{{ $ghs($outstanding['owed']) }}</div><div class="sub">{{ number_format($outstanding['count']) }} {{ \Illuminate\Support\Str::plural('invoice', $outstanding['count']) }} · {{ number_format($outstanding['clients']) }} {{ \Illuminate\Support\Str::plural('client', $outstanding['clients']) }}</div>@unless($ctx->clientType)<x-client-type-split :split="$owedSplit" key="owed" money />@endunless</a></div>
                 <div class="col-lg-3 col-6"><a href="{{ $osUrl(['status' => 'unpaid']) }}" class="rep-kpi h-100 text-body"><small class="text-muted">UNPAID</small><div class="value">{{ $ghs($outstanding['unpaid']['owed']) }}</div><div class="sub">{{ number_format($outstanding['unpaid']['count']) }} with nothing paid yet</div></a></div>
                 <div class="col-lg-3 col-6"><a href="{{ $osUrl(['status' => 'part']) }}" class="rep-kpi h-100 text-body"><small class="text-muted">PART PAID (UNCOMPLETED)</small><div class="value">{{ $ghs($outstanding['part']['owed']) }}</div><div class="sub">{{ number_format($outstanding['part']['count']) }} with a balance left</div></a></div>
                 <div class="col-lg-3 col-6"><div class="rep-kpi h-100"><small class="text-muted">PAID OF WHAT WAS BILLED</small><div class="value">{{ $outstanding['billed'] > 0 ? number_format(($outstanding['billed'] - $outstanding['owed']) / $outstanding['billed'] * 100, 1) . '%' : '—' }}</div><div class="sub">on these invoices ({{ $ghs($outstanding['billed']) }})</div></div></div>
@@ -150,7 +153,7 @@
                             <thead><tr><th>Client</th><th>Invoices</th><th>Total</th></tr></thead>
                             <tbody>
                                 @forelse($topClients as $row)
-                                <tr class="inv-drill-row" data-type="client" data-client-id="{{ $row->id }}"><td>{{ $row->business_name ?: $row->name }}</td><td>{{ $row->cnt }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
+                                <tr class="inv-drill-row" data-type="client" data-client-id="{{ $row->id }}"><td>{{ $row->business_name ?: $row->name }}<x-client-type-badge :client="$row" /></td><td>{{ $row->cnt }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
                                 @empty
                                 <tr><td colspan="3" class="text-muted text-center py-3">No data for this period.</td></tr>
                                 @endforelse

@@ -30,7 +30,7 @@ class ReceivablesAging
     /**
      * @param  array<int>|null  $fieldIds  limit to these field offices (null = all)
      */
-    public function build(?array $fieldIds = null, ?Carbon $asOf = null): array
+    public function build(?array $fieldIds = null, ?Carbon $asOf = null, ?string $clientType = null): array
     {
         $asOf = ($asOf ?? now())->copy()->startOfDay();
 
@@ -66,6 +66,7 @@ class ReceivablesAging
             $c = $clients[$id] ?? null;
             $row['client'] = $c ? ($c->business_name ?: $c->name) : 'Client #' . $id;
             $row['contact'] = $c?->name;
+            $row['client_type'] = \App\Support\ClientType::of($c);
             $row['field'] = $c?->field?->name;
             $row['credit'] = round((float) ($credit[$id] ?? 0), 2);
             $row['net'] = round($row['owed'] - $row['credit'], 2);
@@ -73,6 +74,11 @@ class ReceivablesAging
         unset($row);
 
         $rows = collect($rows)->sortByDesc('net')->values();
+        // Standard / state split of everything in scope, then narrow to the ?type= switch.
+        $split = \App\Support\ClientType::split($rows, ['owed', 'credit', 'net']);
+        if ($clientType !== null) {
+            $rows = $rows->where('client_type', $clientType)->values();
+        }
         $totals = array_fill_keys(array_merge(array_keys(self::BUCKETS), ['owed', 'credit', 'net']), 0.0);
         foreach ($rows as $row) {
             foreach ($totals as $k => $v) {
@@ -80,7 +86,7 @@ class ReceivablesAging
             }
         }
 
-        return ['as_of' => $asOf, 'rows' => $rows, 'totals' => $totals];
+        return ['as_of' => $asOf, 'rows' => $rows, 'totals' => $totals, 'split' => $split];
     }
 
     /**

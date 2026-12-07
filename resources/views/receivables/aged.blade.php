@@ -24,8 +24,11 @@
                 <h3 class="text-primary mb-1"><i class="bx bx-time-five me-1"></i> Aged receivables</h3>
                 <div class="text-muted small">What each client still owes, by how long it is overdue · as of {{ $report['as_of']->format('d M Y') }}</div>
             </div>
+            <div class="d-flex flex-wrap gap-3 align-items-end">
+            <x-client-type-filter :counts="$typeCounts" />
             @if($fields->count() > 1)
             <form method="GET" class="d-flex gap-2 align-items-end">
+                @if($type)<input type="hidden" name="type" value="{{ $type }}">@endif
                 <div>
                     <label class="form-label small mb-0" for="field">Office</label>
                     <select class="form-select form-select-sm" name="field" id="field" onchange="this.form.submit()">
@@ -37,10 +40,11 @@
                 </div>
             </form>
             @endif
+            </div>
         </div>
 
         <div class="row g-3 mb-4">
-            <div class="col-6 col-lg"><div class="card ag-tile"><div class="card-body py-3"><div class="small text-muted">Owed in total</div><div class="fs-5 fw-bold ag-num text-start">{{ number_format($t['owed'], 2) }}</div></div></div></div>
+            <div class="col-6 col-lg"><div class="card ag-tile"><div class="card-body py-3"><div class="small text-muted">Owed in total</div><div class="fs-5 fw-bold ag-num text-start">{{ number_format($t['owed'], 2) }}</div>@unless($type)<x-client-type-split :split="$report['split']" key="owed" money />@endunless</div></div></div>
             <div class="col-6 col-lg"><div class="card ag-tile"><div class="card-body py-3"><div class="small text-muted">{{ $b['current'] }}</div><div class="fs-5 ag-num text-start">{{ number_format($t['current'], 2) }}</div></div></div></div>
             <div class="col-6 col-lg"><div class="card ag-tile warn"><div class="card-body py-3"><div class="small text-muted">Overdue up to 60 days</div><div class="fs-5 ag-num text-start">{{ number_format($t['d30'] + $t['d60'], 2) }}</div></div></div></div>
             <div class="col-6 col-lg"><div class="card ag-tile bad"><div class="card-body py-3"><div class="small text-muted">Overdue over 60 days</div><div class="fs-5 ag-num text-start ag-hot">{{ number_format($t['d90'] + $t['d90plus'], 2) }}</div></div></div></div>
@@ -64,7 +68,7 @@
                     <tbody>
                     @foreach($report['rows'] as $row)
                         <tr>
-                            <td><a href="{{ route('receivables.aged.client', $row['client_id']) }}">{{ $row['client'] }}</a>@if($row['contact'] && $row['contact'] !== $row['client'])<div class="small text-muted">{{ $row['contact'] }}</div>@endif</td>
+                            <td><a href="{{ route('receivables.aged.client', $row['client_id']) }}">{{ $row['client'] }}</a><x-client-type-badge :client="$row['client_type']" />@if($row['contact'] && $row['contact'] !== $row['client'])<div class="small text-muted">{{ $row['contact'] }}</div>@endif</td>
                             <td>{{ $row['field'] }}</td>
                             <td class="ag-num">{{ $row['invoices'] }}</td>
                             @foreach(array_keys($b) as $k)

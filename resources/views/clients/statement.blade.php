@@ -37,7 +37,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
             <div>
                 <h3 class="text-info mb-1"><i class="icon-base bx bx-bxs-user-detail"></i> Statement of Account</h3>
-                <div><strong>{{ $client->business_name ?: $client->name }}</strong>@if($client->business_name && $client->name !== $client->business_name) — {{ $client->name }}@endif</div>
+                <div><strong>{{ $client->business_name ?: $client->name }}</strong><x-client-type-badge :client="$client" show-standard />@if($client->business_name && $client->name !== $client->business_name) — {{ $client->name }}@endif</div>
                 <div class="text-muted small">{{ $client->phone_number }} · {{ $client->address }} · {{ $client->field?->name }}</div>
                 <div class="text-muted small">
                     Period: {{ $st['from'] ? $st['from']->format('d M Y') : 'start' }} – {{ $st['to'] ? $st['to']->format('d M Y') : now()->format('d M Y') }}

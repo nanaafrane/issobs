@@ -15,6 +15,8 @@ class OutstandingInvoicesExport implements FromArray, WithTitle, WithEvents, Wit
 {
     private const HEAD_ROW = 4;
 
+    private int $subtotals = 0;
+
     public function __construct(private Collection $rows, private OutstandingInvoices $book, private string $scope, private ?string $status)
     {
     }
@@ -29,15 +31,16 @@ class OutstandingInvoicesExport implements FromArray, WithTitle, WithEvents, Wit
         $what = $this->status ? OutstandingInvoices::STATUSES[$this->status] : 'Unpaid and part paid';
         $out = [
             ['Outstanding invoices — ' . $this->book->monthsLabel()],
-            [$what . ' · ' . $this->scope . ' · balances as at ' . now()->format('d M Y')],
+            [$what . ' · ' . $this->scope . ($this->book->clientType ? ' · ' . \App\Support\ClientType::LABELS[$this->book->clientType] . ' only' : '') . ' · balances as at ' . now()->format('d M Y')],
             [''],   // a blank row (an empty array would be dropped)
-            ['Invoice', 'Invoice month', 'Client', 'Office', 'Due date', 'Days overdue', 'Status', 'Invoice total', 'Paid', 'Outstanding'],
+            ['Invoice', 'Invoice month', 'Client', 'Client type', 'Office', 'Due date', 'Days overdue', 'Status', 'Invoice total', 'Paid', 'Outstanding'],
         ];
         foreach ($this->rows as $r) {
             $out[] = [
                 invoice_prefix() . $r->id,
                 $r->invoice_month?->format('M Y'),
                 $r->client,
+                \App\Support\ClientType::SHORT[\App\Support\ClientType::of($r)],
                 $r->office,
                 $r->due?->format('d/m/Y'),
                 $r->days_overdue ?: null,
@@ -47,7 +50,17 @@ class OutstandingInvoicesExport implements FromArray, WithTitle, WithEvents, Wit
                 $r->owed,
             ];
         }
-        $out[] = ['Total', null, $this->rows->count() . ' invoices', null, null, null, null,
+        // Standard / state subtotals, then the total.
+        $this->subtotals = 0;
+        if (! $this->book->clientType) {
+            foreach ([\App\Support\ClientType::STANDARD, \App\Support\ClientType::STATE] as $type) {
+                $these = $this->rows->filter(fn ($r) => \App\Support\ClientType::of($r) === $type);
+                $out[] = [\App\Support\ClientType::LABELS[$type], null, $these->count() . ' invoices', null, null, null, null, null,
+                    round($these->sum('total'), 2), round($these->sum('paid'), 2), round($these->sum('owed'), 2)];
+                $this->subtotals++;
+            }
+        }
+        $out[] = ['Total', null, $this->rows->count() . ' invoices', null, null, null, null, null,
             round($this->rows->sum('total'), 2), round($this->rows->sum('paid'), 2), round($this->rows->sum('owed'), 2)];
 
         return $out;
@@ -55,7 +68,7 @@ class OutstandingInvoicesExport implements FromArray, WithTitle, WithEvents, Wit
 
     public function columnFormats(): array
     {
-        return ['H' => '#,##0.00', 'I' => '#,##0.00', 'J' => '#,##0.00', 'F' => '0'];
+        return ['I' => '#,##0.00', 'J' => '#,##0.00', 'K' => '#,##0.00', 'G' => '0'];
     }
 
     public function registerEvents(): array
@@ -63,13 +76,14 @@ class OutstandingInvoicesExport implements FromArray, WithTitle, WithEvents, Wit
         return [
             AfterSheet::class => function (AfterSheet $e) {
                 $sheet = $e->sheet->getDelegate();
-                $last = self::HEAD_ROW + $this->rows->count() + 1;
+                $first = self::HEAD_ROW + $this->rows->count() + 1;
+                $last = $first + $this->subtotals;
                 $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
-                $sheet->getStyle('A' . self::HEAD_ROW . ':J' . self::HEAD_ROW)->getFont()->setBold(true);
-                $sheet->getStyle('A' . $last . ':J' . $last)->getFont()->setBold(true);
+                $sheet->getStyle('A' . self::HEAD_ROW . ':K' . self::HEAD_ROW)->getFont()->setBold(true);
+                $sheet->getStyle('A' . $first . ':K' . $last)->getFont()->setBold(true);
                 $sheet->freezePane('A' . (self::HEAD_ROW + 1));
-                $sheet->setAutoFilter('A' . self::HEAD_ROW . ':J' . max(self::HEAD_ROW, $last - 1));
-                foreach (['A' => 12, 'B' => 13, 'C' => 36, 'D' => 16, 'E' => 12, 'F' => 13, 'G' => 11, 'H' => 15, 'I' => 15, 'J' => 15] as $col => $w) {
+                $sheet->setAutoFilter('A' . self::HEAD_ROW . ':K' . max(self::HEAD_ROW, $first - 1));
+                foreach (['A' => 12, 'B' => 13, 'C' => 36, 'D' => 11, 'E' => 16, 'F' => 12, 'G' => 13, 'H' => 11, 'I' => 15, 'J' => 15, 'K' => 15] as $col => $w) {
                     $sheet->getColumnDimension($col)->setWidth($w);
                 }
             },

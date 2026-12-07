@@ -71,6 +71,7 @@ class ReceiptReport
     public int $days;
     public ?Carbon $invFrom = null; // invoice-month filter (first day of month), either end may be open
     public ?Carbon $invTo = null;
+    public ?string $clientType = null; // ?type=standard|state (App\Support\ClientType), null = all clients
 
     /** @param int[]|null $fieldIds null = every field office (see ReceiptController::reportAllowedFieldIds) */
     public function __construct(public ?array $fieldIds, string $period, Carbon $from, Carbon $to, Carbon $anchor)
@@ -102,7 +103,21 @@ class ReceiptReport
             [$invFrom, $invTo] = [$invTo, $invFrom];
         }
 
-        return $report->withInvoiceMonths($invFrom, $invTo);
+        return $report->withInvoiceMonths($invFrom, $invTo)->withClientType(ClientType::fromRequest($request));
+    }
+
+    /** Narrow to standard clients or state institutions (null = all). */
+    public function withClientType(?string $type): self
+    {
+        $this->clientType = in_array($type, [ClientType::STANDARD, ClientType::STATE], true) ? $type : null;
+
+        return $this;
+    }
+
+    /** The same report for every client type (switch counts, split totals). */
+    public function allClientTypes(): self
+    {
+        return (clone $this)->withClientType(null);
     }
 
     public function withInvoiceMonths(?Carbon $from, ?Carbon $to): self
@@ -209,7 +224,7 @@ class ReceiptReport
             $from = $this->from->copy()->subDays($this->days * $n);
 
             return (new self($this->fieldIds, 'custom', $from, $from->copy()->addDays($this->days - 1), $from))
-                ->withInvoiceMonths($this->invFrom, $this->invTo);
+                ->withInvoiceMonths($this->invFrom, $this->invTo)->withClientType($this->clientType);
         }
 
         $anchor = match ($this->period) {
@@ -223,7 +238,7 @@ class ReceiptReport
         [$from, $to] = self::namedWindow($this->period, $anchor);
 
         // Same invoice months: "the previous window, for the same invoices".
-        return (new self($this->fieldIds, $this->period, $from, $to, $anchor))->withInvoiceMonths($this->invFrom, $this->invTo);
+        return (new self($this->fieldIds, $this->period, $from, $to, $anchor))->withInvoiceMonths($this->invFrom, $this->invTo)->withClientType($this->clientType);
     }
 
     public function label(): string
@@ -240,6 +255,9 @@ class ReceiptReport
 
         if ($withInvoiceMonths) {
             $q += array_filter(['inv_from' => $this->invFrom?->format('Y-m'), 'inv_to' => $this->invTo?->format('Y-m')]);
+        }
+        if ($this->clientType) {
+            $q['type'] = $this->clientType;
         }
 
         return $q;
@@ -270,8 +288,19 @@ class ReceiptReport
         if ($this->fieldIds !== null) {
             $q->whereIn('clients.field_id', $this->fieldIds ?: [0]);
         }
+        ClientType::apply($q, $this->clientType);
 
         return $q;
+    }
+
+    /** Receipts and money received by client type, whatever the switch shows. */
+    public function typeSplit(): array
+    {
+        $type = ClientType::sql();
+
+        return ClientType::totalsByType($this->allClientTypes()->base()
+            ->selectRaw("$type as client_type, COUNT(*) as cnt, SUM(" . self::RECEIVED_SQL . ') as received')
+            ->groupBy(DB::raw($type))->get(), ['received']);
     }
 
     public function totals(): object
@@ -327,8 +356,8 @@ class ReceiptReport
     public function topClients(int $limit = 10)
     {
         return $this->base()->whereNotNull('receipts.client_id')
-            ->selectRaw('clients.id, clients.business_name, clients.name, COUNT(*) as cnt, SUM(' . self::RECEIVED_SQL . ') as total')
-            ->groupBy('clients.id', 'clients.business_name', 'clients.name')->orderByDesc('total')->limit($limit)->get();
+            ->selectRaw('clients.id, clients.business_name, clients.name, clients.state_institution, COUNT(*) as cnt, SUM(' . self::RECEIVED_SQL . ') as total')
+            ->groupBy('clients.id', 'clients.business_name', 'clients.name', 'clients.state_institution')->orderByDesc('total')->limit($limit)->get();
     }
 
     public function topCollectors(int $limit = 10)
@@ -505,7 +534,8 @@ class ReceiptReport
         [$a, $b] = $this->invoiceSpan();
 
         return ['period' => 'custom', 'from' => $a->toDateString(), 'to' => $b->toDateString()]
-            + ($this->fieldIds ? ['field' => min($this->fieldIds)] : []);
+            + ($this->fieldIds ? ['field' => min($this->fieldIds)] : [])
+            + ($this->clientType ? ['type' => $this->clientType] : []);
     }
 
     /* ------------------------------------------------------------------
@@ -563,7 +593,8 @@ class ReceiptReport
             ->leftJoinSub($settled, 's', 's.invoice_id', '=', 'invoices.id')
             ->leftJoinSub($men, 'g', 'g.invoice_id', '=', 'invoices.id')
             ->whereBetween('invoices.invoice_month', [$a->toDateString(), $b->toDateString()])
-            ->when($this->fieldIds !== null, fn ($q) => $q->whereIn('clients.field_id', $this->fieldIds ?: [0]));
+            ->when($this->fieldIds !== null, fn ($q) => $q->whereIn('clients.field_id', $this->fieldIds ?: [0]))
+            ->tap(fn ($q) => ClientType::apply($q, $this->clientType));
     }
 
     private const INVOICE_SUMS_SQL = '
@@ -623,16 +654,16 @@ class ReceiptReport
     public function fieldClientsWithInvoices(?int $fieldId, bool $withDetails = false): \Illuminate\Support\Collection
     {
         $inv = $this->invoiceBase()->where('clients.field_id', $fieldId)
-            ->selectRaw('clients.id, clients.business_name, clients.name, ' . self::INVOICE_SUMS_SQL)
-            ->groupBy('clients.id', 'clients.business_name', 'clients.name')->get()->keyBy('id');
+            ->selectRaw('clients.id, clients.business_name, clients.name, clients.state_institution, ' . self::INVOICE_SUMS_SQL)
+            ->groupBy('clients.id', 'clients.business_name', 'clients.name', 'clients.state_institution')->get()->keyBy('id');
 
         $rows = [];
         foreach ($this->fieldClients($fieldId) as $c) {
-            $rows[$c->id] = ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'entries' => (int) $c->cnt, 'total' => round((float) $c->total, 2)]
+            $rows[$c->id] = ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'client_type' => ClientType::of($c), 'entries' => (int) $c->cnt, 'total' => round((float) $c->total, 2)]
                 + self::invoiceFigures($inv[$c->id] ?? null);
         }
         foreach ($inv as $id => $c) {
-            $rows[$id] ??= ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'entries' => 0, 'total' => 0.0] + self::invoiceFigures($c);
+            $rows[$id] ??= ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'client_type' => ClientType::of($c), 'entries' => 0, 'total' => 0.0] + self::invoiceFigures($c);
         }
 
         $paidOn = $this->paidOnDates($fieldId);
@@ -775,7 +806,7 @@ class ReceiptReport
                 'receipts.momo_transactin_id', 'receipts.from as payer',
                 'cheque_into.name as cheque_into', 'transfer_into.name as transfer_into', 'momo_into.name as momo_into',
                 'receipts.wht_amount', 'receipts.vat7_value', 'receipts.dAmount',
-                'invoices.invoice_month', 'clients.id as client_id', 'clients.business_name', 'clients.name as client_name',
+                'invoices.invoice_month', 'clients.id as client_id', 'clients.business_name', 'clients.name as client_name', 'clients.state_institution',
                 'fields.id as field_id', 'fields.name as field_name', 'users.name as collector',
             ])
             ->orderByRaw(self::DATE_SQL)->orderBy('receipts.id')
@@ -794,6 +825,7 @@ class ReceiptReport
                 'client_id' => $r->client_id !== null ? (int) $r->client_id : null,
                 'client' => $r->business_name ?: ($r->client_name ?: ($r->client_id ? 'Client #' . $r->client_id : '—')),
                 'collector' => $r->collector ?? '',
+                'client_type' => ClientType::of($r),
                 'invoices' => implode(', ', array_map(fn ($i) => self::invoiceLabel($i['id'], $i['month']), $paid)),
                 'invoice_nos' => implode(', ', array_map(fn ($i) => invoice_no($i['id']), $paid)),
                 'invoice_months' => implode(', ', array_unique(array_map(fn ($i) => $i['month'] ? Carbon::parse($i['month'])->format('M Y') : '', $paid))),
@@ -944,8 +976,8 @@ class ReceiptReport
     public function fieldClients(?int $fieldId)
     {
         return $this->base()->where('clients.field_id', $fieldId)
-            ->selectRaw('clients.id, clients.business_name, clients.name, COUNT(*) as cnt, SUM(' . self::RECEIVED_SQL . ') as total')
-            ->groupBy('clients.id', 'clients.business_name', 'clients.name')->orderByDesc('total')->get();
+            ->selectRaw('clients.id, clients.business_name, clients.name, clients.state_institution, COUNT(*) as cnt, SUM(' . self::RECEIVED_SQL . ') as total')
+            ->groupBy('clients.id', 'clients.business_name', 'clients.name', 'clients.state_institution')->orderByDesc('total')->get();
     }
 
     public function clientCollectors(int $clientId)
@@ -958,7 +990,7 @@ class ReceiptReport
     public function collectorClients(int $userId)
     {
         return $this->base()->where('receipts.user_id', $userId)
-            ->selectRaw('clients.id, clients.business_name, clients.name, COUNT(*) as cnt, SUM(' . self::RECEIVED_SQL . ') as total')
-            ->groupBy('clients.id', 'clients.business_name', 'clients.name')->orderByDesc('total')->get();
+            ->selectRaw('clients.id, clients.business_name, clients.name, clients.state_institution, COUNT(*) as cnt, SUM(' . self::RECEIVED_SQL . ') as total')
+            ->groupBy('clients.id', 'clients.business_name', 'clients.name', 'clients.state_institution')->orderByDesc('total')->get();
     }
 }

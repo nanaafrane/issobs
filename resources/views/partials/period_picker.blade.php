@@ -23,6 +23,9 @@
     $today = now();
     $lbl = fn ($for, $text) => '<label class="' . ($labels ? 'form-label small mb-0' : 'visually-hidden') . '" for="' . $id . '-' . $for . '">' . e($text) . '</label>';
 @endphp
+@if($clientType = \App\Support\ClientType::fromRequest())
+    <input type="hidden" name="type" value="{{ $clientType }}">{{-- keep the All / Standard / State switch --}}
+@endif
 <div class="{{ $wrap }}">
     {!! $lbl('period', 'Period') !!}
     <select name="period" id="{{ $id }}-period" class="form-select form-select-sm" data-period-select>

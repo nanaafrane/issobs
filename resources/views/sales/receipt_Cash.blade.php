@@ -19,6 +19,9 @@
                 <h3 class="card-header text-primary"> <i class="icon-base bx bx-receipt text-primary me-2"></i> Cash Payment </h3>
             </div>
         </div><br>
+        @isset($typeCounts)
+            @include('partials.client_type_bar', ['typeCounts' => $typeCounts, 'typeSplit' => $typeSplit, 'key' => $typeKey, 'label' => 'Cash received'])
+        @endisset
 
         @if(Auth::user()->seesEveryOffice('receipts'))
         <div class="row">
@@ -101,9 +104,9 @@
                             <td> {{$receipt->invoice?->invoice_month?->format('F Y')}} </td>
                             <td> {{$receipt->client->name}}</td>
                             <td> {{$receipt->client->phone_number}} </td>
-                            <td> {{$receipt->client->business_name}} </td>
-                            <td> {{$receipt->client->field->name}} </td>
-                            <td> {{$receipt->user->name}} </td>
+                            <td> {{$receipt->client->business_name}} <x-client-type-badge :client="$receipt->client" /> </td>
+                            <td> {{$receipt->client?->field?->name}} </td>
+                            <td> {{$receipt->user?->name}} </td>
                             <td> {{$receipt->created_at->diffForHumans()}} </td>
                             <!-- <td>GH&#x20B5; {{$receipt->invoice->total}} </td> -->
 
@@ -133,9 +136,9 @@
                             <td> {{$receipt->invoice?->invoice_month?->format('F Y')}} </td>
                             <td> {{$receipt->client->name}}</td>
                             <td> {{$receipt->client->phone_number}} </td>
-                            <td> {{$receipt->client->business_name}} </td>
-                            <td> {{$receipt->client->field->name}} </td>
-                            <td> {{$receipt->user->name}} </td>
+                            <td> {{$receipt->client->business_name}} <x-client-type-badge :client="$receipt->client" /> </td>
+                            <td> {{$receipt->client?->field?->name}} </td>
+                            <td> {{$receipt->user?->name}} </td>
                             <td> {{$receipt->created_at->diffForHumans()}} </td>
                             <!-- <td>GH&#x20B5; {{$receipt->invoice->total}} </td> -->
 

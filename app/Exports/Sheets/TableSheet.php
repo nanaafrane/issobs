@@ -37,6 +37,7 @@ class TableSheet implements FromArray, WithTitle, WithEvents, WithStrictNullComp
         private ?array $total = null,
         private array $formats = [],
         private array $widths = [],
+        private array $subtotals = [],   // bold rows between the table and the total (e.g. standard / state)
     ) {
     }
 
@@ -58,6 +59,9 @@ class TableSheet implements FromArray, WithTitle, WithEvents, WithStrictNullComp
         foreach ($this->rows as $row) {
             $out[] = array_values($row);
         }
+        foreach ($this->subtotals as $row) {
+            $out[] = array_values($row);
+        }
         if ($this->total !== null) {
             $out[] = array_values($this->total);
         }
@@ -72,7 +76,8 @@ class TableSheet implements FromArray, WithTitle, WithEvents, WithStrictNullComp
                 $sheet = $e->sheet->getDelegate();
                 $head = $this->headRow();
                 $lastCol = Coordinate::stringFromColumnIndex(max(1, count($this->head)));
-                $lastRow = $head + count($this->rows) + ($this->total !== null ? 1 : 0);
+                $firstBold = $head + count($this->rows) + 1;
+                $lastRow = $head + count($this->rows) + count($this->subtotals) + ($this->total !== null ? 1 : 0);
 
                 if ($this->intro) {
                     $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
@@ -83,8 +88,8 @@ class TableSheet implements FromArray, WithTitle, WithEvents, WithStrictNullComp
                 if ($this->rows) {
                     $sheet->setAutoFilter("A{$head}:{$lastCol}" . ($head + count($this->rows)));
                 }
-                if ($this->total !== null) {
-                    $sheet->getStyle("A{$lastRow}:{$lastCol}{$lastRow}")->getFont()->setBold(true);
+                if ($this->total !== null || $this->subtotals) {
+                    $sheet->getStyle("A{$firstBold}:{$lastCol}{$lastRow}")->getFont()->setBold(true);
                 }
                 if ($lastRow > $head) {
                     foreach ($this->formats as $col => $format) {

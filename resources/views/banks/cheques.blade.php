@@ -40,6 +40,7 @@
             @if($fields->count() > 1)
             <form method="GET">
                 <label class="form-label small mb-0" for="field">Field office</label>
+                @if($type)<input type="hidden" name="type" value="{{ $type }}">@endif
                 <select class="form-select form-select-sm" id="field" name="field" onchange="this.form.submit()">
                     <option value="">All offices</option>
                     @foreach($fields as $f)<option value="{{ $f->id }}" @selected($fieldId === $f->id)>{{ $f->name }}</option>@endforeach
@@ -49,6 +50,7 @@
         </div>
 
         @include('flash-messages')
+        @include('partials.client_type_bar', ['typeCounts' => $typeCounts, 'typeSplit' => $typeSplit, 'key' => 'cheque_amount', 'label' => 'In hand'])
         @if($errors->any())
             <div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
         @endif
@@ -189,7 +191,7 @@
                                 <tr>
                                     <td class="text-nowrap">{{ $c->cheque_deposited_on?->format('d M Y') }}</td>
                                     <td class="text-nowrap"><a href="{{ url('receipt/' . $c->id) }}">{{ receipt_no($c->id) }}</a></td>
-                                    <td>{{ $c->client_name }}</td>
+                                    <td>{{ $c->client_name }}<x-client-type-badge :client="$c" /></td>
                                     <td>{{ $c->office }}</td>
                                     <td>{{ $c->cheque_reference }}</td>
                                     <td>{{ $c->cheque_bank }}</td>
