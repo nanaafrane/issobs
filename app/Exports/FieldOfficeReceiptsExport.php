@@ -76,7 +76,7 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
             [
                 'Payment details (MoMo ID · cheque no. · transfer ref., bank → account)' => ['details', null, 60, null],
                 'Invoices' => ['invoices', null, 10, fn () => $r->sum('invoices')],
-                'Invoice no. · date raised (month)' => ['invoice_list', null, 45, null],
+                'Invoice no. (invoice month)' => ['invoice_list', null, 40, null],
                 $men => [fn ($c) => $c['men'] + 0, '#,##0.##', 12, fn () => $r->sum('men') + 0],
                 'Billed (GH₵)' => ['billed', $money, 15, $sum('billed')],
                 'Paid invoices' => ['paid_cnt', null, 11, fn () => $r->sum('paid_cnt')],

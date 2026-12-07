@@ -175,9 +175,10 @@ class ReceiptReportOfficesAndExcelTest extends TestCase
         // A sheet per mode with its own details.
         $cheque = $book->getSheetByName('Cheque')->toArray(null, true, false);
         $ch = array_search('Receipt date', array_column($cheque, 0), true);
-        $this->assertSame(['Invoices paid', 'Invoice date (raised)', 'Cheque (GH₵)', "Client's bank", 'Cheque no.', 'Banked into', 'Whole receipt (GH₵)'], array_slice($cheque[$ch], 5, 7));
+        $this->assertSame(['Invoices paid', 'Invoice month', 'Cheque (GH₵)', "Client's bank", 'Cheque no.', 'Banked into', 'Whole receipt (GH₵)'], array_slice($cheque[$ch], 5, 7));
         $this->assertSame(600.0, (float) $cheque[$ch + 1][7]);
-        $this->assertSame('05 Nov 2026', $cheque[$ch + 1][6], 'the date the invoice was raised');
+        $this->assertSame('Nov 2026', $cheque[$ch + 1][6]);
+        $this->assertStringNotContainsString('(', (string) $cheque[$ch + 1][5], 'invoice numbers only: the month has its own column');
         $this->assertStringContainsString('Total (1 receipt)', (string) $cheque[$ch + 2][0]);
         $momo = $book->getSheetByName('MoMo')->toArray(null, true, false);
         $mh = array_search('Receipt date', array_column($momo, 0), true);
@@ -232,7 +233,7 @@ class ReceiptReportOfficesAndExcelTest extends TestCase
         $this->assertArrayNotHasKey('Other (GH₵)', $h, 'no Other column when nothing was paid that way');
         $this->assertSame('Cheque CHQ-77 · GCB → Ecobank Main', $acme[$h['Payment details (MoMo ID · cheque no. · transfer ref., bank → account)']]);
         $inv = DB::table('invoices')->where('client_id', DB::table('clients')->where('business_name', 'Acme Ltd')->value('id'))->where('invoice_month', '2026-11-01')->value('id');
-        $this->assertSame(invoice_no($inv) . ' · 05 Nov 2026 (Nov 2026)', $acme[$h['Invoice no. · date raised (month)']]);
+        $this->assertSame(invoice_no($inv) . ' (Nov 2026)', $acme[$h['Invoice no. (invoice month)']]);
         $total = end($rows);
         $this->assertSame([1000.0, 400.0, 600.0], array_map('floatval', [$total[$h['Received (GH₵)']], $total[$h['Cash (GH₵)']], $total[$h['Cheque (GH₵)']]]));
     }

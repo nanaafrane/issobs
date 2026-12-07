@@ -89,8 +89,8 @@ class ReceiptReportExport implements WithMultipleSheets
             'Field office' => ['office', null, 16, false],
             'Client' => ['client', null, 32, false],
             'Payer' => ['payer', null, 22, false],
-            'Invoices paid' => ['invoices', null, 30, false],
-            'Invoice date (raised)' => ['invoice_dates', null, 16, false],
+            'Invoices paid' => ['invoice_nos', null, 22, false],
+            'Invoice month' => ['invoice_months', null, 14, false],
         ];
     }
 
