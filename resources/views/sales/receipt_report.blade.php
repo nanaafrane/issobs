@@ -31,6 +31,8 @@
         button.rep-kpi { width:100%; text-align:left; cursor:pointer; }
         button.rep-kpi:hover { border-color:#696cff; }
         button.rep-kpi.is-active { border-color:#696cff; box-shadow:0 0 0 2px rgba(105,108,255,.25); background:#f8f8ff; }
+        button.rep-kpi:disabled { opacity:.55; cursor:default; }
+        button.rep-kpi:disabled:hover { border-color:#e5e7eb; }
         button.rep-kpi .hint { font-size:.72rem; color:#696cff; }
         #rcpt-details-filters .btn .count { opacity:.7; margin-left:.25rem; }
         .rcpt-status { display:inline-block; padding:.05rem .45rem; border-radius:999px; font-size:.72rem; font-weight:600; }
@@ -78,7 +80,13 @@
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
 
-        <h4 class="mb-3"><i class="bx bx-bar-chart-alt-2"></i> Receipts report</h4>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h4 class="mb-0"><i class="bx bx-bar-chart-alt-2"></i> Receipts report</h4>
+            <a href="{{ url('receipt-report') . '?' . http_build_query($report->query() + ['export' => 'xlsx']) }}" class="btn btn-sm btn-success"
+               title="Summary, by field office, by invoice month, every receipt, top clients and collectors: one sheet each, for the dates and offices shown">
+                <i class="bx bx-spreadsheet me-1"></i> Download Excel
+            </a>
+        </div>
 
         {{-- Filters: period + quick ranges on one line; invoice months tucked behind a toggle --}}
         <form method="GET" action="{{ url('receipt-report') }}" id="rcpt-window" class="mb-2">
@@ -517,10 +525,18 @@
                     <div class="modal-body">
                         <div id="rcpt-details-loading" class="text-center py-3">Loading…</div>
                         <div id="rcpt-details-body" class="d-none">
+                            <ul class="nav nav-tabs mb-3 d-none" id="rcpt-details-tabs" role="tablist">
+                                <li class="nav-item" role="presentation"><button type="button" class="nav-link active" data-tab="clients" role="tab" aria-selected="true"><i class="bx bx-group me-1"></i>Clients</button></li>
+                                <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-tab="receipts" role="tab" aria-selected="false"><i class="bx bx-receipt me-1"></i>Receipts by payment mode</button></li>
+                            </ul>
                             <div class="row g-2 mb-3" id="rcpt-details-kpis"></div>
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <div class="btn-group btn-group-sm d-none" role="group" aria-label="Filter clients" id="rcpt-details-filters"></div>
+                                    <div class="d-none" id="rcpt-details-day-wrap">
+                                        <label class="visually-hidden" for="rcpt-details-day">Receipt date</label>
+                                        <select class="form-select form-select-sm" id="rcpt-details-day" style="min-width:11rem"></select>
+                                    </div>
                                     <div class="small text-muted" id="rcpt-details-summary"></div>
                                 </div>
                                 <button type="button" class="btn btn-success btn-sm" id="rcpt-details-export" disabled>
@@ -665,17 +681,135 @@
             const menLabel = months > 1 ? `Men (Σ ${months} mo)` : 'Men';
             const num = v => ({ text: v, cls: 'text-end' });
             exportNode.disabled = !renderRcptModalTable(
-                ['Client', { text: 'Status', cls: '' }, 'Receipts', 'Received', 'Invoices', menLabel, 'Billed', 'Paid #', 'Paid', 'Owing #', 'Outstanding'],
+                ['Client', { text: 'Status', cls: '' }, 'Receipts', 'Received', 'Invoices', menLabel, 'Billed', 'Paid #', 'Paid', 'Owing #', 'Outstanding', { text: 'Paid on', cls: '' }],
                 rows.map(c => [c.client || c.business_name || c.name || '–',
                     { html: `<span class="rcpt-status ${esc(c.status)}">${esc(STATUS_BADGE[c.status] || '')}</span>` },
                     num(fmtInt(c.entries)), num(fmtMoney(c.total)), num(fmtInt(c.invoices)), num(fmtInt(c.men)), num(fmtMoney(c.billed)),
                     num(fmtInt(c.paid_cnt)), { text: fmtMoney(c.paid_amt), cls: 'text-end text-success' },
-                    num(fmtInt(c.os_cnt)), { text: fmtMoney(c.os_amt), cls: 'text-end' + (c.os_amt > 0 ? ' text-danger' : '') }]),
+                    num(fmtInt(c.os_cnt)), { text: fmtMoney(c.os_amt), cls: 'text-end' + (c.os_amt > 0 ? ' text-danger' : '') },
+                    paidOnCell(c.paid_on)]),
                 [`Total (${plural(rows.length, 'client')})`, '', num(fmtInt(t.entries)), num(fmtMoney(t.total)), num(fmtInt(t.invoices)), num(fmtInt(t.men)),
-                    num(fmtMoney(t.billed)), num(fmtInt(t.paid_cnt)), num(fmtMoney(t.paid_amt)), num(fmtInt(t.os_cnt)), num(fmtMoney(t.os_amt))]
+                    num(fmtMoney(t.billed)), num(fmtInt(t.paid_cnt)), num(fmtMoney(t.paid_amt)), num(fmtInt(t.os_cnt)), num(fmtMoney(t.os_amt)), '']
             );
             if (!rows.length) exportNode.disabled = true;
         }
+
+        // "Paid on": receipt dates that settled the client's invoices; the first three, then "+N".
+        const fmtDay = d => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        function paidOnCell(dates) {
+            const list = Array.isArray(dates) ? dates : [];
+            if (!list.length) return { text: '–', cls: 'text-muted' };
+            const shown = list.slice(0, 3).map(fmtDay).join(', ') + (list.length > 3 ? ` +${list.length - 3} more` : '');
+            return { html: `<span class="small text-nowrap" title="${esc(list.map(fmtDay).join(', '))}">${esc(shown)}</span>`, cls: '' };
+        }
+
+        // Field-office "Receipts by payment mode" tab: every receipt, a card per payment mode
+        // (count and total) to switch between them, and a day picker. Loaded on first open.
+        const MODE_LABELS = { cash: 'Cash', momo: 'MoMo', cheque: 'Cheque', transfer: 'Transfer', other: 'Other' };
+        function setDetailsTab(tab) {
+            if (!fieldState) return;
+            fieldState.tab = tab;
+            document.querySelectorAll('#rcpt-details-tabs [data-tab]').forEach(b => {
+                const on = b.dataset.tab === tab;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            document.getElementById('rcpt-details-day-wrap').classList.toggle('d-none', tab !== 'receipts');
+            if (tab === 'clients') {
+                document.getElementById('rcpt-details-day-wrap').classList.add('d-none');
+                renderFieldKpis();
+                renderFieldTable();
+                document.getElementById('rcpt-details-note').classList.remove('d-none');
+                return;
+            }
+            document.getElementById('rcpt-details-filters').classList.add('d-none');
+            document.getElementById('rcpt-details-note').classList.add('d-none');
+            if (fieldState.receipts) { renderReceiptsTab(); return; }
+            document.getElementById('rcpt-details-kpis').innerHTML = '';
+            document.getElementById('rcpt-details-summary').textContent = 'Loading receipts…';
+            renderRcptModalTable(['Receipts'], []);
+            document.getElementById('rcpt-details-export').disabled = true;
+            fetch(fieldState.receiptsUrl, { headers: { 'Accept': 'application/json' } })
+                .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+                .then(data => {
+                    if (!fieldState) return;
+                    fieldState.receipts = Array.isArray(data.receipts) ? data.receipts : [];
+                    fieldState.days = Array.isArray(data.days) ? data.days : [];
+                    const day = document.getElementById('rcpt-details-day');
+                    day.innerHTML = '<option value="">All dates</option>'
+                        + fieldState.days.map(d => `<option value="${esc(d)}">${esc(fmtDay(d))}</option>`).join('');
+                    if (fieldState.tab === 'receipts') renderReceiptsTab();
+                })
+                .catch(() => { document.getElementById('rcpt-details-summary').textContent = 'Unable to load the receipts.'; });
+        }
+
+        function renderReceiptsTab() {
+            const { day } = fieldState;
+            const all = fieldState.receipts.filter(r => !day || r.date === day);      // the day decides the cards' figures
+            // A mode with nothing on the chosen day falls back to all modes.
+            if (fieldState.mode && !all.some(r => (Number(r[fieldState.mode]) || 0) > 0.004)) fieldState.mode = null;
+            const mode = fieldState.mode;
+            const rows = mode ? all.filter(r => (Number(r[mode]) || 0) > 0.004) : all;
+
+            // Cards: All + each payment mode used (count, total), click to switch.
+            const cards = [{ key: '', label: 'All modes', cnt: all.length, total: all.reduce((a, r) => a + (Number(r.received) || 0), 0) }];
+            Object.entries(MODE_LABELS).forEach(([k, label]) => {
+                const these = all.filter(r => (Number(r[k]) || 0) > 0.004);
+                if (these.length || k !== 'other') cards.push({ key: k, label, cnt: these.length, total: these.reduce((a, r) => a + (Number(r[k]) || 0), 0) });
+            });
+            document.getElementById('rcpt-details-kpis').innerHTML = cards.map(c => {
+                const on = (mode || '') === c.key;
+                return `<div class="col-lg col-4"><button type="button" class="rep-kpi py-2 js-rcpt-mode${on ? ' is-active' : ''}" data-mode="${c.key}" aria-pressed="${on}" ${c.cnt ? '' : 'disabled'}>
+                    <div class="label">${esc(c.label)}</div>
+                    <div class="fw-bold fs-5">GH₵ ${esc(fmtMoney(c.total))}</div>
+                    <div class="sub">${esc(plural(c.cnt, 'receipt'))}</div></button></div>`;
+            }).join('');
+            document.querySelectorAll('.js-rcpt-mode').forEach(b => b.addEventListener('click', () => {
+                fieldState.mode = b.dataset.mode || null;
+                renderReceiptsTab();
+            }));
+
+            const total = rows.reduce((a, r) => a + (Number(mode ? r[mode] : r.received) || 0), 0);
+            document.getElementById('rcpt-details-summary').textContent = `${plural(rows.length, 'receipt')}`
+                + (mode ? ` paid by ${MODE_LABELS[mode]}` : '') + (day ? ` on ${fmtDay(day)}` : '') + ` · GH₵ ${fmtMoney(total)}`;
+
+            const q = new URLSearchParams({ export: 'xlsx' });
+            if (mode) q.set('mode', mode);
+            if (day) q.set('day', day);
+            rcptExportUrl = fieldState.receiptsUrl + '&' + q.toString();
+            const exportNode = document.getElementById('rcpt-details-export');
+            exportNode.innerHTML = '<i class="bx bx-spreadsheet me-1"></i> Export Excel' + (mode ? ' (' + esc(MODE_LABELS[mode]) + ')' : '');
+
+            const num = v => ({ text: v, cls: 'text-end' });
+            const base = r => [{ text: fmtDay(r.date), cls: 'text-nowrap' }, { text: r.no, cls: 'text-nowrap' }, { text: r.client, cls: '' }, { text: r.invoices || '–', cls: 'small' }];
+            const baseHead = [{ text: 'Date', cls: '' }, { text: 'Receipt', cls: '' }, { text: 'Client', cls: '' }, { text: 'Invoices paid', cls: '' }];
+            let head, body, foot;
+            if (!mode) {
+                const used = Object.keys(MODE_LABELS).filter(k => all.some(r => (Number(r[k]) || 0) > 0.004));
+                head = [...baseHead, ...used.map(k => MODE_LABELS[k]), 'Received'];
+                body = rows.map(r => [...base(r), ...used.map(k => num((Number(r[k]) || 0) > 0.004 ? fmtMoney(r[k]) : '')), num(fmtMoney(r.received))]);
+                foot = [`Total (${plural(rows.length, 'receipt')})`, '', '', '', ...used.map(k => num(fmtMoney(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0)))), num(fmtMoney(total))];
+            } else {
+                const banked = mode === 'cheque' || mode === 'transfer';
+                head = [...baseHead, MODE_LABELS[mode], ...(banked ? [{ text: 'Bank', cls: '' }, { text: 'Reference', cls: '' }] : []), 'Whole receipt', { text: 'Collector', cls: '' }];
+                body = rows.map(r => [...base(r), num(fmtMoney(r[mode])),
+                    ...(banked ? [{ text: r[mode + '_bank'] || '–', cls: '' }, { text: r[mode + '_ref'] || '–', cls: '' }] : []),
+                    { text: fmtMoney(r.received), cls: 'text-end text-muted' }, { text: r.collector || '–', cls: '' }]);
+                foot = [`Total (${plural(rows.length, 'receipt')})`, '', '', '', num(fmtMoney(total)), ...(banked ? ['', ''] : []),
+                    { text: fmtMoney(rows.reduce((a, r) => a + (Number(r.received) || 0), 0)), cls: 'text-end text-muted' }, ''];
+            }
+            exportNode.disabled = !renderRcptModalTable(head, body, foot);
+        }
+
+        document.getElementById('rcpt-details-tabs').addEventListener('click', e => {
+            const b = e.target.closest('[data-tab]');
+            if (b) setDetailsTab(b.dataset.tab);
+        });
+        document.getElementById('rcpt-details-day').addEventListener('change', e => {
+            if (!fieldState) return;
+            fieldState.day = e.target.value || null;
+            renderReceiptsTab();
+        });
 
         function renderFieldDetails(data, exportUrl) {
             const clients = Array.isArray(data.clients) ? data.clients : [];
@@ -688,7 +822,7 @@
             const paidClients = clients.filter(c => inFilter(c, 'paid')).length;
             const owingClients = clients.filter(c => inFilter(c, 'owing')).length;
 
-            renderRcptKpis([
+            const kpis = [
                 { label: 'Receipts', value: 'GH₵ ' + fmtMoney(t.total), sub: plural(t.entries, 'receipt') },
                 { label: 'Invoices', value: 'GH₵ ' + fmtMoney(t.billed), sub: plural(t.invoices, 'invoice') },
                 { label: 'Men', value: fmtInt(t.men), sub: months > 1 ? `≈ ${fmtInt(Math.round(t.men / months))} a month over ${months} months` : 'on these invoices' },
@@ -696,18 +830,27 @@
                   filter: paidClients ? 'paid' : null, hint: `Show the ${plural(paidClients, 'client')} fully paid` },
                 { label: 'Outstanding', value: 'GH₵ ' + fmtMoney(t.os_amt), sub: `${plural(t.os_cnt, 'invoice')} (${fmtInt(t.part_cnt)} part paid)`, cls: t.os_amt > 0 ? 'text-danger' : '',
                   filter: owingClients ? 'owing' : null, hint: `Show the ${plural(owingClients, 'client')} owing` },
-            ]);
-            document.querySelectorAll('.js-rcpt-kpi-filter').forEach(card => card.addEventListener('click', () => setFieldFilter(card.dataset.filter)));
+            ];
 
             const note = document.getElementById('rcpt-details-note');
             note.textContent = 'Paid # = invoices fully settled; Paid = settled to date on these invoices (cash + tax withheld + deductions), so Billed = Paid + Outstanding.'
                 + ' A client is Fully paid when it owes nothing on these invoices, Owing when it still owes on any of them.'
-                + (months > 1 ? ` Men are summed over the ${months} invoice months.` : '');
+                + (months > 1 ? ` Men are summed over the ${months} invoice months.` : '')
+                + ' Paid on = the dates of the receipts that paid these invoices (they can be before the dates above).';
             note.classList.remove('d-none');
 
-            fieldState = { clients, months, filter: null, baseExportUrl: exportUrl };
+            fieldState = { clients, months, filter: null, baseExportUrl: exportUrl, kpis,
+                tab: 'clients', receiptsUrl: exportUrl.replace('/details?', '/receipt-details?').replace(/&export=xlsx$/, ''),
+                receipts: null, days: [], mode: null, day: null };
+            document.getElementById('rcpt-details-tabs').classList.remove('d-none');
+            renderFieldKpis();
             renderFieldTable();
             return clients.length > 0;
+        }
+
+        function renderFieldKpis() {
+            renderRcptKpis(fieldState.kpis);
+            document.querySelectorAll('.js-rcpt-kpi-filter').forEach(card => card.addEventListener('click', () => setFieldFilter(card.dataset.filter)));
         }
 
         function showRcptDetails(type, key, displayName) {
@@ -734,6 +877,11 @@
             exportNode.disabled = true;
             exportNode.innerHTML = '<i class="bx bx-spreadsheet me-1"></i> Export Excel';
             document.getElementById('rcpt-details-filters').classList.add('d-none');
+            document.getElementById('rcpt-details-day-wrap').classList.add('d-none');
+            document.getElementById('rcpt-details-day').innerHTML = '';
+            const tabs = document.getElementById('rcpt-details-tabs');
+            tabs.classList.add('d-none');
+            tabs.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === 'clients'; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
             fieldState = null;
             rcptExportName = (displayName || title) + ' ' + reportDates;
             rcptExportUrl = null;

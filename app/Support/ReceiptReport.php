@@ -617,7 +617,8 @@ class ReceiptReport
 
     /**
      * Field-office drill-down: one row per client with receipts in the window or
-     * invoices in the span: receipts, received, invoices, men, billed, paid, outstanding.
+     * invoices in the span: receipts, received, invoices, men, billed, paid, outstanding,
+     * and paid_on: the receipt dates that settled those invoices (paidOnDates).
      */
     public function fieldClientsWithInvoices(int $fieldId): \Illuminate\Support\Collection
     {
@@ -634,8 +635,10 @@ class ReceiptReport
             $rows[$id] ??= ['id' => $c->id, 'business_name' => $c->business_name, 'name' => $c->name, 'entries' => 0, 'total' => 0.0] + self::invoiceFigures($c);
         }
 
+        $paidOn = $this->paidOnDates($fieldId);
+
         return collect(array_values($rows))
-            ->map(fn ($r) => $r + ['client' => $r['business_name'] ?: ($r['name'] ?: 'Client #' . $r['id']), 'status' => self::clientStatus($r)])
+            ->map(fn ($r) => $r + ['client' => $r['business_name'] ?: ($r['name'] ?: 'Client #' . $r['id']), 'status' => self::clientStatus($r), 'paid_on' => $paidOn[$r['id']] ?? []])
             ->sortBy([['total', 'desc'], ['os_amt', 'desc'], ['client', 'asc']])->values();
     }
 
@@ -674,6 +677,167 @@ class ReceiptReport
             'none' => $rows->where('status', 'none')->values(),
             default => $rows,
         };
+    }
+
+    /* ------------------------------------------------------------------
+     | Receipt by receipt (field-office "Receipts" tab, Excel "Receipts" sheet)
+     * ------------------------------------------------------------------ */
+
+    /** Payment modes: key => [label, column]. Together they make money received. */
+    public const MODES = [
+        'cash' => ['Cash', 'cash_amount'],
+        'momo' => ['MoMo', 'momo_amount'],
+        'cheque' => ['Cheque', 'cheque_amount'],
+        'transfer' => ['Transfer', 'transfer_amount'],
+        'other' => ['Other', 'other_payment_amnt'],
+    ];
+
+    /**
+     * Every approved receipt in the window (one office, or all in scope), oldest first:
+     * date, number, office, client, collector, the invoices it paid, each payment mode
+     * with its bank / reference, tax withheld, deductions and money received.
+     *
+     * @return \Illuminate\Support\Collection<int, array>
+     */
+    public function receiptRows(?int $fieldId = null): \Illuminate\Support\Collection
+    {
+        $rows = $this->base()
+            ->leftJoin('fields', 'fields.id', '=', 'clients.field_id')
+            ->leftJoin('users', 'users.id', '=', 'receipts.user_id')
+            ->when($fieldId !== null, fn ($q) => $q->where('clients.field_id', $fieldId))
+            ->selectRaw(self::DATE_SQL . ' as receipt_date')
+            ->addSelect([
+                'receipts.id', 'receipts.invoice_id', 'receipts.status',
+                'receipts.cash_amount', 'receipts.momo_amount', 'receipts.cheque_amount', 'receipts.transfer_amount', 'receipts.other_payment_amnt',
+                'receipts.cheque_bank', 'receipts.cheque_reference', 'receipts.transfer_bank', 'receipts.transfer_reference',
+                'receipts.wht_amount', 'receipts.vat7_value', 'receipts.dAmount',
+                'invoices.invoice_month', 'clients.id as client_id', 'clients.business_name', 'clients.name as client_name',
+                'fields.id as field_id', 'fields.name as field_name', 'users.name as collector',
+            ])
+            ->orderByRaw(self::DATE_SQL)->orderBy('receipts.id')
+            ->get();
+
+        $invoices = $this->invoicesPaidBy($rows->pluck('id')->all());
+
+        return $rows->map(function ($r) use ($invoices) {
+            $paid = $invoices[$r->id] ?? ($r->invoice_id ? [['id' => (int) $r->invoice_id, 'month' => $r->invoice_month]] : []);
+            $row = [
+                'id' => (int) $r->id,
+                'no' => receipt_no($r->id),
+                'date' => substr((string) $r->receipt_date, 0, 10),
+                'field_id' => $r->field_id !== null ? (int) $r->field_id : null,
+                'office' => $r->field_name ?? 'No field office',
+                'client_id' => $r->client_id !== null ? (int) $r->client_id : null,
+                'client' => $r->business_name ?: ($r->client_name ?: ($r->client_id ? 'Client #' . $r->client_id : '—')),
+                'collector' => $r->collector ?? '',
+                'invoices' => implode(', ', array_map(fn ($i) => invoice_no($i['id']) . ($i['month'] ? ' (' . Carbon::parse($i['month'])->format('M Y') . ')' : ''), $paid)),
+                'status' => $r->status === 'completed' ? 'Full' : ($r->status === 'uncompleted' ? 'Part' : (string) $r->status),
+                'cheque_bank' => (string) $r->cheque_bank,
+                'cheque_ref' => (string) $r->cheque_reference,
+                'transfer_bank' => (string) $r->transfer_bank,
+                'transfer_ref' => (string) $r->transfer_reference,
+                'wht' => round((float) $r->wht_amount, 2),
+                'vat' => round((float) $r->vat7_value, 2),
+                'deductions' => round((float) $r->dAmount, 2),
+            ];
+            $received = 0.0;
+            $modes = [];
+            foreach (self::MODES as $key => [, $col]) {
+                $row[$key] = round((float) $r->{$col}, 2);
+                $received += $row[$key];
+                if ($row[$key] > 0.004) {
+                    $modes[] = $key;
+                }
+            }
+            $row['received'] = round($received, 2);
+            $row['modes'] = $modes;
+
+            return $row;
+        });
+    }
+
+    /**
+     * Count and total per payment mode over receipt rows (a receipt split over two modes
+     * counts once in each, with that part's amount).
+     *
+     * @param iterable<array> $rows receiptRows()
+     * @return array<string, array{label: string, cnt: int, total: float}>
+     */
+    public static function modeSummary(iterable $rows): array
+    {
+        $out = [];
+        foreach (self::MODES as $key => [$label]) {
+            $out[$key] = ['label' => $label, 'cnt' => 0, 'total' => 0.0];
+        }
+        foreach ($rows as $r) {
+            foreach (self::MODES as $key => $_) {
+                if (($r[$key] ?? 0) > 0.004) {
+                    $out[$key]['cnt']++;
+                    $out[$key]['total'] += $r[$key];
+                }
+            }
+        }
+        foreach ($out as &$m) {
+            $m['total'] = round($m['total'], 2);
+        }
+
+        return $out;
+    }
+
+    /** receipt id => [[id, month], ...]: the invoices each receipt paid (receipt_allocations). */
+    private function invoicesPaidBy(array $receiptIds): array
+    {
+        $out = [];
+        foreach (array_chunk($receiptIds, 1000) as $chunk) {
+            $rows = DB::table('receipt_allocations')
+                ->leftJoin('invoices', 'invoices.id', '=', 'receipt_allocations.invoice_id')
+                ->whereIn('receipt_allocations.receipt_id', $chunk)
+                ->orderBy('invoices.invoice_month')->orderBy('receipt_allocations.invoice_id')
+                ->get(['receipt_allocations.receipt_id', 'receipt_allocations.invoice_id', 'invoices.invoice_month']);
+            foreach ($rows as $a) {
+                $list = &$out[$a->receipt_id];
+                $list ??= [];
+                if (! in_array((int) $a->invoice_id, array_column($list, 'id'), true)) {
+                    $list[] = ['id' => (int) $a->invoice_id, 'month' => $a->invoice_month];
+                }
+                unset($list);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * When each client's invoices for the span were paid: client id => receipt dates
+     * (oldest first) of the approved receipts that settled them. A date can be before the
+     * window: an invoice for these months may have been paid earlier.
+     *
+     * @return array<int, list<string>>
+     */
+    public function paidOnDates(int $fieldId): array
+    {
+        [$a, $b] = $this->invoiceSpan();
+        $rows = DB::table('receipt_allocations')
+            ->join('receipts', 'receipts.id', '=', 'receipt_allocations.receipt_id')
+            ->join('invoices', 'invoices.id', '=', 'receipt_allocations.invoice_id')
+            ->join('clients', 'clients.id', '=', 'invoices.client_id')
+            ->where('clients.field_id', $fieldId)
+            ->where('receipts.ho_status', 'approved')
+            ->where('receipt_allocations.settled', '>', 0)
+            ->whereBetween('invoices.invoice_month', [$a->toDateString(), $b->toDateString()])
+            ->selectRaw('clients.id as client_id, ' . self::DATE_SQL . ' as paid_on')
+            ->distinct()->get();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(int) $r->client_id][] = substr((string) $r->paid_on, 0, 10);
+        }
+        foreach ($out as &$dates) {
+            $dates = array_values(array_unique($dates));
+            sort($dates);
+        }
+
+        return $out;
     }
 
     /* ------------------------------------------------------------------

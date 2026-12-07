@@ -24,7 +24,7 @@ class TransactionController extends Controller
         // Unchecked transactions, one tab per office the user may see: every office for head
         // office, else theirs and its sub-offices (App\Support\Offices).
         $user = Auth::user();
-        $only = $user->seesEveryOffice('receipts') ? null : \App\Support\Offices::idsFor($user);
+        $only = $user->officeIdsFor('receipts');
         $transactions = Transaction::with('client')->whereNull('checks')
             ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
             ->get();

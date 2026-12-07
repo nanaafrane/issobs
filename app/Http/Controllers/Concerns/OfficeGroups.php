@@ -32,8 +32,8 @@ trait OfficeGroups
 
         $user = Auth::user();
         $mine = null;
-        if ($user && ! $user->seesEveryOffice($module)) {
-            $ids = Offices::idsFor($user);
+        $ids = $user?->officeIdsFor($module);
+        if ($user && $ids !== null) {
             $mine = $withFigures((object) [
                 'id' => (int) $user->field_id,
                 'name' => $user->field?->name ?? 'My office',

@@ -18,7 +18,7 @@ use Maatwebsite\Excel\Events\AfterSheet;
 class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, WithColumnFormatting, WithStrictNullComparison
 {
     private const HEAD_ROW = 13;
-    private const LAST_COL = 'L';
+    private const LAST_COL = 'M';
     private const STATUS = ['paid' => 'Fully paid', 'part' => 'Part paid', 'unpaid' => 'Unpaid', 'none' => 'No invoices'];
 
     /**
@@ -60,7 +60,7 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
             ['Outstanding invoices (' . $r->sum('part_cnt') . ' part paid)', $r->sum('os_cnt'), round($r->sum('os_amt'), 2)],
             [$men, $r->sum('men') + 0, null],
             [''],
-            ['Client', 'Status', 'Receipts', 'Received (GH₵)', 'Invoices', $men, 'Billed (GH₵)', 'Paid invoices', 'Paid (GH₵)', 'Outstanding invoices', 'Outstanding (GH₵)', 'Share of received'],
+            ['Client', 'Status', 'Receipts', 'Received (GH₵)', 'Invoices', $men, 'Billed (GH₵)', 'Paid invoices', 'Paid (GH₵)', 'Outstanding invoices', 'Outstanding (GH₵)', 'Share of received', 'Paid on (receipt dates)'],
         ];
 
         $received = (float) $r->sum('total');
@@ -69,10 +69,11 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
                 $c['client'], self::STATUS[$c['status'] ?? 'none'] ?? '', $c['entries'], $c['total'], $c['invoices'], $c['men'] + 0, $c['billed'],
                 $c['paid_cnt'], $c['paid_amt'], $c['os_cnt'], $c['os_amt'],
                 $received > 0 ? $c['total'] / $received : 0,
+                implode(', ', array_map(fn ($d) => \Carbon\Carbon::parse($d)->format('d M Y'), $c['paid_on'] ?? [])),
             ];
         }
         $out[] = ['Total (' . $r->count() . ' clients)', '', $r->sum('entries'), round($received, 2), $r->sum('invoices'), $r->sum('men') + 0,
-            round($r->sum('billed'), 2), $r->sum('paid_cnt'), round($r->sum('paid_amt'), 2), $r->sum('os_cnt'), round($r->sum('os_amt'), 2), $received > 0 ? 1 : 0];
+            round($r->sum('billed'), 2), $r->sum('paid_cnt'), round($r->sum('paid_amt'), 2), $r->sum('os_cnt'), round($r->sum('os_amt'), 2), $received > 0 ? 1 : 0, ''];
 
         return $out;
     }
@@ -98,7 +99,7 @@ class FieldOfficeReceiptsExport implements FromArray, WithTitle, WithEvents, Wit
                 $sheet->getStyle('A' . $last . ':' . self::LAST_COL . $last)->getFont()->setBold(true);
                 $sheet->freezePane('B' . ($head + 1));
                 $sheet->setAutoFilter('A' . $head . ':' . self::LAST_COL . max($head, $last - 1));
-                foreach (['A' => 40, 'B' => 12, 'C' => 10, 'D' => 15, 'E' => 10, 'F' => 12, 'G' => 15, 'H' => 11, 'I' => 15, 'J' => 13, 'K' => 16, 'L' => 11] as $col => $w) {
+                foreach (['A' => 40, 'B' => 12, 'C' => 10, 'D' => 15, 'E' => 10, 'F' => 12, 'G' => 15, 'H' => 11, 'I' => 15, 'J' => 13, 'K' => 16, 'L' => 11, 'M' => 40] as $col => $w) {
                     $sheet->getColumnDimension($col)->setWidth($w);
                 }
             },

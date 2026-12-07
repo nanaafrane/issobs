@@ -150,7 +150,15 @@ class ExecutiveAndSystemTest extends TestCase
         $this->assertNull($receiptScope($director), 'Director: all offices');
         $this->assertNull($receiptScope($system), 'System: all offices');
         $this->assertNull($receiptScope($fm));
-        $this->assertSame([$accra->id], array_values($receiptScope($invoice)), 'others: unchanged, own office');
+        // Everyone else: the receipts office scope set on the Access screen (User::officeIdsFor).
+        $officer = $make('Accounts', 'Officer');
+        $this->assertNull($receiptScope($invoice), 'Invoice: its receipts grants are for all offices');
+        $this->assertNull($receiptScope($officer), 'Accounts Officer given "All offices": every office');
+        RolePermission::where('role_id', $this->role['Officer']->id)
+            ->whereIn('permission_id', Permission::where('key', 'like', 'receipts.%')->pluck('id'))
+            ->update(['scope' => Access::OFFICE]);
+        Access::flush();
+        $this->assertSame([$accra->id], $receiptScope($officer->fresh()), 'narrowed to "Own office": their office only');
 
         // Employee report and the dashboards' office lists.
         $this->assertTrue(\App\Support\EmployeeMovementsReport::scopeFor($director)[0]);

@@ -202,15 +202,14 @@ class MultiInvoiceReceiptController extends Controller
             ->orderBy('id');
     }
 
-    /** Same office rules as the receipt list: head office sees all, Tema also sees Shai Hills. */
+    /** Same office rules as the receipt list: the receipts office scope (User::officeIdsFor). */
     private function scopeToUserFields($query)
     {
         $user = Auth::user();
-        if ($user?->seesEveryOffice('receipts')) {
+        $fieldIds = $user ? $user->officeIdsFor('receipts') : [];
+        if ($fieldIds === null) {
             return $query;
         }
-
-        $fieldIds = \App\Support\Offices::idsFor($user);
 
         return $fieldIds ? $query->whereIn('field_id', $fieldIds) : $query->whereRaw('1 = 0');
     }

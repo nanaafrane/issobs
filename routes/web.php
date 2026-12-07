@@ -173,6 +173,7 @@ Route::get('receipt/export', [ReceiptController::class, 'export'])->name('receip
 Route::get('receipt/data', [ReceiptController::class, 'datatable'])->name('receipt.data');
 Route::get('receipt-report', [ReceiptController::class, 'report'])->name('receipt.report');
 Route::get('receipt/field/{field}/details', [ReceiptController::class, 'fieldDetails']);
+Route::get('receipt/field/{field}/receipt-details', [ReceiptController::class, 'fieldReceiptDetails']);
 Route::get('receipt/client/{client}/details', [ReceiptController::class, 'clientDetails']);
 Route::get('receipt/collector/{collector}/details', [ReceiptController::class, 'collectorDetails']);
 // One receipt paying several invoices, and applying a receipt's leftover credit later.

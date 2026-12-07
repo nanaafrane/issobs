@@ -126,6 +126,36 @@ class User extends Authenticatable
             || $access->scope("$module.reports") === \App\Support\Access\Access::ALL;
     }
 
+    /**
+     * The offices whose records this user sees in a module, as set on the Access screen
+     * ("Offices" on the module's row): null = every office; otherwise a list of office ids.
+     * The wider of the module's view and reports scopes decides:
+     *   all    → null
+     *   group  → their office and its sub-offices (Field::managedIds)
+     *   office → their office only
+     * With neither permission (not set up yet), their office and its sub-offices, as before
+     * the switch-over, so nobody loses their own office's records while grants are filled in.
+     *
+     * @return list<int>|null
+     */
+    public function officeIdsFor(string $module): ?array
+    {
+        $access = \App\Support\Access\Access::for($this);
+        $scope = null;
+        foreach (["$module.view", "$module.reports"] as $key) {
+            $s = $access->scope($key);
+            if ($s !== null) {
+                $scope = \App\Support\Access\Access::wider($scope, $s);
+            }
+        }
+
+        return match ($scope) {
+            \App\Support\Access\Access::ALL => null,
+            \App\Support\Access\Access::OFFICE => $this->field_id ? [(int) $this->field_id] : [],
+            default => \App\Support\Offices::idsFor($this),
+        };
+    }
+
     /** Users with this role key, optionally only in these departments (by key). */
     public function scopeWithRoleKey($query, string|array $roles, string|array|null $departments = null)
     {

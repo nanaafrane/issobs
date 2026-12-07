@@ -59,6 +59,14 @@ class ReceiptController extends Controller
     public function report(Request $request)
     {
         $report = ReceiptReport::fromRequest($request, $this->reportAllowedFieldIds());
+
+        // ?export=xlsx: the whole report as one workbook (same window, filter and offices).
+        if ($request->input('export') === 'xlsx') {
+            $name = 'Receipts_report_' . $report->from->format('Y-m-d') . '_to_' . $report->to->format('Y-m-d') . '.xlsx';
+
+            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\ReceiptReportExport($report), $name);
+        }
+
         $previous = $report->shifted(1);
         $totals = $report->totals();
 
@@ -88,25 +96,28 @@ class ReceiptController extends Controller
 
 
     /**
-     * Field offices the authenticated user may see in the receipt report.
-     * Mirrors the access rule used by the receipt list's datatable()
-     * (and index()): a user is limited to their own field office, with
-     * Tema (field 3) also covering Shaihills (field 7). The sole
-     * exception is Finance Manager, who can see every field office.
-     *
-     * Returns null when unrestricted (see every field office), or an
-     * array of allowed field ids (possibly empty, meaning "see nothing")
-     * otherwise.
+     * Field offices the authenticated user may see in the receipt report: the receipts
+     * office scope set on the Access screen (User::officeIdsFor), or every office for the
+     * roles in config access.all_office_report_roles. Null = every office (with the
+     * per-office drill-down); otherwise the allowed ids (empty = nothing).
      */
     protected function reportAllowedFieldIds(): ?array
     {
         $user = Auth::user();
 
         if (\App\Support\Access\ReportScope::seesAllOffices($user)) {
-            return null; // every office, with the per-office drill-down
+            return null;
         }
 
-        return \App\Support\Offices::idsFor($user);
+        return $user ? $user->officeIdsFor('receipts') : [];
+    }
+
+    /** Receipt lists and checks: null = every office, else the office ids the user may see. */
+    private function receiptOfficeIds(): ?array
+    {
+        $user = Auth::user();
+
+        return $user ? $user->officeIdsFor('receipts') : [];
     }
 
 
@@ -143,6 +154,51 @@ class ReceiptController extends Controller
             'invoice_months' => $report->invoiceMonthsLabel(),
             'invoice_month_count' => $report->invoiceMonthCount(),
             'clients' => $clients,
+        ]);
+    }
+
+
+    /**
+     * Receipts of one field office in the report's window, one by one (the drill-down's
+     * "Receipts" tab): date, number, client, invoices paid and each payment mode, with a
+     * count and total per mode for the chips. ?mode=cash|momo|cheque|transfer|other and
+     * ?day=Y-m-d narrow the list; ?export=xlsx downloads it.
+     */
+    public function fieldReceiptDetails(Request $request, $fieldId)
+    {
+        $fieldIds = $this->reportAllowedFieldIds();
+        if ($fieldIds !== null && ! in_array((int) $fieldId, $fieldIds, true)) {
+            abort(403);
+        }
+
+        $report = ReceiptReport::fromRequest($request, $fieldIds);
+        $rows = $report->receiptRows((int) $fieldId);
+        $office = Field::whereKey($fieldId)->value('name') ?? 'Field office #' . (int) $fieldId;
+
+        if ($request->input('export') === 'xlsx') {
+            $mode = array_key_exists((string) $request->input('mode'), ReceiptReport::MODES) ? (string) $request->input('mode') : null;
+            $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->input('day')) ? (string) $request->input('day') : null;
+            $shown = $rows
+                ->when($mode, fn ($c) => $c->filter(fn ($r) => in_array($mode, $r['modes'], true)))
+                ->when($day, fn ($c) => $c->where('date', $day))
+                ->values();
+            $what = trim(($mode ? ReceiptReport::MODES[$mode][0] . ' ' : '') . 'receipts' . ($day ? ' on ' . Carbon::parse($day)->format('d M Y') : ''));
+            $name = 'Receipts_' . Str::slug($office, '_') . '_' . ($day ?? $report->from->format('Y-m-d') . '_to_' . $report->to->format('Y-m-d'))
+                . ($mode ? '_' . $mode : '') . '.xlsx';
+
+            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\SingleSheetExport(\App\Exports\ReceiptReportExport::receiptsSheet($shown, $office, [
+                $office . ' — ' . ucfirst($what),
+                'Receipts dated ' . $report->label() . ($report->hasInvoiceFilter() ? ' that paid ' . $report->invoiceFilterLabel() : '') . ' · head-office approved',
+                $mode ? 'Amounts in the ' . ReceiptReport::MODES[$mode][0] . ' column are what was paid that way; other columns show the rest of each receipt.' : 'Downloaded ' . now()->format('d M Y H:i'),
+            ])), $name);
+        }
+
+        return response()->json([
+            'office' => $office,
+            'receipt_dates' => $report->label(),
+            'modes' => ReceiptReport::modeSummary($rows),
+            'days' => $rows->pluck('date')->unique()->values(),
+            'receipts' => $rows,
         ]);
     }
 
@@ -187,9 +243,9 @@ class ReceiptController extends Controller
 
         // Head office: every approved receipt. Everyone else: their office and its sub-offices
         // (App\Support\Offices; this used to be one branch per office name).
+        $only = $this->receiptOfficeIds();
         $receipts = Receipt::with('client')->where('ho_status', 'approved')
-            ->when(! $user->seesEveryOffice('receipts'),
-                fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
             ->get();
 
         return view('sales.receipt_list', compact('receipts') + $this->officeTotals($receipts, 'total'));
@@ -286,8 +342,8 @@ class ReceiptController extends Controller
             ->where('receipts.ho_status', 'approved');
  
         // Same office access rules as index(), including Tema's shared access to Shaihills.
-        if (! $user?->seesEveryOffice('receipts')) {
-            $fieldIds = \App\Support\Offices::idsFor($user);
+        $fieldIds = $this->receiptOfficeIds();
+        if ($fieldIds !== null) {
             $fieldIds ? $query->whereIn('clients.field_id', $fieldIds) : $query->whereRaw('1 = 0');
         }
  
@@ -519,8 +575,8 @@ class ReceiptController extends Controller
         // office name, so users of any other office got an empty page).
         $invoices = Invoice::with('client')
             ->whereIn('status', ['unpaid', 'uncompleted'])
-            ->when(! $user->seesEveryOffice('receipts'),
-                fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->when(($only = $this->receiptOfficeIds()) !== null,
+                fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
             ->get();
 
         return view('sales.receipt_create', compact('invoices'));
@@ -715,11 +771,10 @@ class ReceiptController extends Controller
     /** Same office rule as the receipt screens, by client. */
     private function authorizeOffice(?int $clientId): void
     {
-        $user = Auth::user();
-        if (! $clientId || $user?->seesEveryOffice('receipts')) {
+        $fieldIds = $this->receiptOfficeIds();
+        if (! $clientId || $fieldIds === null) {
             return;
         }
-        $fieldIds = \App\Support\Offices::idsFor($user);
         abort_unless(\App\Models\Client::whereKey($clientId)->whereIn('field_id', $fieldIds ?: [0])->exists(), 403);
     }
 
@@ -751,11 +806,10 @@ class ReceiptController extends Controller
     /** Same office rules as the receipt screens: head office sees all, Tema also sees Shai Hills. */
     private function authorizeClientOffice(Receipt $receipt): void
     {
-        $user = Auth::user();
-        if ($user?->seesEveryOffice('receipts')) {
+        $fieldIds = $this->receiptOfficeIds();
+        if ($fieldIds === null) {
             return;
         }
-        $fieldIds = \App\Support\Offices::idsFor($user);
         abort_unless(\App\Models\Client::whereKey($receipt->client_id)->whereIn('field_id', $fieldIds ?: [0])->exists(), 403);
     }
 
@@ -831,12 +885,11 @@ class ReceiptController extends Controller
     public function receiptPendingSearch(InvoiceToPayrollSearchRequest $request)
     {
         $month = Carbon::parse($request->month);
-        $user = Auth::user();
-        $headOffice = $user->seesEveryOffice('receipts');
+        $only = $this->receiptOfficeIds();
 
         $receipts = Receipt::with('client')->whereMonth('receipt_month', $month->month)
             ->where(fn ($q) => $q->where('ho_status', '!=', 'approved')->orWhereNull('ho_status'))
-            ->when(! $headOffice, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
             ->get();
 
         return view('sales.receipt_pending', compact('receipts', 'month') + $this->officeTotals($receipts, 'total'));
@@ -956,15 +1009,14 @@ class ReceiptController extends Controller
 
     public function PendingReceipts()
     {
-        $user = Auth::user();
-        $headOffice = $user->seesEveryOffice('receipts');
+        $only = $this->receiptOfficeIds();
 
         // Not yet approved by head office. Head office sees every office; everyone else their
         // office and its sub-offices (App\Support\Offices; this used to be one branch per office
         // name, and its ungrouped orWhere pulled in every office's receipts).
         $receipts = Receipt::with('client')
             ->where(fn ($q) => $q->where('ho_status', '!=', 'approved')->orWhereNull('ho_status'))
-            ->when(! $headOffice, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', \App\Support\Offices::idsFor($user) ?: [0])))
+            ->when($only !== null, fn ($q) => $q->whereHas('client', fn ($c) => $c->whereIn('field_id', $only ?: [0])))
             ->get();
 
         return view('sales.receipt_pending', compact('receipts') + $this->officeTotals($receipts, 'total'));
