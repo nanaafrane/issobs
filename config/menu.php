@@ -97,6 +97,7 @@ return [
         'items' => [
             ['label' => 'Accounts', 'icon' => 'bx bx-chart text-danger', 'items' => [
                 ['label' => 'Bank Deposit', 'url' => 'deposit', 'active' => ['deposit*']],
+                ['label' => 'Cheques', 'route' => 'cheques.index', 'active' => ['cheques*']],
                 ['label' => 'Bank & cash', 'url' => 'banks', 'active' => ['banks*']],
                 ['label' => 'Transfers / fund cash', 'route' => 'money.transfers', 'active' => ['money/transfers*']],
                 ['label' => 'Payments', 'route' => 'money.payments', 'active' => ['money/payments*']],

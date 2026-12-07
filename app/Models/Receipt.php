@@ -20,6 +20,8 @@ class Receipt extends Model
         'cheque_amount',
         'cheque_bank',
         'cheque_to_bank_id',
+        'cheque_date',          // the date written on the cheque
+        'cheque_deposit_on',    // planned deposit date (ChequeBook)
         'transfer_reference',
         'transfer_bank',
         'transfer_to_bank_id',
@@ -54,6 +56,11 @@ class Receipt extends Model
 
     public const OPENING = 'opening';
 
+    /** A cheque waiting to be taken to the bank: not in any bank balance yet (ChequeBook). */
+    public const CHEQUE_IN_HAND = 'in_hand';
+    /** Deposited: in the bank chosen under "Paid into", dated cheque_deposited_on. */
+    public const CHEQUE_DEPOSITED = 'deposited';
+
     /** Client credit brought from the old system: no money was received in ISSOBS. */
     public function isOpening(): bool
     {
@@ -66,6 +73,9 @@ class Receipt extends Model
         'coll_date' => 'date',
         'bran_date' => 'date',
         'ho_date' => 'date',
+        'cheque_date' => 'date',
+        'cheque_deposit_on' => 'date',
+        'cheque_deposited_on' => 'date',
         'mode' => 'array',
     ];
 

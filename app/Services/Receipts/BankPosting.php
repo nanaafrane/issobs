@@ -12,7 +12,10 @@ use App\Models\Receipt;
  * receipt — the moment the receipt is written, not later through Bank Deposit.
  *
  *   cash      -> Collections -> Bank Deposit
- *   cheque    -> credited to receipts.cheque_to_bank_id immediately
+ *   cheque    -> kept "in hand" (receipts.cheque_status) until marked deposited on the
+ *                Cheques page (ChequeBook); then credited to receipts.cheque_to_bank_id,
+ *                dated the day it was deposited. Cheques from before October with no
+ *                "paid into" bank: Collections -> Bank Deposit as before.
  *   transfer  -> credited to receipts.transfer_to_bank_id immediately
  *   momo      -> credited to receipts.momo_to_bank_id (the company MoMo wallet) immediately;
  *                withdrawn later at Bank Deposit (charge posted as a debit there).
@@ -38,11 +41,11 @@ class BankPosting
         'momo' => ['amount' => 'momo_amount', 'bank' => 'momo_to_bank_id', 'ref' => 'momo_transactin_id', 'label' => 'MoMo received'],
     ];
 
-    /** Make the bank ledger match the receipt's current cheque and transfer. */
-    public function sync(Receipt $receipt): void
+    /** Make the bank ledger match the receipt's current cheque and transfer. $why names any reversal. */
+    public function sync(Receipt $receipt, ?string $why = null): void
     {
         foreach (array_keys(self::CHANNELS) as $channel) {
-            $this->syncChannel($receipt, $channel);
+            $this->syncChannel($receipt, $channel, $why);
         }
         $this->syncCollection($receipt);
     }
@@ -63,14 +66,18 @@ class BankPosting
         }
     }
 
-    /** True when this receipt's cheque has already gone straight into a bank. */
+    /**
+     * True when this receipt's cheque is handled from the receipt (in hand on the Cheques page,
+     * or already in a bank), so Bank Deposit must not offer it as an "old cheque".
+     */
     public static function chequePostedDirectly(?int $receiptId): bool
     {
         if (! $receiptId) {
             return false;
         }
 
-        return BankTransaction::where('receipt_id', $receiptId)->where('channel', 'cheque')->exists();
+        return BankTransaction::where('receipt_id', $receiptId)->where('channel', 'cheque')->exists()
+            || Receipt::whereKey($receiptId)->whereNotNull('cheque_status')->exists();
     }
 
     /** True when this receipt's MoMo went straight into the company MoMo wallet. */
@@ -98,12 +105,14 @@ class BankPosting
         return ['cash' => $cash, 'cheque' => $cheque, 'total' => round($cash + $cheque, 2)];
     }
 
-    private function syncChannel(Receipt $receipt, string $channel): void
+    private function syncChannel(Receipt $receipt, string $channel, ?string $why = null): void
     {
         $cfg = self::CHANNELS[$channel];
         $bankId = (int) ($receipt->{$cfg['bank']} ?? 0);
         $amount = round((float) ($receipt->{$cfg['amount']} ?? 0), 2);
-        $wanted = $bankId && $amount > 0 && ReceiptWorkflow::isApproved($receipt) ? [$bankId => $amount] : [];
+        // A cheque is in the bank only once it has been deposited.
+        $inBank = $channel !== 'cheque' || $receipt->cheque_status === Receipt::CHEQUE_DEPOSITED;
+        $wanted = $bankId && $amount > 0 && $inBank && ReceiptWorkflow::isApproved($receipt) ? [$bankId => $amount] : [];
         $current = $this->netPostings($receipt, $channel);
 
         if ($this->same($wanted, $current)) {
@@ -111,11 +120,13 @@ class BankPosting
         }
 
         foreach ($current as $oldBank => $oldAmount) {
-            $this->post($receipt, $channel, $oldBank, -$oldAmount, ReceiptWorkflow::isApproved($receipt)
-                ? 'Reversal (receipt edited)' : 'Reversal (receipt edited — awaiting approval)');
+            $this->post($receipt, $channel, $oldBank, -$oldAmount, $why ?? (ReceiptWorkflow::isApproved($receipt)
+                ? 'Reversal (receipt edited)' : 'Reversal (receipt edited — awaiting approval)'));
         }
         foreach ($wanted as $newBank => $newAmount) {
-            $this->post($receipt, $channel, $newBank, $newAmount, $cfg['label']);
+            // A deposited cheque is dated the day it went to the bank, so it matches the statement.
+            $day = $channel === 'cheque' ? $receipt->cheque_deposited_on : null;
+            $this->post($receipt, $channel, $newBank, $newAmount, $cfg['label'], $day);
         }
     }
 
@@ -139,10 +150,13 @@ class BankPosting
         }
 
         $momoInWallet = self::momoInWallet($receipt->id);
+        // A cheque in hand is tracked on the Cheques page, not on Bank Deposit.
         $wentToBank = (float) $receipt->cheque_amount > 0 || (float) $receipt->transfer_amount > 0 || $momoInWallet;
         $momoWaiting = (float) $collection->momo_amount > 0 && ! $momoInWallet;
         if (self::depositable($collection)['total'] > 0 || $momoWaiting || ! $wentToBank) {
             $collection->status = 'undeposited';   // cash or MoMo still to deposit (Bank Deposit)
+        } elseif ($receipt->cheque_status === Receipt::CHEQUE_IN_HAND && (float) $receipt->cheque_amount > 0) {
+            $collection->status = 'Cheque in hand'; // waiting on the Cheques page, not on Bank Deposit
         } else {
             $collection->status = 'Banked';        // everything already went straight to the bank
         }
@@ -162,7 +176,7 @@ class BankPosting
             ->all();
     }
 
-    private function post(Receipt $receipt, string $channel, int $bankId, float $amount, string $what): void
+    private function post(Receipt $receipt, string $channel, int $bankId, float $amount, string $what, $day = null): void
     {
         $bank = Bank::whereKey($bankId)->lockForUpdate()->first();
         if (! $bank || abs($amount) < 0.005) {
@@ -185,6 +199,7 @@ class BankPosting
             'debit' => $amount < 0 ? abs($amount) : null,
             'balance' => $newBalance,
             'narration' => $what . ' — receipt ' . receipt_prefix() . $receipt->id . ($ref ? ' (ref ' . $ref . ')' : ''),
+            'entry_date' => $day ?: now(),
         ]);
 
         $bank->total = $newBalance;

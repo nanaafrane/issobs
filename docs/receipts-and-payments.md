@@ -7,7 +7,7 @@
 | Paid by | Where it goes | When |
 |---|---|---|
 | **Cash** | Collection → *Bank Deposit* → the bank picked on the deposit slip | when someone deposits it |
-| **Cheque** | straight into the bank picked on the receipt (*Paid into (our bank)*) | the moment the receipt is saved |
+| **Cheque** | kept **in hand** until marked deposited on *Accounts › Cheques*, then into the bank picked on the receipt (*Paid into (our bank)*) or the one chosen when depositing | the day it is deposited (the bank line carries that date) |
 | **Transfer** | straight into the bank picked on the receipt (*Received into (our bank)*) | the moment the receipt is saved |
 | **MoMo** | Collection → withdrawn → *Bank Deposit* (alone or with cash); the withdrawal charge is a separate bank debit | when someone deposits it |
 | Other | not a bank — stays in Collections | — |
@@ -181,9 +181,8 @@ table created later). Existing databases are past that migration, so it only mat
 
 ## 6. Still open / suggested next
 
-* **Bounced cheques.** A cheque is now in the bank balance as soon as it is receipted. If it bounces, edit or delete
-  the receipt (void it, giving the reason; that posts the reversals). A "cheque bounced" action that reverses the bank line and reopens the
-  invoice, keeping the receipt for the record, would be cleaner.
+* **Bounced cheques** are handled on *Accounts › Cheques* (see *Cheques in hand* below). A receipt paid partly by
+  cheque and partly by cash / MoMo / transfer is edited instead (untick Cheque).
 * **Receipts report timing buckets** (`App\Support\ReceiptReport`) still file a multi-invoice receipt under its first
   invoice's month. Per-invoice "received to date" is already split correctly.
 * Widen the remaining money columns (invoices, receipts, collections) to `decimal(15,2)`.
@@ -678,3 +677,30 @@ wallet, no charge).
 | `app/Services/Receipts/StatementPdf.php`, `app/Mail/StatementOfAccountMail.php` | Statement PDF and email |
 | `app/Http/Controllers/ClientAccountController.php` | Email/PDF statement, aged receivables |
 | `tests/Feature/ClientLedgerAndReceivablesTest.php`, `tests/Feature/StatementPdfTest.php` | Ledger, corrections, void, auto-credit, email, PDF, aged report, office scope |
+
+---
+
+## Cheques in hand (December 2026)
+
+Before: a cheque went into the bank the moment head office approved the receipt, dated that day, even when it was
+deposited days later or was post-dated. The bank balance was ahead of the bank, the lines did not match the
+statement, and a bounced cheque could only be fixed by voiding the receipt by hand.
+
+Now (`App\Services\Receipts\ChequeBook`, *Accounts › Cheques*):
+
+| Step | Who / where | Effect |
+|---|---|---|
+| Receipt saved | cashier, receipt form: *Date on the cheque* and *To be deposited on* (defaults to the later of cheque date and receipt date; not before the cheque date) | `cheque_status = in_hand`; invoice paid as before; **not** in any bank; collection status *Cheque in hand* |
+| Change the planned day | before approval: edit the receipt; after: *Cheques › Reschedule* (banking **edit**) | `cheque_deposit_on` |
+| Deposited | *Cheques*, tick the cheques, *Deposited on* (today or earlier, not before the cheque date), optional other bank (banking **create**) | credited to the bank, `entry_date` = deposit day; `cheque_status = deposited` |
+| Undo | *Cheques › Deposited › Undo* (banking **reverse**) | reversal line, back in hand |
+| Bounced | *Cheques › Bounced*, reason (banking **reverse**) | receipt voided as **Cheque bounced** (copy under *Voided receipts*), money out of the bank if deposited, invoices open again |
+
+* Only head-office-approved receipts can be deposited; cheques awaiting approval are listed apart.
+* Bank Deposit no longer offers these cheques as "old cheque"; it shows how many are in hand and links to *Cheques*.
+  Cheques from before October with no *Paid into* bank still go through Bank Deposit as before.
+* Migration `2026_12_10_090000`: cheques already in a bank become *deposited* on the day they were posted; cheques
+  not yet posted (receipt awaiting approval) become *in hand*, planned for the receipt date. If some of the
+  "deposited" ones were not really at the bank yet, *Undo* puts them back in hand.
+* The MoMo transaction ID on receipts is optional.
+

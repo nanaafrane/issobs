@@ -285,6 +285,14 @@
                                 @if($receipt->chequeToBank)
                                 <div class="small mt-1"><i class="bx bx-bank"></i> Paid into <strong>{{ $receipt->chequeToBank->name }}</strong> {{ $receipt->chequeToBank->acc_number }}</div>
                                 @endif
+                                @if($receipt->cheque_date)
+                                <div class="small mt-1">Dated {{ $receipt->cheque_date->format('d M Y') }}@if($receipt->cheque_date->isFuture()) (post-dated)@endif</div>
+                                @endif
+                                @if($receipt->cheque_status === \App\Models\Receipt::CHEQUE_IN_HAND)
+                                <div class="small mt-1"><i class="bx bx-time-five"></i> <strong>In hand</strong>, to deposit on {{ $receipt->cheque_deposit_on?->format('d M Y') ?? '—' }} · not in the bank yet · <a href="{{ route('cheques.index') }}" class="text-white text-decoration-underline">Cheques</a></div>
+                                @elseif($receipt->cheque_status === \App\Models\Receipt::CHEQUE_DEPOSITED)
+                                <div class="small mt-1"><i class="bx bx-check-double"></i> Deposited {{ $receipt->cheque_deposited_on?->format('d M Y') }}</div>
+                                @endif
                             </div>
                         </div>
                         @if($receipt->image)

@@ -10,6 +10,8 @@ class ReceiptVoid extends Model
     public const VOID = 'void';
     /** Removed while head office had not approved it (ReceiptController::deletePending). */
     public const DELETED = 'deleted';
+    /** The cheque that paid it bounced (ChequeBook::bounce): the payment never happened. */
+    public const BOUNCED = 'bounced';
 
     protected $fillable = ['receipt_id', 'client_id', 'amount', 'reason', 'kind', 'voided_by', 'snapshot'];
 

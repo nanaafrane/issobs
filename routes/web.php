@@ -216,6 +216,12 @@ Route::resource('collections', CollectionController::class);
 Route::resource('deposit', BankDepositController::class)->only(['index', 'create', 'store', 'show'])->middleware('once');
 Route::post('deposit/{deposit}/reverse', [BankDepositController::class, 'reverse'])->name('deposit.reverse')->middleware('once');
 Route::post('deposit-mark-banked', [BankDepositController::class, 'markBanked'])->name('deposit.markBanked')->middleware('once');
+// Cheques in hand: deposit, reschedule, undo, bounced (ChequeController / ChequeBook).
+Route::get('cheques', [\App\Http\Controllers\ChequeController::class, 'index'])->name('cheques.index');
+Route::post('cheques/deposit', [\App\Http\Controllers\ChequeController::class, 'storeDeposit'])->name('cheques.deposit')->middleware('once');
+Route::post('cheques/reschedule', [\App\Http\Controllers\ChequeController::class, 'reschedule'])->name('cheques.reschedule');
+Route::post('cheques/{receipt}/undo-deposit', [\App\Http\Controllers\ChequeController::class, 'undoDeposit'])->name('cheques.undo');
+Route::post('cheques/{receipt}/bounce', [\App\Http\Controllers\ChequeController::class, 'bounce'])->name('cheques.bounce')->middleware('once');
 
 Route::resource('banks', BankController::class)->except(['create', 'edit'])->middleware('once');
 Route::post('banks/{bank}/adjust', [BankController::class, 'adjust'])->name('banks.adjust')->middleware('once');

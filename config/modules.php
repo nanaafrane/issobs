@@ -105,6 +105,7 @@ return [
             'controllers' => [
                 \App\Http\Controllers\BankController::class,
                 \App\Http\Controllers\BankDepositController::class,
+                \App\Http\Controllers\ChequeController::class,
                 \App\Http\Controllers\BankTransactionController::class,
                 \App\Http\Controllers\AccountController::class,
                 \App\Http\Controllers\AccountMovementController::class,

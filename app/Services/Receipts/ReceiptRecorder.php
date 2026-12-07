@@ -41,7 +41,7 @@ class ReceiptRecorder
 {
     /** Payment fields that belong to each mode. Unticked modes are always stored as null. */
     public const MODE_FIELDS = [
-        'cheque' => ['cheque_reference', 'cheque_amount', 'cheque_bank', 'cheque_to_bank_id'],
+        'cheque' => ['cheque_reference', 'cheque_amount', 'cheque_bank', 'cheque_to_bank_id', 'cheque_date', 'cheque_deposit_on'],
         'transfer' => ['transfer_reference', 'transfer_amount', 'transfer_bank', 'transfer_to_bank_id'],
         'momo' => ['momo_transactin_id', 'momo_amount', 'momo_to_bank_id'],
         'other payments' => ['other_payment_descri', 'other_payment_amnt'],
@@ -374,6 +374,7 @@ class ReceiptRecorder
         $ded = round($lines->sum('deduction_amount'), 2);
 
         $receipt->fill($payment);
+        $this->fillCheque($receipt, $input);
         $receipt->mode = (array) $input['mode'];
         $receipt->invoice_id = $invoices->first()?->id;     // first invoice paid, for older screens and reports
         $receipt->from = $input['from'];
@@ -390,6 +391,32 @@ class ReceiptRecorder
         $receipt->total = round($money + $wht + $vat, 2);
         $receipt->status = $lines->isNotEmpty() && $lines->every(fn ($l) => $l['completes']) ? 'completed' : 'uncompleted';
         $receipt->advance_payment = $this->isAdvance($receipt, $plan, $invoices) ? 'advance' : null;
+    }
+
+    /**
+     * A cheque stays "in hand" until someone marks it deposited (ChequeBook); only then does it
+     * go into the bank. The planned deposit date defaults to the later of the cheque date and
+     * the receipt date. A cheque already deposited stays deposited when the receipt is edited.
+     */
+    private function fillCheque(Receipt $receipt, array $input): void
+    {
+        if ((float) $receipt->cheque_amount <= 0) {
+            $receipt->cheque_date = null;
+            $receipt->cheque_deposit_on = null;
+            $receipt->cheque_status = null;
+            $receipt->cheque_deposited_on = null;
+            $receipt->cheque_deposited_by = null;
+
+            return;
+        }
+        if ($receipt->cheque_status === Receipt::CHEQUE_DEPOSITED) {
+            return;
+        }
+        $receipt->cheque_status = Receipt::CHEQUE_IN_HAND;
+        if (! $receipt->cheque_deposit_on) {
+            $dates = array_filter([$receipt->cheque_date?->toDateString(), \Carbon\Carbon::parse($input['receipt_month'] ?? now())->toDateString()]);
+            $receipt->cheque_deposit_on = max($dates);
+        }
     }
 
     /**

@@ -67,6 +67,14 @@
         </div>
 
         @include('flash-messages')
+        @if(($chequesDue['in_hand_cnt'] ?? 0) > 0)
+            <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+                <div><i class="bx bx-money me-1"></i> <strong>{{ $chequesDue['in_hand_cnt'] }} {{ \Illuminate\Support\Str::plural('cheque', $chequesDue['in_hand_cnt']) }} in hand</strong>
+                    (GH&#8373; {{ number_format($chequesDue['in_hand'], 2) }})@if($chequesDue['due_cnt']), <strong>{{ $chequesDue['due_cnt'] }} due today or earlier</strong>@endif.
+                    Cheques are deposited from the Cheques page, not on this slip.</div>
+                <a href="{{ route('cheques.index') }}" class="btn btn-sm btn-primary">Open Cheques</a>
+            </div>
+        @endif
         @if($errors->any())
             <div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
         @endif

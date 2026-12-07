@@ -76,8 +76,10 @@ class BankDepositController extends Controller
         $canDeposit = Auth::user()?->canDo('banking.create') ?? false;
         $canCorrect = Auth::user()?->canDo('banking.reverse') ?? false;
         $chargeRate = is_numeric(config('banking.momo_charge_rate')) ? (float) config('banking.momo_charge_rate') : null;
+        // Cheques are deposited from Accounts › Cheques: say how many are due.
+        $chequesDue = \App\Services\Receipts\ChequeBook::totals(app(\App\Services\Receipts\ChequeBook::class)->inHand($fieldId ? [$fieldId] : $allowed));
 
-        return view('banks.deposit_index', compact('waiting', 'pending', 'fields', 'fieldId', 'banks', 'wallets', 'canDeposit', 'canCorrect', 'chargeRate'));
+        return view('banks.deposit_index', compact('waiting', 'pending', 'fields', 'fieldId', 'banks', 'wallets', 'canDeposit', 'canCorrect', 'chargeRate', 'chequesDue'));
     }
 
     public function store(StoreBankDepositRequest $request, SubmissionGuard $guard)

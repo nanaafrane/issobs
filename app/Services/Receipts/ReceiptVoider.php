@@ -71,7 +71,11 @@ class ReceiptVoider
                 ],
             ]);
 
-            $label = $kind === ReceiptVoid::DELETED ? 'deleted before approval' : 'voided';
+            $label = match ($kind) {
+                ReceiptVoid::DELETED => 'deleted before approval',
+                ReceiptVoid::BOUNCED => 'cheque bounced',
+                default => 'voided',
+            };
             $this->bankPosting->reverse($receipt, "Receipt $label: " . $reason);
             $collection?->delete();
             $this->settlement->release($receipt);

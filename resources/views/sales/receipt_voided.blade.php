@@ -42,6 +42,8 @@
                             <td class="small">
                                 @if(($v->kind ?? 'void') === \App\Models\ReceiptVoid::DELETED)
                                     <span class="badge bg-label-warning me-1">Deleted before approval</span>
+                                @elseif(($v->kind ?? 'void') === \App\Models\ReceiptVoid::BOUNCED)
+                                    <span class="badge bg-label-danger me-1">Cheque bounced</span>
                                 @endif
                                 {{ $v->reason }}
                             </td>

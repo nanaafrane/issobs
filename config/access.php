@@ -63,6 +63,8 @@ return [
      | "no module check" (a lookup shared by other modules' forms, for example).
      */
     'routes' => [
+        // Accounts › Cheques: marking a cheque bounced takes money back out (void + reversal).
+        \App\Http\Controllers\ChequeController::class . '@bounce' => 'reverse',
         // Company setup › Import data: the list is a view; everything else needs "import".
         \App\Http\Controllers\DataImportController::class . '@index' => 'view',
         \App\Http\Controllers\DataImportController::class . '@upload' => 'import',

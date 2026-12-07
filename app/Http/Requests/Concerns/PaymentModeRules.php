@@ -7,7 +7,7 @@ use Illuminate\Validation\Rule;
 /**
  * Validation for the payment-mode part of every receipt form (single
  * invoice create, edit, and multi-invoice). Each mode's details are only
- * required when that mode is ticked.
+ * required when that mode is ticked (the MoMo transaction ID is always optional).
  */
 trait PaymentModeRules
 {
@@ -24,6 +24,14 @@ trait PaymentModeRules
             'cheque_bank' => [$when('cheque')],
             // Which of OUR accounts the cheque is paid into (posted straight to that bank).
             'cheque_to_bank_id' => [$when('cheque'), 'nullable', 'integer', \Illuminate\Validation\Rule::exists('banks', 'id')->where('kind', 'bank')],
+            // The date on the cheque, and when it will be taken to the bank (not before the cheque date).
+            'cheque_date' => ['nullable', 'date'],
+            'cheque_deposit_on' => ['nullable', 'date', function ($attribute, $value, $fail) {
+                $chequeDate = $this->input('cheque_date');
+                if ($value && $chequeDate && strtotime($value) < strtotime($chequeDate)) {
+                    $fail('The deposit date cannot be before the date on the cheque (' . \Carbon\Carbon::parse($chequeDate)->format('d M Y') . ').');
+                }
+            }],
 
             'transfer_reference' => [$when('transfer')],
             'transfer_amount' => [$when('transfer'), 'nullable', 'numeric', 'min:0'],
@@ -31,7 +39,7 @@ trait PaymentModeRules
             // Which of OUR accounts the transfer landed in.
             'transfer_to_bank_id' => [$when('transfer'), 'nullable', 'integer', \Illuminate\Validation\Rule::exists('banks', 'id')->where('kind', 'bank')],
 
-            'momo_transactin_id' => [$when('momo')],
+            'momo_transactin_id' => ['nullable', 'string', 'max:100'], // optional: not every MoMo slip shows one
             'momo_amount' => [$when('momo'), 'nullable', 'numeric', 'min:0'],
             // Which company MoMo wallet the client paid into (credited straight away). Required once a wallet is set up.
             'momo_to_bank_id' => [
@@ -67,6 +75,8 @@ trait PaymentModeRules
             'momo_to_bank_id' => 'MoMo wallet the client paid into',
             'transfer_bank' => "payer's bank (transfer)",
             'cheque_bank' => "payer's bank (cheque)",
+            'cheque_date' => 'date on the cheque',
+            'cheque_deposit_on' => 'deposit date',
         ];
     }
 }

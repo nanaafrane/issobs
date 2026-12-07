@@ -252,7 +252,7 @@
                             <div id="momorow" class="mi-mode-row" style="display:none">
                                 <div class="row g-3">
                                     <div class="col-md-6">
-                                        <label for="momo_transactin_id" class="form-label">MOMO TRANSACTION ID</label>
+                                        <label for="momo_transactin_id" class="form-label">MOMO TRANSACTION ID <span class="text-muted fw-normal">(optional)</span></label>
                                         <input type="text" name="momo_transactin_id" id="momo_transactin_id" class="form-control" value="{{ $val('momo_transactin_id') }}">
                                     </div>
                                     <div class="col-md-3">
@@ -295,6 +295,25 @@
                                     </div>
                                     <div class="col-md-3">
                                         @include('partials.receipt_bank_select', ['name' => 'cheque_to_bank_id', 'label' => 'PAID INTO (OUR BANK)', 'banks' => $banks, 'selected' => $editing?->cheque_to_bank_id])
+                                    </div>
+                                    @php
+                                        $chequeDeposited = $editing && $editing->cheque_status === \App\Models\Receipt::CHEQUE_DEPOSITED;
+                                        $dateVal = fn ($f) => old($f, $editing?->{$f} ? \Carbon\Carbon::parse($editing->{$f})->toDateString() : null);
+                                    @endphp
+                                    <div class="col-md-3">
+                                        <label for="cheque_date" class="form-label">DATE ON THE CHEQUE</label>
+                                        <input type="date" name="cheque_date" id="cheque_date" class="form-control" value="{{ $dateVal('cheque_date') }}">
+                                        <div class="form-text">For a post-dated cheque, the date written on it.</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="cheque_deposit_on" class="form-label">TO BE DEPOSITED ON</label>
+                                        @if($chequeDeposited)
+                                            <input type="text" class="form-control" value="Deposited {{ $editing->cheque_deposited_on?->format('d M Y') }}" disabled>
+                                            <div class="form-text">Already in the bank (Accounts › Cheques).</div>
+                                        @else
+                                            <input type="date" name="cheque_deposit_on" id="cheque_deposit_on" class="form-control" value="{{ $dateVal('cheque_deposit_on') }}" data-touched="{{ $dateVal('cheque_deposit_on') ? 1 : 0 }}">
+                                            <div class="form-text">The cheque stays <em>in hand</em> until it is marked deposited on the Cheques page; it can be rescheduled.</div>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -432,6 +451,23 @@
     @section('scripts')
     <script>
     $(function () {
+        // ---- cheque: planned deposit day follows the cheque / receipt date until typed in ----
+        const $depositOn = $('#cheque_deposit_on');
+        function suggestDepositDay() {
+            if (!$depositOn.length || $depositOn.attr('data-touched') === '1') return;
+            const days = [$('#cheque_date').val(), $('#receipt_month').val()].filter(Boolean).sort();
+            if (days.length) $depositOn.val(days[days.length - 1]);
+        }
+        $depositOn.on('input change', function () { $(this).attr('data-touched', this.value ? '1' : '0'); });
+        $('#cheque_date, #receipt_month').on('change', function () {
+            const chequeDay = $('#cheque_date').val();
+            $depositOn.attr('min', chequeDay || null);
+            if (chequeDay && $depositOn.val() && $depositOn.val() < chequeDay) $depositOn.attr('data-touched', '0');
+            suggestDepositDay();
+        });
+        $depositOn.attr('min', $('#cheque_date').val() || null);
+        suggestDepositDay();
+
         // ---- client picker: type to filter, choose to load ----
         const $clientSelect = $('#client_id');
         const allOptions = $clientSelect.find('option').clone();
@@ -450,7 +486,7 @@
         // ---- payment modes: show the row of each ticked mode ----
         const modes = {
             'cash': { row: '#cashrow', required: ['#cash_amount'] },
-            'momo': { row: '#momorow', required: ['#momo_transactin_id', '#momo_amount'].concat($('#momo_to_bank_id option').length > 1 ? ['#momo_to_bank_id'] : []) },
+            'momo': { row: '#momorow', required: ['#momo_amount'].concat($('#momo_to_bank_id option').length > 1 ? ['#momo_to_bank_id'] : []) },
             'cheque': { row: '#chequerow', required: ['#cheque_reference', '#cheque_amount', '#cheque_bank', '#cheque_to_bank_id'] },
             'transfer': { row: '#transferrow', required: ['#transfer_reference', '#transfer_amount', '#transfer_bank', '#transfer_to_bank_id'] },
             'other payments': { row: '#otherpayrow', required: ['#other_payment_descri', '#other_payment_amnt'] },
