@@ -22,6 +22,11 @@
       .pos-owed { color: #b45309; }
       .sticky-col { position: sticky; left: 0; background: #fff; z-index: 1; }
       tfoot .sticky-col { background: #f9fafb; }
+      .sp-table tr.sec td { background: #eef2ff; color: #3730a3; font-weight: 700; text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; }
+      .sp-table tr.sec td .small { text-transform: none; letter-spacing: 0; font-weight: 400; color: #6366f1; }
+      .sp-table tr.sub td { background: #f8fafc; font-weight: 700; border-top: 2px solid #c7d2fe; }
+      .sp-table tr.sub td.sticky-col { background: #f8fafc; }
+      .sp-table tfoot tr.grand td { font-weight: 800; border-top: 3px double #6366f1; }
       a.sp-metric { display: block; color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
       a.sp-metric:hover { border-color: #696cff; box-shadow: 0 0 0 3px rgba(105,108,255,.12); }
       a.sp-metric .go { float: right; color: #9ca3af; font-size: .8rem; }
@@ -116,7 +121,8 @@
                   <div class="split">
                       <span>Main salaries <strong>{{ $money($sp['main']['owed'] + $sp['hold']['owed']) }}</strong></span>
                       @if($sp['hold']['owed'] > 0)<span class="text-muted">(incl. {{ $money($sp['hold']['owed']) }} on hold)</span>@endif<br>
-                      <span>Top-ups <strong>{{ $money($sp['topup']['owed']) }}</strong></span>
+                      <span>Top-ups <strong>{{ $money($sp['topup']['owed']) }}</strong></span><br>
+                      <span>Bank <strong>{{ $money($t['channels']['bank']['owed']) }}</strong></span> · <span>MoMo <strong>{{ $money($t['channels']['momo']['owed']) }}</strong></span>
                   </div>
               </a>
           </div>
@@ -284,12 +290,12 @@
 
       {{-- The report, in the layout of the old sheet --}}
       <div class="card sp-card mb-3">
-          <div class="card-header">Payment report <span class="small text-muted fw-normal">· click a staff count for who is in it, a payment or paid amount for that payment carried on from the ones before (brought forward, paid, outstanding)</span></div>
+          <div class="card-header">Payment report <span class="small text-muted fw-normal">· Bank salaries by bank, MoMo salaries by field office. Click a staff count for who is in it, a payment or paid amount for that payment carried on from the ones before (brought forward, paid, outstanding)</span></div>
           <div class="table-responsive">
               <table class="table table-sm table-bordered sp-table mb-0" id="spReport">
                   <thead>
                       <tr>
-                          <th class="sticky-col">Office</th>
+                          <th class="sticky-col">Bank / office</th>
                           <th class="num">Staff</th>
                           <th class="num">Total salaries</th>
                           @foreach($cols as $c)
@@ -300,38 +306,63 @@
                           <th class="num">Outstanding</th>
                       </tr>
                   </thead>
-                  <tbody>
-                      @forelse($r['rows'] as $row)
-                          <tr class="r-{{ $row['row'] }}">
-                              <td class="sticky-col">{{ $rowName($row) }}</td>
-                              <td class="num">@if($row['staff'])<a class="ppl sp-open" data-title="{{ $row['office'] }} · {{ $rowName($row) === $row['office'] ? 'Main' : $rowName($row) }}" data-q="field={{ $row['field_id'] ?? 'none' }}&row={{ $row['row'] }}">{{ number_format($row['staff']) }}</a>@else 0 @endif</td>
-                              <td class="num">{{ $money($row['owed']) }}</td>
+                  @php
+                      $sections = ['bank' => ['Bank salaries', 'by the staff\'s bank'], 'momo' => ['MoMo salaries', 'by field office']];
+                      // The drill-down for a row: Bank rows are one bank, MoMo rows one field office.
+                      $rowQ = fn ($row) => $row['channel'] === 'bank'
+                          ? 'channel=bank&bank=' . ($row['bank_id'] ?? 'none') . '&row=' . $row['row']
+                          : 'channel=momo&field=' . ($row['field_id'] ?? 'none') . '&row=' . $row['row'];
+                      $rowTitle = fn ($row) => ($row['channel'] === 'bank' ? 'Bank · ' : 'MoMo · ') . $row['office'] . ' · ' . ($rowName($row) === $row['office'] ? 'Main' : $rowName($row));
+                      $nCols = 5 + 2 * count($cols);
+                  @endphp
+                  @if(! $r['rows'])
+                      <tbody><tr><td colspan="{{ $nCols }}" class="text-muted">No salaries for {{ $month->format('F Y') }}.</td></tr></tbody>
+                  @endif
+                  @foreach($sections as $ch => [$secName, $secBy])
+                      @php $secRows = collect($r['rows'])->where('channel', $ch); $ct = $t['channels'][$ch]; @endphp
+                      @continue($secRows->isEmpty())
+                      <tbody>
+                          <tr class="sec"><td class="sticky-col" colspan="3">{{ $secName }} <span class="small">· {{ $secBy }}</span></td><td colspan="{{ $nCols - 3 }}"></td></tr>
+                          @foreach($secRows as $row)
+                              <tr class="r-{{ $row['row'] }}">
+                                  <td class="sticky-col">{{ $rowName($row) }}</td>
+                                  <td class="num">@if($row['staff'])<a class="ppl sp-open" data-title="{{ $rowTitle($row) }}" data-q="{{ $rowQ($row) }}">{{ number_format($row['staff']) }}</a>@else 0 @endif</td>
+                                  <td class="num">{{ $money($row['owed']) }}</td>
+                                  @foreach($cols as $c)
+                                      @php $p = $row['paid'][$c['key']] ?? 0; @endphp
+                                      <td class="num">
+                                          @if(abs($p) >= 0.005)
+                                              <a class="ppl sp-open" data-q="run={{ $c['key'] }}&{{ $rowQ($row) }}" data-title="{{ $rowTitle($row) }} · {{ $c['label'] }}">{{ $money($p) }}</a>
+                                          @else
+                                              <span class="text-muted">–</span>
+                                          @endif
+                                      </td>
+                                      <td class="num bal {{ $row['balance'][$c['key']] < 0 ? 'neg' : '' }}">{{ $money($row['balance'][$c['key']]) }}</td>
+                                  @endforeach
+                                  <td class="num">{{ $money($row['paid_total']) }}</td>
+                                  <td class="num {{ $row['outstanding'] < 0 ? 'neg' : ($row['outstanding'] > 0 ? 'pos-owed' : '') }}">{{ $money($row['outstanding']) }}</td>
+                              </tr>
+                          @endforeach
+                          <tr class="sub">
+                              <td class="sticky-col">Total {{ \App\Support\SalaryFunding::CHANNELS[$ch] }}</td>
+                              <td class="num"><a class="ppl sp-open" data-title="{{ $secName }} · all" data-q="channel={{ $ch }}">{{ number_format($ct['staff']) }}</a></td>
+                              <td class="num">{{ $money($ct['owed']) }}</td>
                               @foreach($cols as $c)
-                                  @php $p = $row['paid'][$c['key']] ?? 0; @endphp
-                                  <td class="num">
-                                      @if(abs($p) >= 0.005)
-                                          <a class="ppl sp-open" data-q="run={{ $c['key'] }}&field={{ $row['field_id'] ?? 'none' }}&row={{ $row['row'] }}"
-                                             data-title="{{ $row['office'] }} · {{ $rowName($row) === $row['office'] ? 'Main' : $rowName($row) }} · {{ $c['label'] }}">{{ $money($p) }}</a>
-                                      @else
-                                          <span class="text-muted">–</span>
-                                      @endif
-                                  </td>
-                                  <td class="num bal {{ $row['balance'][$c['key']] < 0 ? 'neg' : '' }}">{{ $money($row['balance'][$c['key']]) }}</td>
+                                  <td class="num"><a class="ppl sp-open" data-title="{{ $secName }} · {{ $c['label'] }}" data-q="run={{ $c['key'] }}&channel={{ $ch }}">{{ $money($ct['paid'][$c['key']] ?? 0) }}</a></td>
+                                  <td class="num bal {{ ($ct['balance'][$c['key']] ?? 0) < 0 ? 'neg' : '' }}">{{ $money($ct['balance'][$c['key']] ?? 0) }}</td>
                               @endforeach
-                              <td class="num">{{ $money($row['paid_total']) }}</td>
-                              <td class="num {{ $row['outstanding'] < 0 ? 'neg' : ($row['outstanding'] > 0 ? 'pos-owed' : '') }}">{{ $money($row['outstanding']) }}</td>
+                              <td class="num">{{ $money($ct['paid_total']) }}</td>
+                              <td class="num {{ $ct['outstanding'] > 0 ? 'pos-owed' : '' }}">{{ $money($ct['outstanding']) }}</td>
                           </tr>
-                      @empty
-                          <tr><td colspan="{{ 5 + 2 * count($cols) }}" class="text-muted">No salaries for {{ $month->format('F Y') }}.</td></tr>
-                      @endforelse
-                  </tbody>
+                      </tbody>
+                  @endforeach
                   <tfoot>
-                      <tr>
+                      <tr class="grand">
                           <td class="sticky-col">Total</td>
-                          <td class="num">{{ number_format(collect($r['rows'])->sum('staff')) }}</td>
+                          <td class="num">{{ number_format($t['staff']) }}</td>
                           <td class="num">{{ $money($t['owed']) }}</td>
                           @foreach($cols as $c)
-                              <td class="num"><a class="ppl sp-open" data-title="{{ $c['label'] }} · all offices" data-q="run={{ $c['key'] }}">{{ $money($t['paid'][$c['key']] ?? 0) }}</a></td>
+                              <td class="num"><a class="ppl sp-open" data-title="{{ $c['label'] }} · Bank and MoMo" data-q="run={{ $c['key'] }}">{{ $money($t['paid'][$c['key']] ?? 0) }}</a></td>
                               <td class="num bal">{{ $money($t['balance'][$c['key']] ?? 0) }}</td>
                           @endforeach
                           <td class="num">{{ $money($t['paid_total']) }}</td>
@@ -517,7 +548,22 @@
               h += box('All', d.count + ' · GH₵ ' + fmt(d.net), state.filter ? (state.filter === 'paid' ? 'paid ' + fmt(d.paid) : 'outstanding ' + fmt(d.outstanding)) : '', 'bg-light') + '</div>';
           }
 
+          // One bank: which field offices its staff are in.
+          if (d.offices) {
+              h += '<div class="fw-semibold mb-1">By field office <span class="small text-muted fw-normal">· this bank\'s staff in each office</span></div>'
+                  + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>Field office</th><th class="num">Staff</th>'
+                  + (run ? '<th class="num">' + (run.number > 0 ? 'Brought fwd' : 'Owed') + '</th><th class="num">Paid</th><th class="num">Outstanding</th>' : '<th class="num">Net</th>')
+                  + '</tr></thead><tbody>';
+              d.offices.forEach(function (o) {
+                  h += '<tr><td>' + esc(o.name) + (run ? '' : split(o)) + '</td><td class="num">' + o.staff + '</td>'
+                      + (run ? '<td class="num">' + fmt(o.brought_forward) + '</td><td class="num">' + fmt(o.paid_in) + '</td><td class="num">' + fmt(o.outstanding_after) + '</td>'
+                             : '<td class="num">' + fmt(o.net) + '</td>') + '</tr>';
+              });
+              h += '</tbody></table></div>';
+          }
+
           // Banks and MoMo: this list, and (for one office) the same bank across all offices.
+          if (!d.offices) {
           var c = d.channels, all = d.channels_all, allBank = {};
           if (all) { all.banks.forEach(function (b) { allBank[String(b.bank_id || 0)] = b; }); }
           var allCell = function (a) {
@@ -541,6 +587,7 @@
           if (c.banks.length) { h += line(null, 'All banks', c.bank_total, null, false); }
           h += line('momo', 'MoMo', c.momo, all ? all.momo : null, true);
           h += '</tbody></table></div>' + (state.chan ? '<a href="#" class="small d-inline-block mb-2" id="spChanAll">Show every bank and MoMo</a>' : '');
+          }
 
           // The people
           h += '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><ul class="nav nav-pills nav-sm">';

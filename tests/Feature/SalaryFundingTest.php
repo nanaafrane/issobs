@@ -362,6 +362,53 @@ class SalaryFundingTest extends TestCase
         $this->assertEqualsWithDelta(1200, $tdi['channels_all']['banks'][0]['paid_in'], 0.001);
     }
 
+    public function test_report_has_bank_rows_by_bank_and_momo_rows_by_office_with_their_own_totals(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $this->salary($this->tdi, $this->gcb, 1000);
+        $this->salary($this->tema, $this->eco, 700, 'hold');
+        $m = $this->salary($this->tema, null, 900);
+        $this->salary($this->tdi, null, 600);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1500]]);
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 900]], ['wallet_id' => $this->wallet->id, 'join_run_id' => DB::table('payment_runs')->value('id')]);
+        $this->approve([$a, $m]);
+        $run = (string) DB::table('payment_runs')->value('id');
+
+        $r = \App\Support\PaymentRuns::report('2026-12-01');
+        $rows = collect($r['rows']);
+        // Bank: one row per bank (both offices' GCB staff together); MoMo: one row per office.
+        $gcb = $rows->where('channel', 'bank')->where('bank_id', $this->gcb->id)->where('row', 'main')->first();
+        $this->assertSame(2, $gcb['staff']);
+        $this->assertEqualsWithDelta(2500, $gcb['owed'], 0.001);
+        $this->assertEqualsWithDelta(1000, $gcb['balance'][$run], 0.001);
+        $this->assertSame(1, $rows->where('channel', 'bank')->where('bank_id', $this->eco->id)->where('row', 'hold')->count());
+        $this->assertSame(['Takoradi', 'Tema'], $rows->where('channel', 'momo')->pluck('office')->values()->all());
+        $this->assertSame('bank', $rows->first()['channel']);   // Bank section first
+
+        $bank = $r['totals']['channels']['bank'];
+        $momo = $r['totals']['channels']['momo'];
+        $this->assertEqualsWithDelta(3200, $bank['owed'], 0.001);
+        $this->assertEqualsWithDelta(1500, $bank['paid'][$run], 0.001);
+        $this->assertEqualsWithDelta(1700, $bank['balance'][$run], 0.001);
+        $this->assertEqualsWithDelta(1500, $momo['owed'], 0.001);
+        $this->assertEqualsWithDelta(600, $momo['balance'][$run], 0.001);
+        $this->assertEqualsWithDelta(4700, $r['totals']['owed'], 0.001);
+        $this->assertEqualsWithDelta(2300, $r['totals']['balance'][$run], 0.001);
+
+        // A bank's list: only its staff, with the offices they are in.
+        $d = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'channel' => 'bank', 'bank' => $this->gcb->id, 'row' => 'main', 'run' => $run]))->json();
+        $this->assertSame(2, $d['count']);
+        $this->assertEqualsWithDelta(1000, $d['totals']['outstanding_after'], 0.001);
+        $this->assertEqualsWithDelta(['Takoradi' => 1000, 'Tema' => 1500], collect($d['offices'])->pluck('net', 'name')->sortKeys()->all(), 0.001);
+        // An office's MoMo list: only its MoMo staff.
+        $t = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'channel' => 'momo', 'field' => $this->tdi->id]))->json();
+        $this->assertSame(1, $t['count']);
+        $this->assertEqualsWithDelta(600, $t['net'], 0.001);
+
+        $this->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
+            ->assertSee('Bank salaries')->assertSee('MoMo salaries')->assertSee('Total Bank')->assertSee('Total MoMo');
+    }
+
     public function test_salary_payments_page_shows_hold_card_without_office_section(): void
     {
         $this->salary($this->tema, $this->gcb, 1500);
@@ -372,6 +419,6 @@ class SalaryFundingTest extends TestCase
         $this->actingAs($this->fm)->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
             ->assertSee('Total salaries')->assertSee('Salaries on hold')->assertSee('1,100.00')
             ->assertSee('2,850.00')   // 1,500 + 1,100 + 250 top-up
-            ->assertDontSee('By field office');
+            ->assertDontSee('id="spOffices"', false);
     }
 }

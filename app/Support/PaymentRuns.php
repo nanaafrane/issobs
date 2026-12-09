@@ -283,34 +283,43 @@ class PaymentRuns
         $runs = self::runs($m);
         $scope = fn ($q, string $col) => $fieldIds === null ? $q : $q->whereIn($col, $fieldIds ?: [0]);
 
-        // Pay tables (what is owed now: CURRENT nets).
+        // Pay tables (what is owed now: CURRENT nets), split by how staff are paid: Bank staff
+        // grouped by their bank, MoMo staff by field office (as on the salaries month page).
         $rowSql = "CASE WHEN salaries.payment_status IN ('hold','rejected') THEN 'hold' ELSE 'main' END";
+        $chSql = fn (string $t) => "CASE WHEN LOWER(TRIM(COALESCE({$t}.payment_type,''))) = 'bank' THEN 'bank' ELSE 'momo' END";
+        $tuChSql = "CASE WHEN LOWER(TRIM(COALESCE(tus.payment_type, salary_top_ups.payment_type, ''))) = 'bank' THEN 'bank' ELSE 'momo' END";
         $salaryOwed = $scope(DB::table('salaries')->whereBetween('salaries.salary_month', [$from, $to])
             ->whereIn('salaries.payment_status', ['pending', 'approved', 'hold', 'rejected']), 'salaries.field_id')
-            ->selectRaw("salaries.field_id, {$rowSql} as row_key, COALESCE(SUM(salaries.net_salary),0) as owed, COUNT(*) as staff")
-            ->groupBy('salaries.field_id', 'row_key')->get();
-        $topUpOwed = $scope(DB::table('salary_top_ups')->whereBetween('salary_month', [$from, $to])
-            ->whereIn('status', ['saved', 'approved'])->where('top_up_amount', '>', 0), 'salary_top_ups.field_id')
-            ->selectRaw("field_id, 'topup' as row_key, COALESCE(SUM(top_up_amount),0) as owed, COUNT(*) as staff")->groupBy('field_id')->get();
+            ->selectRaw("salaries.field_id, salaries.bank_id, {$chSql('salaries')} as ch, {$rowSql} as row_key, COALESCE(SUM(salaries.net_salary),0) as owed, COUNT(*) as staff")
+            ->groupBy('salaries.field_id', 'salaries.bank_id', 'ch', 'row_key')->get();
+        $topUpOwed = $scope(DB::table('salary_top_ups')->leftJoin('salaries as tus', 'tus.id', '=', 'salary_top_ups.salary_id')
+            ->whereBetween('salary_top_ups.salary_month', [$from, $to])
+            ->whereIn('salary_top_ups.status', ['saved', 'approved'])->where('salary_top_ups.top_up_amount', '>', 0), 'salary_top_ups.field_id')
+            ->selectRaw("salary_top_ups.field_id, tus.bank_id, {$tuChSql} as ch, 'topup' as row_key, COALESCE(SUM(salary_top_ups.top_up_amount),0) as owed, COUNT(*) as staff")
+            ->groupBy('salary_top_ups.field_id', 'tus.bank_id', 'ch')->get();
 
-        // Paid per run (FIXED amounts), allocated to the salary's current row / office.
+        // Paid per run (FIXED amounts), allocated to the salary's current row / office / bank.
         $salaryPaid = $scope(DB::table('salary_payments')->join('salaries', 'salaries.id', '=', 'salary_payments.salary_id')
             ->where('salary_payments.salary_month', $from), 'salaries.field_id')
-            ->selectRaw("salaries.field_id, {$rowSql} as row_key, salary_payments.payment_run_id as run_id, SUM(salary_payments.amount) as paid, COUNT(DISTINCT salary_payments.salary_id) as staff")
-            ->groupBy('salaries.field_id', 'row_key', 'run_id')->get();
+            ->selectRaw("salaries.field_id, salaries.bank_id, {$chSql('salaries')} as ch, {$rowSql} as row_key, salary_payments.payment_run_id as run_id, SUM(salary_payments.amount) as paid, COUNT(DISTINCT salary_payments.salary_id) as staff")
+            ->groupBy('salaries.field_id', 'salaries.bank_id', 'ch', 'row_key', 'run_id')->get();
         $topUpPaid = $scope(DB::table('salary_payments')->join('salary_top_ups', 'salary_top_ups.id', '=', 'salary_payments.salary_top_up_id')
+            ->leftJoin('salaries as tus', 'tus.id', '=', 'salary_top_ups.salary_id')
             ->where('salary_payments.salary_month', $from), 'salary_top_ups.field_id')
-            ->selectRaw("salary_top_ups.field_id, 'topup' as row_key, salary_payments.payment_run_id as run_id, SUM(salary_payments.amount) as paid, COUNT(*) as staff")
-            ->groupBy('salary_top_ups.field_id', 'run_id')->get();
+            ->selectRaw("salary_top_ups.field_id, tus.bank_id, {$tuChSql} as ch, 'topup' as row_key, salary_payments.payment_run_id as run_id, SUM(salary_payments.amount) as paid, COUNT(*) as staff")
+            ->groupBy('salary_top_ups.field_id', 'tus.bank_id', 'ch', 'run_id')->get();
 
         // Paid before payment runs existed: approved with no payment row (their current net / amount).
         $beforeSalaries = $scope(DB::table('salaries')->whereBetween('salaries.salary_month', [$from, $to])
             ->where('salaries.payment_status', 'approved')
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')), 'salaries.field_id')
-            ->selectRaw("salaries.field_id, 'main' as row_key, 'before' as run_id, SUM(salaries.net_salary) as paid, COUNT(*) as staff")->groupBy('salaries.field_id')->get();
-        $beforeTopUps = $scope(DB::table('salary_top_ups')->whereBetween('salary_month', [$from, $to])->where('status', 'approved')
+            ->selectRaw("salaries.field_id, salaries.bank_id, {$chSql('salaries')} as ch, 'main' as row_key, 'before' as run_id, SUM(salaries.net_salary) as paid, COUNT(*) as staff")
+            ->groupBy('salaries.field_id', 'salaries.bank_id', 'ch')->get();
+        $beforeTopUps = $scope(DB::table('salary_top_ups')->leftJoin('salaries as tus', 'tus.id', '=', 'salary_top_ups.salary_id')
+            ->whereBetween('salary_top_ups.salary_month', [$from, $to])->where('salary_top_ups.status', 'approved')
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_top_up_id', 'salary_top_ups.id')), 'salary_top_ups.field_id')
-            ->selectRaw("field_id, 'topup' as row_key, 'before' as run_id, SUM(top_up_amount) as paid, COUNT(*) as staff")->groupBy('field_id')->get();
+            ->selectRaw("salary_top_ups.field_id, tus.bank_id, {$tuChSql} as ch, 'topup' as row_key, 'before' as run_id, SUM(salary_top_ups.top_up_amount) as paid, COUNT(*) as staff")
+            ->groupBy('salary_top_ups.field_id', 'tus.bank_id', 'ch')->get();
 
         $columns = [];
         if ($beforeSalaries->sum('paid') + $beforeTopUps->sum('paid') > 0) {
@@ -321,51 +330,76 @@ class PaymentRuns
         }
 
         $names = DB::table('fields')->pluck('name', 'id')->all();
+        $bankNames = DB::table('banks')->pluck('name', 'id')->all();
         $rows = [];
-        $add = function ($field, string $rowKey) use (&$rows, $names): string {
-            $k = ((int) $field) . '|' . $rowKey;
+        // One row per channel x group (bank, or field office) x main / hold / top-up.
+        $add = function ($r) use (&$rows, $names, $bankNames): string {
+            $bank = $r->ch === 'bank';
+            $group = (int) ($bank ? $r->bank_id : $r->field_id);
+            $k = $r->ch . '|' . $group . '|' . $r->row_key;
             $rows[$k] ??= [
-                'field_id' => (int) $field ?: null,
-                'office' => $names[$field] ?? 'No field office',
-                'row' => $rowKey,
+                'channel' => $r->ch,
+                'group_id' => $group ?: null,
+                'field_id' => $bank ? null : ($group ?: null),
+                'bank_id' => $bank ? ($group ?: null) : null,
+                'office' => $bank ? ($bankNames[$group] ?? 'Bank not set') : ($names[$group] ?? 'No field office'),
+                'row' => $r->row_key,
                 'owed' => 0.0, 'staff' => 0, 'paid' => [], 'paid_staff' => [],
             ];
 
             return $k;
         };
         foreach ($salaryOwed->concat($topUpOwed) as $r) {
-            $k = $add($r->field_id, $r->row_key);
+            $k = $add($r);
             $rows[$k]['owed'] += (float) $r->owed;
             $rows[$k]['staff'] += (int) $r->staff;
         }
         foreach ($salaryPaid->concat($topUpPaid)->concat($beforeSalaries)->concat($beforeTopUps) as $r) {
-            $k = $add($r->field_id, $r->row_key);
+            $k = $add($r);
             $rows[$k]['paid'][(string) $r->run_id] = ($rows[$k]['paid'][(string) $r->run_id] ?? 0) + (float) $r->paid;
             $rows[$k]['paid_staff'][(string) $r->run_id] = ($rows[$k]['paid_staff'][(string) $r->run_id] ?? 0) + (int) $r->staff;
         }
 
-        // Balance after each column, totals.
+        // Bank section first, then MoMo; banks / offices by name; main, hold, top-ups.
         $order = [self::ROW_MAIN => 0, self::ROW_HOLD => 1, self::ROW_TOPUP => 2];
-        uasort($rows, fn ($a, $b) => strcasecmp($a['office'], $b['office']) ?: $order[$a['row']] <=> $order[$b['row']]);
-        $totals = ['owed' => 0.0, 'paid' => [], 'balance' => [], 'paid_total' => 0.0];
+        uasort($rows, fn ($a, $b) => strcmp($a['channel'], $b['channel']) ?: (strcasecmp($a['office'], $b['office']) ?: $order[$a['row']] <=> $order[$b['row']]));
+
+        // Balance after each column; totals overall and per channel (Total Bank, Total MoMo).
+        $blank = fn () => ['owed' => 0.0, 'staff' => 0, 'paid' => [], 'balance' => [], 'paid_total' => 0.0];
+        $totals = $blank();
+        $byChannel = ['bank' => $blank(), 'momo' => $blank()];
         foreach ($rows as &$row) {
             $balance = $row['owed'];
             $row['balance'] = [];
+            $ct = &$byChannel[$row['channel']];
             foreach ($columns as $c) {
                 $p = round($row['paid'][$c['key']] ?? 0, 2);
                 $balance -= $p;
                 $row['balance'][$c['key']] = round($balance, 2);
-                $totals['paid'][$c['key']] = ($totals['paid'][$c['key']] ?? 0) + $p;
-                $totals['balance'][$c['key']] = ($totals['balance'][$c['key']] ?? 0) + round($balance, 2);
+                foreach ([&$totals, &$ct] as &$tt) {
+                    $tt['paid'][$c['key']] = ($tt['paid'][$c['key']] ?? 0) + $p;
+                    $tt['balance'][$c['key']] = ($tt['balance'][$c['key']] ?? 0) + round($balance, 2);
+                }
+                unset($tt);
             }
             $row['owed'] = round($row['owed'], 2);
             $row['paid_total'] = round(array_sum($row['paid']), 2);
             $row['outstanding'] = round($row['owed'] - $row['paid_total'], 2);
-            $totals['owed'] += $row['owed'];
-            $totals['paid_total'] += $row['paid_total'];
+            foreach ([&$totals, &$ct] as &$tt) {
+                $tt['owed'] += $row['owed'];
+                $tt['staff'] += $row['staff'];
+                $tt['paid_total'] += $row['paid_total'];
+            }
+            unset($tt, $ct);
         }
         unset($row);
-        $totals['outstanding'] = round($totals['owed'] - $totals['paid_total'], 2);
+        foreach ([&$totals, &$byChannel['bank'], &$byChannel['momo']] as &$tt) {
+            $tt['owed'] = round($tt['owed'], 2);
+            $tt['paid_total'] = round($tt['paid_total'], 2);
+            $tt['outstanding'] = round($tt['owed'] - $tt['paid_total'], 2);
+        }
+        unset($tt);
+        $totals['channels'] = $byChannel;
 
         // Funds released vs paid, per run.
         $funds = [];
@@ -428,8 +462,11 @@ class PaymentRuns
      *                                  Each row then also has brought_forward (net less what
      *                                  earlier payments paid), paid_in (this payment) and
      *                                  outstanding_after; only rows this payment had to pay or paid.
+     * @param  string|null      $channel bank | momo: how the staff are paid
+     * @param  int|string|null  $bank   the staff's bank id, or 'none' (Bank staff with no bank set)
      */
-    public static function people($month, int|string|null $field = null, ?string $row = null, ?string $filter = null, ?array $fieldIds = null, ?string $run = null)
+    public static function people($month, int|string|null $field = null, ?string $row = null, ?string $filter = null, ?array $fieldIds = null, ?string $run = null,
+        ?string $channel = null, int|string|null $bank = null)
     {
         $m = self::month($month);
         [$from, $to] = [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()];
@@ -445,6 +482,21 @@ class PaymentRuns
             }
         };
 
+        // Bank or MoMo staff, and for Bank one bank.
+        $byPay = function ($q, string $t) use ($channel, $bank) {
+            $type = "LOWER(TRIM(COALESCE({$t}.payment_type,'')))";
+            if ($channel === 'bank') {
+                $q->whereRaw("{$type} = 'bank'");
+            } elseif ($channel === 'momo') {
+                $q->whereRaw("{$type} <> 'bank'");
+            }
+            if ($bank === 'none') {
+                $q->where(fn ($w) => $w->whereNull("{$t}.bank_id")->orWhere("{$t}.bank_id", 0));
+            } elseif ($bank !== null) {
+                $q->where("{$t}.bank_id", (int) $bank);
+            }
+        };
+
         $out = collect();
         if ($row === null || $row !== self::ROW_TOPUP) {
             $paid = DB::table('salary_payments')->whereNotNull('salary_id')->where('salary_month', $from)
@@ -457,6 +509,7 @@ class PaymentRuns
                 ->whereBetween('salaries.salary_month', [$from, $to])
                 ->whereIn('salaries.payment_status', ['pending', 'approved', 'hold', 'rejected']);
             $inField($q, 'salaries.field_id');
+            $byPay($q, 'salaries');
             if ($row === self::ROW_HOLD) {
                 $q->whereRaw($holdSql);
             } elseif ($row === self::ROW_MAIN) {
@@ -486,6 +539,7 @@ class PaymentRuns
                 ->whereBetween('salary_top_ups.salary_month', [$from, $to])
                 ->whereIn('salary_top_ups.status', ['saved', 'approved'])->where('salary_top_ups.top_up_amount', '>', 0);
             $inField($q, 'salary_top_ups.field_id');
+            $byPay($q, 'salaries');
             $out = $out->concat($q->get([
                 'salary_top_ups.id', 'salaries.employee_id', 'employees.name', 'salary_top_ups.top_up_amount as net', 'salary_top_ups.status',
                 'salaries.payment_type', 'salaries.bank_id', 'banks.name as bank_name', 'salaries.shift', 'salary_top_ups.field_id', 'fields.name as office',
@@ -582,6 +636,18 @@ class PaymentRuns
             ->sortByDesc('net')->values()->all();
 
         return ['banks' => $banks, 'momo' => $sum(collect($people)->where('channel', 'momo')), 'bank_total' => $sum(collect($people)->where('channel', 'bank'))];
+    }
+
+    /** A list of people per field office (staff, net, and for a payment brought forward / paid / outstanding). */
+    public static function offices($people): array
+    {
+        return collect($people)->groupBy(fn ($r) => (int) $r->field_id)->map(fn ($rows, $id) => [
+            'field_id' => $id ?: null, 'name' => $rows->first()->office, 'staff' => $rows->count(), 'net' => round($rows->sum('net'), 2),
+            'main' => round($rows->where('row', self::ROW_MAIN)->sum('net'), 2), 'hold' => round($rows->where('row', self::ROW_HOLD)->sum('net'), 2),
+            'topup' => round($rows->where('row', self::ROW_TOPUP)->sum('net'), 2),
+            'brought_forward' => round($rows->sum('brought_forward'), 2), 'paid_in' => round($rows->sum('paid_in'), 2),
+            'outstanding_after' => round($rows->sum('outstanding_after'), 2),
+        ])->sortByDesc('net')->values()->all();
     }
 
     /** Who was paid in one cell of the report (run x office x row). */

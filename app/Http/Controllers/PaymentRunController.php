@@ -178,7 +178,11 @@ class PaymentRunController extends Controller
         $runKey = $request->input('run');
         $runKey = $runKey === 'before' ? 'before' : (is_numeric($runKey) ? (string) (int) $runKey : null);
 
-        $people = PaymentRuns::people($month, $field, $row, $filter, null, $runKey);
+        $channel = in_array($request->input('channel'), ['bank', 'momo'], true) ? $request->input('channel') : null;
+        $b = $request->input('bank');
+        $bank = $b === 'none' ? 'none' : (is_numeric($b) ? (int) $b : null);
+
+        $people = PaymentRuns::people($month, $field, $row, $filter, null, $runKey, $channel, $bank);
         $sums = function ($in) {
             return ['staff' => $in->count(), 'net' => round($in->sum('net'), 2), 'paid' => round($in->sum('paid'), 2), 'outstanding' => round($in->sum('outstanding'), 2),
                 'brought_forward' => round($in->sum('brought_forward'), 2), 'paid_in' => round($in->sum('paid_in'), 2),
@@ -189,8 +193,8 @@ class PaymentRunController extends Controller
         foreach ([PaymentRuns::ROW_MAIN, PaymentRuns::ROW_HOLD, PaymentRuns::ROW_TOPUP] as $rk) {
             $rows[$rk] = $sums($people->where('row', $rk));
         }
-        // For one office: each bank's figures across all offices too, to see the office's share.
-        $all = $field !== null ? PaymentRuns::channels(PaymentRuns::people($month, null, $row, $filter, null, $runKey)) : null;
+        // For one office: each bank / MoMo across all offices too, to see the office's share.
+        $all = $field !== null ? PaymentRuns::channels(PaymentRuns::people($month, null, $row, $filter, null, $runKey, $channel)) : null;
 
         $runInfo = null;
         if ($runKey !== null) {
@@ -210,6 +214,9 @@ class PaymentRunController extends Controller
             'rows' => $rows,
             'channels' => PaymentRuns::channels($people),
             'channels_all' => $all,
+            // For one bank: which field offices its staff are in.
+            'offices' => $bank !== null ? PaymentRuns::offices($people) : null,
+            'scope' => ['channel' => $channel, 'bank' => $bank, 'field' => $field],
             'people' => $people->map(fn ($p) => [
                 'id' => $p->id, 'employee_id' => $p->employee_id, 'name' => $p->name ?? 'Unknown', 'row' => $p->row, 'kind' => $p->kind,
                 'status' => $p->status, 'net' => $p->net, 'paid' => $p->paid, 'outstanding' => $p->outstanding,
