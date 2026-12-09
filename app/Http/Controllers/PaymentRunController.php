@@ -205,6 +205,10 @@ class PaymentRunController extends Controller
             'totals' => PaymentRuns::tally($people),
             'by_office' => PaymentRuns::byOffice($people),
             'by_channel' => PaymentRuns::byChannel($people),
+            // Bank and MoMo apart: banks (Bank staff only), and offices for each channel.
+            'by_bank' => PaymentRuns::byChannel($people->where('channel', 'bank')),
+            'by_office_bank' => PaymentRuns::byOffice($people->where('channel', 'bank')),
+            'by_office_momo' => PaymentRuns::byOffice($people->where('channel', 'momo')),
             'by_channel_all' => $all,
             'scope' => ['channel' => $channel, 'bank' => $bank, 'field' => $field, 'row' => $row, 'filter' => $filter],
             'people' => $people->map(fn ($p) => [

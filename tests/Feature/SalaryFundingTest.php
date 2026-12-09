@@ -505,6 +505,38 @@ class SalaryFundingTest extends TestCase
             ->assertSee('Salaries · December 2026');
     }
 
+    public function test_report_counts_staff_paid_and_staff_in_the_balance_for_each_payment(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $b = $this->salary($this->tdi, $this->gcb, 1000);
+        $m = $this->salary($this->tema, null, 900);
+        $this->salary($this->tdi, null, 600);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1500]]);
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 900]], ['wallet_id' => $this->wallet->id, 'join_run_id' => DB::table('payment_runs')->value('id')]);
+        $this->approve([$a, $m]);
+        $p1 = (string) DB::table('payment_runs')->value('id');
+        $this->post(route('salary-payments.close', $p1));
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1000]]);
+        $this->approve([$b]);
+        $p2 = (string) DB::table('payment_runs')->where('number', 2)->value('id');
+
+        $t = \App\Support\PaymentRuns::report('2026-12-01')['totals'];
+        // Payment 1 paid 2 people, 2 left; Payment 2 paid 1 more, 1 left (the Takoradi MoMo guard).
+        $this->assertSame([2, 2], [$t['paid_staff'][$p1], $t['balance_staff'][$p1]]);
+        $this->assertSame([1, 1], [$t['paid_staff'][$p2], $t['balance_staff'][$p2]]);
+        $this->assertSame([1, 1, 0], [$t['channels']['bank']['paid_staff'][$p1], $t['channels']['bank']['balance_staff'][$p1], $t['channels']['bank']['balance_staff'][$p2]]);
+        $this->assertSame([1, 1, 1], [$t['channels']['momo']['paid_staff'][$p1], $t['channels']['momo']['balance_staff'][$p1], $t['channels']['momo']['balance_staff'][$p2]]);
+
+        // Summary-card lists: banks hold Bank staff only; MoMo staff by field office.
+        $d = $this->getJson(route('salary-payments.people', ['month' => '2026-12']))->json();
+        $this->assertSame(['GCB'], array_column($d['by_bank'], 'name'));
+        $this->assertSame(2, $d['by_bank'][0]['staff']);
+        $this->assertSame(['Takoradi' => 1, 'Tema' => 1], collect($d['by_office_momo'])->pluck('staff', 'name')->sortKeys()->all());
+        $this->assertSame(['Takoradi' => 1, 'Tema' => 0], collect($d['by_office_momo'])->pluck('left_staff', 'name')->sortKeys()->all());
+
+        $this->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()->assertSee('title="Staff that make up the balance"', false);
+    }
+
     public function test_salary_payments_page_shows_hold_card_without_office_section(): void
     {
         $this->salary($this->tema, $this->gcb, 1500);

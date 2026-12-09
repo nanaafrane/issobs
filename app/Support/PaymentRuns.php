@@ -399,6 +399,54 @@ class PaymentRuns
             $tt['outstanding'] = round($tt['owed'] - $tt['paid_total'], 2);
         }
         unset($tt);
+        // Staff behind the figures: how many were paid in each payment (paid_staff, above) and how
+        // many make up the balance after it (net less everything paid up to then is not zero).
+        $who = $scope(DB::table('salaries')->whereBetween('salaries.salary_month', [$from, $to])
+            ->whereIn('salaries.payment_status', ['pending', 'approved', 'hold', 'rejected']), 'salaries.field_id')
+            ->selectRaw("'salary' as kind, salaries.id, salaries.field_id, salaries.bank_id, {$chSql('salaries')} as ch, {$rowSql} as row_key, salaries.net_salary as owed, salaries.payment_status as status")
+            ->get()
+            ->concat($scope(DB::table('salary_top_ups')->leftJoin('salaries as tus', 'tus.id', '=', 'salary_top_ups.salary_id')
+                ->whereBetween('salary_top_ups.salary_month', [$from, $to])
+                ->whereIn('salary_top_ups.status', ['saved', 'approved'])->where('salary_top_ups.top_up_amount', '>', 0), 'salary_top_ups.field_id')
+                ->selectRaw("'topup' as kind, salary_top_ups.id, salary_top_ups.field_id, tus.bank_id, {$tuChSql} as ch, 'topup' as row_key, salary_top_ups.top_up_amount as owed, salary_top_ups.status as status")
+                ->get());
+        $paidBy = [];
+        foreach (DB::table('salary_payments')->where('salary_month', $from)
+            ->selectRaw('salary_id, salary_top_up_id, payment_run_id, SUM(amount) as paid')->groupBy('salary_id', 'salary_top_up_id', 'payment_run_id')->get() as $pp) {
+            $pk = $pp->salary_top_up_id ? 'topup|' . $pp->salary_top_up_id : 'salary|' . $pp->salary_id;
+            $paidBy[$pk][(string) $pp->payment_run_id] = ($paidBy[$pk][(string) $pp->payment_run_id] ?? 0) + (float) $pp->paid;
+        }
+        $staffBal = fn () => array_fill_keys(array_column($columns, 'key'), 0);
+        foreach ($rows as &$row) {
+            $row['balance_staff'] = $staffBal();
+        }
+        unset($row);
+        $totals['balance_staff'] = $staffBal();
+        $byChannel['bank']['balance_staff'] = $staffBal();
+        $byChannel['momo']['balance_staff'] = $staffBal();
+        foreach ($who as $w) {
+            $k = $add($w);
+            $mine = $paidBy[$w->kind . '|' . $w->id] ?? [];
+            if (! $mine && $w->status === 'approved') {
+                $mine = ['before' => (float) $w->owed];   // approved before payment runs
+            }
+            $left = (float) $w->owed;
+            foreach ($columns as $c) {
+                $left -= (float) ($mine[$c['key']] ?? 0);
+                if (abs($left) >= 0.005) {
+                    $rows[$k]['balance_staff'][$c['key']]++;
+                    $totals['balance_staff'][$c['key']]++;
+                    $byChannel[$w->ch]['balance_staff'][$c['key']]++;
+                }
+            }
+        }
+        foreach ($rows as $row) {
+            foreach ($row['paid_staff'] as $ck => $n) {
+                $totals['paid_staff'][$ck] = ($totals['paid_staff'][$ck] ?? 0) + $n;
+                $byChannel[$row['channel']]['paid_staff'][$ck] = ($byChannel[$row['channel']]['paid_staff'][$ck] ?? 0) + $n;
+            }
+        }
+
         $totals['channels'] = $byChannel;
 
         // Funds released vs paid, per run.

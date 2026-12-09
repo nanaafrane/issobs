@@ -22,6 +22,16 @@
       .pos-owed { color: #b45309; }
       .sticky-col { position: sticky; left: 0; background: #fff; z-index: 1; }
       tfoot .sticky-col { background: #f9fafb; }
+      /* the pinned first column must hide what scrolls under it */
+      #spReport .sticky-col { position: sticky; left: 0; z-index: 2; background: #fff; box-shadow: 1px 0 0 #e5e7eb; }
+      #spReport thead .sticky-col { z-index: 3; background: #f9fafb; }
+      #spReport tr.sec td.sticky-col { background: #eef2ff; }
+      #spReport tr.sub td.sticky-col, #spReport tfoot td.sticky-col { background: #f8fafc; }
+      .sp-table .sp-st { color: #6b7280; font-size: .78rem; min-width: 3.4rem; }
+      .sp-table th.pay-grp { border-left: 2px solid #c7d2fe; border-right: 2px solid #c7d2fe; white-space: nowrap; }
+      .sp-table tr.sub-head th { font-size: .68rem; }
+      .sp-table th.pay-grp-first { border-left: 2px solid #c7d2fe; }
+      .sp-table tr.sub .sp-st, .sp-table tfoot .sp-st { color: #374151; font-weight: 700; }
       .sp-table tbody.sp-gap td { height: 1.75rem; padding: 0; border-left: 0; border-right: 0; background: #fff; }
       .sp-table tr.sec td { background: #eef2ff; color: #3730a3; font-weight: 700; text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; }
       .sp-table tr.sec td .small { text-transform: none; letter-spacing: 0; font-weight: 400; color: #6366f1; }
@@ -91,6 +101,12 @@
       #spPeopleModal tr.sp-pick.active td { background: #eef2ff; font-weight: 600; }
       #spPeopleModal .sp-sub { font-size: .65rem; font-weight: 400; color: #9ca3af; text-transform: none; letter-spacing: 0; }
       #spPeopleModal .sp-n { font-weight: 700; color: #374151; }
+      #spPeopleModal .modal-xl { max-width: min(1480px, 96vw); }
+      #spPeopleModal .sp-bd { border-left: 4px solid; padding-left: .6rem; }
+      #spPeopleModal .sp-bd table { font-size: .82rem; }
+      #spPeopleModal .sp-bd th, #spPeopleModal .sp-bd td { padding: .3rem .45rem; white-space: nowrap; }
+      #spPeopleModal .sp-bd-bank { border-color: #6366f1; }
+      #spPeopleModal .sp-bd-momo { border-color: #f59e0b; }
       #spPeopleModal td.num, #spPeopleModal th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
   @endsection
@@ -415,15 +431,22 @@
               <table class="table table-sm table-bordered sp-table mb-0" id="spReport">
                   <thead>
                       <tr>
-                          <th class="sticky-col">Bank / office</th>
-                          <th class="num">Staff</th>
-                          <th class="num">Total salaries</th>
+                          <th class="sticky-col" rowspan="2">Bank / office</th>
+                          <th class="num" rowspan="2">Staff</th>
+                          <th class="num" rowspan="2">Total salaries</th>
                           @foreach($cols as $c)
-                              <th class="num paycol"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : 'Approved before payment runs' }} · all offices" data-q="run={{ $c['key'] }}">{{ $c['label'] }}{{ $c['run'] && \App\Support\SalaryFunding::channelLabel($c['run']) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($c['run']) : '' }}</a><div class="small fw-normal">{{ $c['date'] ?? '' }}</div></th>
-                              <th class="num bal">Balance</th>
+                              <th class="text-center paycol pay-grp" colspan="4"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : 'Approved before payment runs' }} · all offices" data-q="run={{ $c['key'] }}">{{ $c['label'] }}{{ $c['run'] && \App\Support\SalaryFunding::channelLabel($c['run']) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($c['run']) : '' }}</a>@if(! empty($c['date']))<span class="small fw-normal ms-1">{{ $c['date'] }}</span>@endif</th>
                           @endforeach
-                          <th class="num">Total paid</th>
-                          <th class="num">Outstanding</th>
+                          <th class="num" rowspan="2">Total paid</th>
+                          <th class="num" rowspan="2">Outstanding</th>
+                      </tr>
+                      <tr class="sub-head">
+                          @foreach($cols as $c)
+                              <th class="num paycol sp-st pay-grp-first" title="Staff paid in this payment">Staff paid</th>
+                              <th class="num paycol">Paid</th>
+                              <th class="num bal">Balance</th>
+                              <th class="num bal sp-st" title="Staff that make up the balance">Staff left</th>
+                          @endforeach
                       </tr>
                   </thead>
                   @php
@@ -433,7 +456,7 @@
                           ? 'channel=bank&bank=' . ($row['bank_id'] ?? 'none') . '&row=' . $row['row']
                           : 'channel=momo&field=' . ($row['field_id'] ?? 'none') . '&row=' . $row['row'];
                       $rowTitle = fn ($row) => ($row['channel'] === 'bank' ? 'Bank · ' : 'MoMo · ') . $row['office'] . ' · ' . ($rowName($row) === $row['office'] ? 'Main' : $rowName($row));
-                      $nCols = 5 + 2 * count($cols);
+                      $nCols = 5 + 4 * count($cols);
                   @endphp
                   @if(! $r['rows'])
                       <tbody><tr><td colspan="{{ $nCols }}" class="text-muted">No salaries for {{ $month->format('F Y') }}.</td></tr></tbody>
@@ -454,7 +477,8 @@
                                   <td class="num">@if($row['staff'])<a class="ppl sp-open" data-title="{{ $rowTitle($row) }}" data-q="{{ $rowQ($row) }}">{{ number_format($row['staff']) }}</a>@else 0 @endif</td>
                                   <td class="num">{{ $money($row['owed']) }}</td>
                                   @foreach($cols as $c)
-                                      @php $p = $row['paid'][$c['key']] ?? 0; @endphp
+                                      @php $p = $row['paid'][$c['key']] ?? 0; $ps = $row['paid_staff'][$c['key']] ?? 0; $bs = $row['balance_staff'][$c['key']] ?? 0; @endphp
+                                      <td class="num sp-st">{{ $ps ?: '–' }}</td>
                                       <td class="num">
                                           @if(abs($p) >= 0.005)
                                               <a class="ppl sp-open" data-q="run={{ $c['key'] }}&{{ $rowQ($row) }}" data-title="{{ $rowTitle($row) }} · {{ $c['label'] }}">{{ $money($p) }}</a>
@@ -463,6 +487,7 @@
                                           @endif
                                       </td>
                                       <td class="num bal {{ $row['balance'][$c['key']] < 0 ? 'neg' : '' }}">{{ $money($row['balance'][$c['key']]) }}</td>
+                                      <td class="num bal sp-st">{{ $bs ?: '–' }}</td>
                                   @endforeach
                                   <td class="num">{{ $money($row['paid_total']) }}</td>
                                   <td class="num {{ $row['outstanding'] < 0 ? 'neg' : ($row['outstanding'] > 0 ? 'pos-owed' : '') }}">{{ $money($row['outstanding']) }}</td>
@@ -473,8 +498,10 @@
                               <td class="num"><a class="ppl sp-open" data-title="{{ $secName }} · all" data-q="channel={{ $ch }}">{{ number_format($ct['staff']) }}</a></td>
                               <td class="num">{{ $money($ct['owed']) }}</td>
                               @foreach($cols as $c)
+                                  <td class="num sp-st">{{ $ct['paid_staff'][$c['key']] ?? 0 }}</td>
                                   <td class="num"><a class="ppl sp-open" data-title="{{ $secName }} · {{ $c['label'] }}" data-q="run={{ $c['key'] }}&channel={{ $ch }}">{{ $money($ct['paid'][$c['key']] ?? 0) }}</a></td>
                                   <td class="num bal {{ ($ct['balance'][$c['key']] ?? 0) < 0 ? 'neg' : '' }}">{{ $money($ct['balance'][$c['key']] ?? 0) }}</td>
+                                  <td class="num bal sp-st">{{ $ct['balance_staff'][$c['key']] ?? 0 }}</td>
                               @endforeach
                               <td class="num">{{ $money($ct['paid_total']) }}</td>
                               <td class="num {{ $ct['outstanding'] > 0 ? 'pos-owed' : '' }}">{{ $money($ct['outstanding']) }}</td>
@@ -487,8 +514,10 @@
                           <td class="num">{{ number_format($t['staff']) }}</td>
                           <td class="num">{{ $money($t['owed']) }}</td>
                           @foreach($cols as $c)
+                              <td class="num sp-st">{{ $t['paid_staff'][$c['key']] ?? 0 }}</td>
                               <td class="num"><a class="ppl sp-open" data-title="{{ $c['label'] }} · Bank and MoMo" data-q="run={{ $c['key'] }}">{{ $money($t['paid'][$c['key']] ?? 0) }}</a></td>
                               <td class="num bal">{{ $money($t['balance'][$c['key']] ?? 0) }}</td>
+                              <td class="num bal sp-st">{{ $t['balance_staff'][$c['key']] ?? 0 }}</td>
                           @endforeach
                           <td class="num">{{ $money($t['paid_total']) }}</td>
                           <td class="num">{{ $money($t['outstanding']) }}</td>
@@ -497,7 +526,7 @@
                           <tr>
                               <td class="sticky-col">Funds released</td><td></td><td></td>
                               @foreach($cols as $c)
-                                  <td class="num">{{ isset($r['funds'][$c['key']]) ? $money($r['funds'][$c['key']]['released']) : '' }}</td><td></td>
+                                  <td></td><td class="num">{{ isset($r['funds'][$c['key']]) ? $money($r['funds'][$c['key']]['released']) : '' }}</td><td></td><td></td>
                               @endforeach
                               <td></td><td></td>
                           </tr>
@@ -505,7 +534,7 @@
                               <td class="sticky-col">Variance (released − paid)</td><td></td><td></td>
                               @foreach($cols as $c)
                                   @php $f = $r['funds'][$c['key']] ?? null; @endphp
-                                  <td class="num {{ $f && $f['difference'] < 0 ? 'neg' : '' }}">{{ $f ? $money($f['difference']) : '' }}</td><td></td>
+                                  <td></td><td class="num {{ $f && $f['difference'] < 0 ? 'neg' : '' }}">{{ $f ? $money($f['difference']) : '' }}</td><td></td><td></td>
                               @endforeach
                               <td></td><td></td>
                           </tr>
@@ -613,7 +642,7 @@
               .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
               .then(function (d) {
                   var tabs = ['main', 'hold', 'topup'].filter(function (k) { return d.totals.rows[k].staff > 0; });
-                  state = {d: d, tab: tabs.length > 1 ? 'all' : (tabs[0] || 'all'), tabs: tabs, office: null, chan: null, search: '',
+                  state = {d: d, tab: tabs.length > 1 ? 'all' : (tabs[0] || 'all'), tabs: tabs, pick: null, search: '',
                       show: d.scope.filter === 'paid' ? 'paid' : (d.scope.filter === 'outstanding' ? 'left' : 'all')};
                   renderPeople();
               })
@@ -622,10 +651,17 @@
 
       // ---- One way to show every list: base / paid / outstanding, each with staff and amount.
       function chanKey(p) { return p.channel === 'momo' ? 'momo' : 'b' + (p.bank_id || 0); }
+      // A clicked line in a breakdown: a bank, or a field office of Bank or of MoMo staff.
+      function picked(p, pk) {
+          if (pk.type === 'bank') { return chanKey(p) === pk.key; }
+          var office = 'f' + (p.field_id || 0) === pk.key;
+          if (pk.type === 'momoOffice') { return office && p.channel === 'momo'; }
+          if (pk.type === 'bankOffice') { return office && p.channel === 'bank'; }
+          return office;
+      }
       function keep(p, ignore) {
           if (ignore !== 'tab' && state.tab !== 'all' && p.row !== state.tab) { return false; }
-          if (ignore !== 'office' && state.office && 'f' + (p.field_id || 0) !== state.office) { return false; }
-          if (ignore !== 'chan' && state.chan && chanKey(p) !== state.chan) { return false; }
+          if (state.pick && !picked(p, state.pick)) { return false; }
           if (ignore !== 'show' && state.show === 'paid' && Math.abs(p.paid) < 0.005) { return false; }
           if (ignore !== 'show' && state.show === 'left' && Math.abs(p.left) < 0.005) { return false; }
           if (state.search) {
@@ -640,17 +676,16 @@
               .map(function (k) { return rowNames[k] + ' ' + fmt(t.rows[k][key]); }).join(' · ');
       }
       // A breakdown table, the same columns everywhere: Staff, base, Paid (staff · amount), Outstanding (staff · amount).
-      function breakdown(title, note, groups, filterKey, all) {
-          var L = state.d.labels, active = state[filterKey];
-          var h = '<div class="sp-bd"><div class="fw-semibold mb-1">' + title + ' <span class="small text-muted fw-normal">· ' + note + '</span></div>'
-              + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>' + (filterKey === 'office' ? 'Field office' : 'Bank / MoMo') + '</th>'
+      function breakdown(cls, title, note, groups, type, all) {
+          var L = state.d.labels, pk = state.pick, firstCol = type === 'bank' ? 'Bank' : 'Field office';
+          var h = '<div class="sp-bd sp-bd-' + cls + '"><div class="fw-semibold mb-1">' + title + ' <span class="small text-muted fw-normal">· ' + note + '</span></div>'
+              + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>' + firstCol + '</th>'
               + '<th class="num">Staff</th><th class="num">' + L.base + '</th><th class="num">' + L.paid + '<div class="sp-sub">staff · amount</div></th>'
               + '<th class="num">' + L.left + '<div class="sp-sub">staff · amount</div></th>'
               + (all ? '<th class="num">All offices<div class="sp-sub">staff · ' + L.base.toLowerCase() + '</div></th>' : '') + '</tr></thead><tbody>';
           groups.forEach(function (g) {
-              var a = all ? all[g.key] : null;
-              h += '<tr class="sp-pick' + (active === g.key ? ' active' : '') + '" data-pick="' + filterKey + '" data-key="' + g.key + '"><td>'
-                  + (g.key === 'momo' ? '<strong>MoMo</strong>' : esc(g.name)) + '</td>'
+              var a = all ? all[g.key] : null, on = pk && pk.type === type && pk.key === g.key;
+              h += '<tr class="sp-pick' + (on ? ' active' : '') + '" data-type="' + type + '" data-key="' + g.key + '"><td>' + esc(g.name) + '</td>'
                   + '<td class="num">' + g.staff + '</td><td class="num">' + fmt(g.base) + '</td>'
                   + '<td class="num">' + staffAmt(g.paid_staff, g.paid) + '</td>'
                   + '<td class="num ' + (g.left > 0.004 ? 'pos-owed' : '') + '">' + staffAmt(g.left_staff, g.left) + '</td>'
@@ -664,7 +699,7 @@
                   + '<td class="num">' + staffAmt(t.paid_staff, t.paid) + '</td><td class="num">' + staffAmt(t.left_staff, t.left) + '</td>' + (all ? '<td></td>' : '') + '</tr>';
           }
           h += '</tbody></table></div>';
-          if (active) { h += '<a href="#" class="small d-inline-block mb-2 sp-clear" data-clear="' + filterKey + '">Show all ' + (filterKey === 'office' ? 'offices' : 'banks and MoMo') + '</a>'; }
+          if (pk && pk.type === type) { h += '<a href="#" class="small d-inline-block mb-2 sp-clear">Show everyone again</a>'; }
           return h + '</div>';
       }
 
@@ -679,10 +714,18 @@
               + '<div class="col"><div class="border rounded p-2 bg-light"><div class="small text-muted">' + L.left + '</div><div class="fw-bold">GH₵ ' + fmt(t.left) + '</div><div class="small text-muted"><span class="sp-n">' + t.left_staff + '</span> staff · ' + rowsLine(t, 'left') + '</div></div></div>'
               + '</div>';
 
-          // Breakdowns, side by side: by field office and by bank / MoMo (each shown when it has more than one line, or a comparison).
-          var bo = d.by_office, bc = d.by_channel, parts = [];
-          if (bo.length > 1) { parts.push(breakdown('By field office', 'click one to list only its staff', bo, 'office', null)); }
-          if (bc.length > 1 || d.by_channel_all) { parts.push(breakdown('By bank / MoMo', 'click one to list only its staff' + (d.by_channel_all ? '; last column: the same across all offices' : ''), bc, 'chan', d.by_channel_all)); }
+          // Breakdowns side by side: Bank staff (by bank, or for one bank by field office) and MoMo staff by field office.
+          var parts = [], sc = d.scope, momoAll = d.by_channel_all && d.by_channel_all.momo ? {} : null;
+          if (momoAll) { d.by_office_momo.forEach(function (o) { momoAll[o.key] = d.by_channel_all.momo; }); }
+          if (d.by_bank.length) {
+              parts.push(sc.bank !== null && sc.bank !== undefined
+                  ? breakdown('bank', 'Bank · by field office', 'this bank\'s staff in each office; click one to list only them', d.by_office_bank, 'bankOffice', null)
+                  : breakdown('bank', 'By bank', 'Bank staff only; click one to list only its staff', d.by_bank, 'bank', null));
+          }
+          if (d.by_office_momo.length) {
+              parts.push(breakdown('momo', 'MoMo · by field office', 'MoMo staff only; click one to list only its staff'
+                  + (momoAll ? '; last column: MoMo across all offices' : ''), d.by_office_momo, 'momoOffice', momoAll));
+          }
           if (parts.length) { h += '<div class="row g-3">' + parts.map(function (x) { return '<div class="col-xl-' + (parts.length > 1 ? 6 : 12) + '">' + x + '</div>'; }).join('') + '</div>'; }
 
           // Filters: main / hold / top-ups, paid / outstanding, search.
@@ -718,9 +761,12 @@
           pBody.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state.tab = a.dataset.tab; renderPeople(); }); });
           pBody.querySelectorAll('[data-show]').forEach(function (a) { a.addEventListener('click', function () { state.show = a.dataset.show; renderPeople(); }); });
           pBody.querySelectorAll('tr.sp-pick').forEach(function (tr) {
-              tr.addEventListener('click', function () { var f = tr.dataset.pick; state[f] = state[f] === tr.dataset.key ? null : tr.dataset.key; renderPeople(); });
+              tr.addEventListener('click', function () {
+                  var same = state.pick && state.pick.type === tr.dataset.type && state.pick.key === tr.dataset.key;
+                  state.pick = same ? null : {type: tr.dataset.type, key: tr.dataset.key}; renderPeople();
+              });
           });
-          pBody.querySelectorAll('.sp-clear').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state[a.dataset.clear] = null; renderPeople(); }); });
+          pBody.querySelectorAll('.sp-clear').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state.pick = null; renderPeople(); }); });
           var se = document.getElementById('spPeopleSearch');
           se.addEventListener('input', function () { state.search = se.value; var pos = se.selectionStart; renderPeople(); var n = document.getElementById('spPeopleSearch'); n.focus(); n.setSelectionRange(pos, pos); });
       }
