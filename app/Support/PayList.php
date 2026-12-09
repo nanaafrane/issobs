@@ -48,11 +48,13 @@ class PayList
     }
 
     /** Net of the salaries on a payment's list now (saved + confirmed), by status. */
-    public static function listed(object|int $run): array
+    public static function listed(object|int $run, ?string $channel = null): array
     {
         $id = is_object($run) ? $run->id : $run;
         $rows = DB::table('salary_pay_list')->join('salaries', 'salaries.id', '=', 'salary_pay_list.salary_id')
             ->where('payment_run_id', $id)->whereIn('salary_pay_list.status', self::LIVE)
+            ->when($channel === 'bank', fn ($q) => $q->whereRaw("LOWER(TRIM(COALESCE(salaries.payment_type,''))) = 'bank'"))
+            ->when($channel === 'momo', fn ($q) => $q->whereRaw("LOWER(TRIM(COALESCE(salaries.payment_type,''))) <> 'bank'"))
             ->selectRaw('salary_pay_list.status, count(*) as n, sum(salaries.net_salary) as amount')->groupBy('salary_pay_list.status')->get()->keyBy('status');
 
         return [
@@ -61,12 +63,12 @@ class PayList
         ];
     }
 
-    /** Money still free to save: funds left less what is already on the list. */
-    public static function free(object $run): float
+    /** Money still free to save (for one channel, or all): funds left less what is already on the list. */
+    public static function free(object $run, ?string $channel = null): float
     {
-        $l = self::listed($run);
+        $l = self::listed($run, $channel);
 
-        return round(SalaryFunding::left($run) - $l['saved']['amount'] - $l['confirmed']['amount'], 2);
+        return round(SalaryFunding::left($run, $channel) - $l['saved']['amount'] - $l['confirmed']['amount'], 2);
     }
 
     // ------------------------------------------------------------------ save
@@ -97,8 +99,8 @@ class PayList
             [$ym, $channel] = explode('|', $key);
             $amount = round((float) $group->sum('net_salary'), 2);
             $run = SalaryFunding::openRun($ym . '-01', $channel);
-            $funded = SalaryFunding::isFunded($run);
-            $free = $funded ? self::free($run) : 0.0;
+            $funded = SalaryFunding::isFunded($run, $channel);
+            $free = $funded ? self::free($run, $channel) : 0.0;
             $label = SalaryFunding::CHANNELS[$channel];
             $problem = ! $funded
                 ? 'No funds for ' . $label . ' salaries of ' . PaymentRuns::month($ym . '-01')->format('F Y') . ': fund them first (Accounts > Payments > Fund salaries).'
@@ -223,13 +225,22 @@ class PayList
             return ['approved' => 0, 'amount' => 0.0, 'changed' => $changed, 'problem' => null];
         }
 
-        $channel = $run->channel ?: SalaryFunding::channelOf($ok->first());
-        $check = SalaryFunding::check($run->salary_month, $channel, $amount);
-        if ($check['problem']) {
+        // A payment can pay Bank and MoMo: each channel is checked against its own funds.
+        $checks = [];
+        foreach ($ok->groupBy(fn ($s) => SalaryFunding::channelOf($s)) as $channel => $group) {
+            $sum = round((float) $group->sum('net_salary'), 2);
+            $checks[] = [$channel, $sum, SalaryFunding::check($run->salary_month, $channel, $sum), $group->pluck('id')->all()];
+        }
+        $problems = array_filter(array_map(fn ($c) => $c[2]['problem'], $checks));
+        if ($problems) {
             if (mb_strlen(trim((string) $reason)) < 5) {
-                return ['approved' => 0, 'amount' => 0.0, 'changed' => $changed, 'problem' => $check['problem'] . ' To approve anyway, give a reason.'];
+                return ['approved' => 0, 'amount' => 0.0, 'changed' => $changed, 'problem' => implode(' ', $problems) . ' To approve anyway, give a reason.'];
             }
-            SalaryFunding::override($run->salary_month, $channel, $amount, $check['over'], trim($reason), $ok->pluck('id')->all());
+            foreach ($checks as [$channel, $sum, $check, $ids]) {
+                if ($check['problem']) {
+                    SalaryFunding::override($run->salary_month, $channel, $sum, $check['over'], trim($reason), $ids);
+                }
+            }
         }
 
         DB::transaction(function () use ($ok, $run) {

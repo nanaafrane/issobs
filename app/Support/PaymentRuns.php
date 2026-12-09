@@ -61,7 +61,8 @@ class PaymentRuns
 
     public static function label(object $run): string
     {
-        $channel = ! empty($run->channel) ? ' · ' . (SalaryFunding::CHANNELS[$run->channel] ?? $run->channel) : '';
+        $both = empty($run->channel) && ! empty($run->id) ? SalaryFunding::channelLabel($run) : '';
+        $channel = ! empty($run->channel) ? ' · ' . (SalaryFunding::CHANNELS[$run->channel] ?? $run->channel) : ($both !== '' ? ' · ' . $both : '');
 
         return self::month($run->salary_month)->format('F') . ' · Payment ' . $run->number . $channel . ' · ' . Carbon::parse($run->run_date)->format('d M Y');
     }

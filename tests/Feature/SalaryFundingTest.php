@@ -221,6 +221,54 @@ class SalaryFundingTest extends TestCase
         $this->assertEqualsWithDelta(500, \App\Support\SalaryFunding::left(DB::table('payment_runs')->first()), 0.001);
     }
 
+    public function test_one_payment_can_pay_bank_and_momo(): void
+    {
+        $bankGuard = $this->salary($this->tema, $this->gcb, 1500);
+        $momoGuard = $this->salary($this->tema, null, 900);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1500]]);
+        $p1 = DB::table('payment_runs')->first();
+
+        // MoMo joins the open Bank payment instead of starting its own.
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 900]], ['wallet_id' => $this->wallet->id, 'join_run_id' => $p1->id])->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('payment_runs')->count());
+        $run = DB::table('payment_runs')->first();
+        $this->assertNull($run->channel);
+        $this->assertSame(['bank', 'momo'], \App\Support\SalaryFunding::channelsOf($run));
+        $this->assertStringContainsString('Bank + MoMo', \App\Support\PaymentRuns::label($run));
+        $this->assertEqualsWithDelta(1500, \App\Support\SalaryFunding::left($run, 'bank'), 0.001);
+        $this->assertEqualsWithDelta(900, \App\Support\SalaryFunding::left($run, 'momo'), 0.001);
+
+        // Both kinds approved together: each paid from its own kind of account.
+        $r = $this->approve([$bankGuard, $momoGuard]);
+        $this->assertSame(2, $r['approved']);
+        $this->assertSame(17600.0, $this->balance($this->gcb));     // 20,000 - 900 to the wallet - 1,500 salary
+        $this->assertSame(0.0, $this->balance($this->wallet));      // 900 in, 900 out
+        $this->assertEqualsWithDelta(0, \App\Support\SalaryFunding::left($run, 'bank'), 0.001);
+        $this->assertEqualsWithDelta(0, \App\Support\SalaryFunding::left($run, 'momo'), 0.001);
+
+        // Funding more of either goes into the same payment.
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 100]]);
+        $this->assertSame(1, DB::table('payment_runs')->count());
+    }
+
+    public function test_momo_can_still_be_a_separate_payment(): void
+    {
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1500]]);
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 900]], ['wallet_id' => $this->wallet->id]);
+        $runs = DB::table('payment_runs')->orderBy('number')->get();
+        $this->assertSame(['bank', 'momo'], $runs->pluck('channel')->all());
+        $this->assertSame(['open', 'open'], $runs->pluck('status')->all());
+    }
+
+    public function test_bank_salaries_are_paid_from_the_staffs_own_bank_when_it_is_funded(): void
+    {
+        $ecoGuard = $this->salary($this->tema, $this->eco, 800);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 2000], ['bank_id' => $this->eco->id, 'amount' => 900]]);
+        $this->approve([$ecoGuard]);
+        $this->assertSame(200.0, $this->balance($this->eco));
+        $this->assertSame(20000.0, $this->balance($this->gcb));
+    }
+
     public function test_a_payment_funded_the_old_way_still_closes_the_old_way(): void
     {
         // Funded before reserving: the money already left at funding (reserve = false).

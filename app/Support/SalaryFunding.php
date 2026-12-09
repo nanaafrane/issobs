@@ -64,30 +64,82 @@ class SalaryFunding
 
     // ------------------------------------------------------------------ amounts
 
-    /** Money in the payment: funds paid out less returned, plus money carried in. */
-    public static function funded(object|int $run): float
+    /**
+     * The funding lines of a payment, optionally of one channel. A line's channel is the account
+     * it is in: the MoMo wallet is MoMo, a bank account is Bank. Money carried in belongs to the
+     * channel of the payment it came from.
+     */
+    private static function fundLines(int $id, ?string $channel)
+    {
+        $q = DB::table('payment_run_funds')->where('payment_run_funds.payment_run_id', $id);
+        if ($channel === null) {
+            return $q;
+        }
+        $kind = $channel === 'momo' ? "= 'momo'" : "<> 'momo'";
+
+        return $q->leftJoin('banks as fb', 'fb.id', '=', 'payment_run_funds.bank_id')
+            ->leftJoin('payment_runs as fr', 'fr.id', '=', 'payment_run_funds.from_run_id')
+            ->where(fn ($w) => $w->where(fn ($x) => $x->whereNotNull('payment_run_funds.bank_id')->whereRaw("COALESCE(fb.kind,'bank') {$kind}"))
+                ->orWhere(fn ($x) => $x->whereNull('payment_run_funds.bank_id')->where('fr.channel', $channel)));
+    }
+
+    /** Salary payment rows of a payment, optionally of one channel (the salary's payment type). */
+    private static function paidRows(int $id, ?string $channel)
+    {
+        $q = DB::table('salary_payments')->where('salary_payments.payment_run_id', $id);
+        if ($channel === null) {
+            return $q;
+        }
+        $type = "COALESCE(ps.payment_type, pts.payment_type, '')";
+        $q->leftJoin('salaries as ps', 'ps.id', '=', 'salary_payments.salary_id')
+            ->leftJoin('salary_top_ups as pt', 'pt.id', '=', 'salary_payments.salary_top_up_id')
+            ->leftJoin('salaries as pts', 'pts.id', '=', 'pt.salary_id');
+
+        return $channel === 'bank' ? $q->whereRaw("LOWER(TRIM({$type})) = 'bank'") : $q->whereRaw("LOWER(TRIM({$type})) <> 'bank'");
+    }
+
+    /** Money in the payment (of one channel, or all): funds less returned, plus money carried in. */
+    public static function funded(object|int $run, ?string $channel = null): float
     {
         $id = is_object($run) ? $run->id : $run;
 
-        return round((float) DB::table('payment_run_funds')->where('payment_run_id', $id)->sum(DB::raw('amount - returned')), 2);
+        return round((float) self::fundLines($id, $channel)->sum(DB::raw('payment_run_funds.amount - payment_run_funds.returned')), 2);
     }
 
-    /** Salaries, top-ups and differences recorded as paid in the payment. */
-    public static function paid(object|int $run): float
+    /** Salaries, top-ups and differences recorded as paid in the payment (of one channel, or all). */
+    public static function paid(object|int $run, ?string $channel = null): float
     {
         $id = is_object($run) ? $run->id : $run;
 
-        return round((float) DB::table('salary_payments')->where('payment_run_id', $id)->sum('amount'), 2);
+        return round((float) self::paidRows($id, $channel)->sum('salary_payments.amount'), 2);
     }
 
-    public static function left(object|int $run): float
+    public static function left(object|int $run, ?string $channel = null): float
     {
-        return round(self::funded($run) - self::paid($run), 2);
+        return round(self::funded($run, $channel) - self::paid($run, $channel), 2);
     }
 
-    public static function isFunded(?object $run): bool
+    public static function isFunded(?object $run, ?string $channel = null): bool
     {
-        return $run && DB::table('payment_run_funds')->where('payment_run_id', $run->id)->exists();
+        return $run && self::fundLines($run->id, $channel)->exists();
+    }
+
+    /** The channels a payment is funded for: ['bank'], ['momo'] or both. */
+    public static function channelsOf(?object $run): array
+    {
+        if (! $run) {
+            return [];
+        }
+
+        return array_values(array_filter(array_keys(self::CHANNELS), fn ($c) => self::isFunded($run, $c)));
+    }
+
+    /** "Bank", "MoMo" or "Bank + MoMo". */
+    public static function channelLabel(?object $run): string
+    {
+        $cs = self::channelsOf($run) ?: (! empty($run?->channel) ? [$run->channel] : []);
+
+        return implode(' + ', array_map(fn ($c) => self::CHANNELS[$c], $cs));
     }
 
     /** The open payment of a month and channel (a payment from before funding serves both). */
@@ -106,16 +158,16 @@ class SalaryFunding
         $run = self::openRun($month, $channel);
         $m = PaymentRuns::month($month)->format('F Y');
         $label = self::CHANNELS[$channel];
-        if (! $run || ! self::isFunded($run)) {
+        if (! $run || ! self::isFunded($run, $channel)) {
             return ['run' => $run, 'funded' => false, 'left' => 0.0, 'over' => round($amount, 2),
                 'problem' => 'No funds for ' . $label . ' salaries of ' . $m . ': fund them in Accounts > Fund salaries first.'];
         }
-        $left = self::left($run);
+        $left = self::left($run, $channel);
         $over = round($amount - $left, 2);
 
         return ['run' => $run, 'funded' => true, 'left' => $left, 'over' => max(0, $over),
             'problem' => $over > 0.004 ? 'These ' . $label . ' salaries (GH₵ ' . number_format($amount, 2) . ') are GH₵ ' . number_format($over, 2)
-                . ' more than the GH₵ ' . number_format($left, 2) . ' left in ' . PaymentRuns::label($run) . '. Untick some guards, or add funds.' : null];
+                . ' more than the GH₵ ' . number_format($left, 2) . ' left for ' . $label . ' in ' . PaymentRuns::label($run) . '. Untick some guards, or add funds.' : null];
     }
 
     /** A Finance Manager approved beyond the funds: keep who, how much and why. */
@@ -159,9 +211,12 @@ class SalaryFunding
      *        then reserved in the wallet. A line from the wallet itself reserves money already in it.
      *  Either way the money leaves the account only as salaries are approved (settle()).
      *
+     *  It adds to the open payment of the channel. With none, $joinRunId adds it to another
+     *  open payment of the month (which then pays Bank + MoMo); else a new payment starts.
+     *
      * @param array<int, array{bank_id: int, amount: float, reference?: ?string}> $lines
      */
-    public static function fund($month, string $channel, array $lines, ?string $date = null, ?string $notes = null, ?int $walletId = null): object
+    public static function fund($month, string $channel, array $lines, ?string $date = null, ?string $notes = null, ?int $walletId = null, ?int $joinRunId = null): object
     {
         $month = PaymentRuns::month($month);
         if (! isset(self::CHANNELS[$channel])) {
@@ -203,7 +258,7 @@ class SalaryFunding
             }
         }
 
-        return DB::transaction(function () use ($month, $channel, $lines, $date, $notes, $allowed, $wallet) {
+        return DB::transaction(function () use ($month, $channel, $lines, $date, $notes, $allowed, $wallet, $joinRunId) {
             // Fresh, locked balances: the money has to be in the account and not reserved already.
             $banks = Bank::whereIn('id', $allowed->keys())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             foreach ($lines as $i => $l) {
@@ -220,7 +275,18 @@ class SalaryFunding
             }
 
             $run = self::openRun($month, $channel);
-            if (! $run || ($run->channel ?? null) !== $channel) {
+            // A payment of this channel, or one that already pays both, takes it.
+            if ($run && ($run->channel ?? null) !== $channel && ! self::isFunded($run)) {
+                $run = null;   // an old payment from before funding: a new one starts (and closes it)
+            }
+            if (! $run && $joinRunId) {
+                $run = DB::table('payment_runs')->where('id', $joinRunId)->where('status', 'open')
+                    ->where('salary_month', $month->toDateString())->first();
+                if (! $run) {
+                    throw ValidationException::withMessages(['join_run_id' => 'That payment is no longer open. Choose again.']);
+                }
+            }
+            if (! $run) {
                 $run = PaymentRuns::start($month, $date, null, null, $notes, false, $channel);
             }
             $label = PaymentRuns::label($run);
@@ -263,6 +329,11 @@ class SalaryFunding
                 ]);
                 DB::table('payment_runs')->where('id', $old->id)->update(['carried_to_run_id' => $run->id, 'updated_at' => now()]);
             }
+
+            // Bank, MoMo, or both (null): what the payment is funded for now.
+            $cs = self::channelsOf($run);
+            DB::table('payment_runs')->where('id', $run->id)->update(['channel' => count($cs) === 1 ? $cs[0] : null, 'updated_at' => now()]);
+            $run = DB::table('payment_runs')->find($run->id);
 
             // Salaries approved in this payment before it was funded are paid now.
             self::settle($run);
@@ -354,17 +425,33 @@ class SalaryFunding
         if (! self::isReserve($run)) {
             return 0.0;
         }
-        $rows = DB::table('salary_payments')->where('payment_run_id', $run->id)->whereNull('account_payment_id')->where('amount', '>', 0)->orderBy('id')->get();
+        $rows = DB::table('salary_payments')->where('salary_payments.payment_run_id', $run->id)->whereNull('salary_payments.account_payment_id')
+            ->where('salary_payments.amount', '>', 0)
+            ->leftJoin('salaries as ps', 'ps.id', '=', 'salary_payments.salary_id')
+            ->leftJoin('salary_top_ups as pt', 'pt.id', '=', 'salary_payments.salary_top_up_id')
+            ->leftJoin('salaries as pts', 'pts.id', '=', 'pt.salary_id')
+            ->orderBy('salary_payments.id')
+            ->get(['salary_payments.*', DB::raw('COALESCE(ps.payment_type, pts.payment_type) as pay_type'), DB::raw('COALESCE(ps.bank_id, pts.bank_id) as staff_bank_id')]);
         if ($rows->isEmpty()) {
             return 0.0;
         }
-        $lines = DB::table('payment_run_funds')->where('payment_run_id', $run->id)->where('reserve', true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $lines = DB::table('payment_run_funds')->leftJoin('banks', 'banks.id', '=', 'payment_run_funds.bank_id')
+            ->where('payment_run_funds.payment_run_id', $run->id)->where('payment_run_funds.reserve', true)->orderBy('payment_run_funds.id')
+            ->get(['payment_run_funds.*', 'banks.kind as bank_kind'])->keyBy('id');
         $left = $lines->map(fn ($l) => round((float) $l->amount - (float) $l->used - (float) $l->returned, 2))->all();
         $byLine = [];
         foreach ($rows as $r) {
             $amount = round((float) $r->amount, 2);
-            $pick = collect($left)->filter(fn ($v) => $v - $amount > -0.004)->keys()->first()
-                ?? collect($left)->sortDesc()->keys()->first();
+            // MoMo salaries from the wallet, Bank salaries from a bank line - the staff's own bank first.
+            $channel = self::channelOf($r->pay_type);
+            $mine = $lines->filter(fn ($l) => ($l->bank_kind === 'momo') === ($channel === 'momo'))->keys();
+            if ($mine->isEmpty()) {
+                $mine = $lines->keys();   // a payment funded only for the other channel: still paid, from what it has
+            }
+            $fits = fn ($id) => $left[$id] - $amount > -0.004;
+            $pick = $mine->first(fn ($id) => $r->staff_bank_id && (int) $lines[$id]->bank_id === (int) $r->staff_bank_id && $fits($id))
+                ?? $mine->first($fits)
+                ?? $mine->sortByDesc(fn ($id) => $left[$id])->first();
             $left[$pick] = round($left[$pick] - $amount, 2);
             $byLine[$pick][] = $r;
         }
@@ -393,7 +480,7 @@ class SalaryFunding
                 ]);
                 $payment = $book->pay([
                     'bank_id' => $bank->id,
-                    'payee' => self::CHANNELS[$run->channel ?? 'bank'] . ' salaries ' . $month->format('F Y'),
+                    'payee' => ($bank->isWallet() ? 'MoMo' : 'Bank') . ' salaries ' . $month->format('F Y'),
                     'method' => $bank->isWallet() ? 'momo' : 'transfer',
                     'reference' => $line->reference,
                     'payment_date' => now()->toDateString(),

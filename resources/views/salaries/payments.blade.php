@@ -93,11 +93,11 @@
       {{-- Where approvals go right now: one open payment per channel --}}
       <div class="d-flex flex-wrap gap-2 mb-3" id="spOpenBanner">
           @foreach(\App\Support\SalaryFunding::CHANNELS as $ck => $cl)
-              @php $oRun = \App\Support\SalaryFunding::openRun($month, $ck); $oFunded = \App\Support\SalaryFunding::isFunded($oRun); @endphp
+              @php $oRun = \App\Support\SalaryFunding::openRun($month, $ck); $oFunded = \App\Support\SalaryFunding::isFunded($oRun, $ck); @endphp
               <div class="alert {{ $oFunded ? 'alert-success' : 'alert-secondary' }} py-2 small mb-0 flex-fill">
                   <i class="bx {{ $oFunded ? 'bx-radio-circle-marked' : 'bx-radio-circle' }}"></i> <strong>{{ $cl }}:</strong>
                   @if($oFunded)
-                      approvals go into <strong>{{ \App\Support\PaymentRuns::label($oRun) }}</strong> · GH₵ {{ number_format(\App\Support\SalaryFunding::left($oRun), 2) }} left to approve.
+                      approvals go into <strong>{{ \App\Support\PaymentRuns::label($oRun) }}</strong> · GH₵ {{ number_format(\App\Support\SalaryFunding::left($oRun, $ck), 2) }} left to approve for {{ $cl }}.
                   @else
                       no funded payment open for {{ $month->format('F') }}: approving is blocked until {{ $cl }} salaries are funded (or a Finance Manager gives a reason).
                   @endif
@@ -172,10 +172,11 @@
                               $fIn = $funded ? \App\Support\SalaryFunding::funded($run) : 0; $fLeft = $funded ? \App\Support\SalaryFunding::left($run) : 0;
                               $fLines = $funded ? \App\Support\SalaryFunding::lines($run) : collect();
                               $reserve = $funded && \App\Support\SalaryFunding::isReserve($run);
+                              $runChannels = \App\Support\SalaryFunding::channelsOf($run);
                           @endphp
                           <div class="sp-run {{ $run->status === 'open' ? 'open' : '' }}" data-run="{{ $run->id }}">
                               <div class="d-flex justify-content-between gap-2">
-                                  <strong>Payment {{ $run->number }}{{ ! empty($run->channel) ? ' · ' . \App\Support\SalaryFunding::CHANNELS[$run->channel] : '' }}</strong>
+                                  <strong>Payment {{ $run->number }}{{ \App\Support\SalaryFunding::channelLabel($run) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($run) : '' }}</strong>
                                   <span class="badge {{ $run->status === 'open' ? 'bg-success' : 'bg-secondary' }}">{{ $run->status === 'open' ? 'Open' : 'Closed' }}</span>
                               </div>
                               <div class="small text-muted">{{ \Carbon\Carbon::parse($run->run_date)->format('d M Y') }}{{ $run->auto_opened ? ' · started by an approval' : '' }}</div>
@@ -183,6 +184,12 @@
                                   @if($reserve)
                                       @php $fRes = $fLines->where('reserve', true); $fAll = $fRes->sum('amount'); @endphp
                                       <div class="small mt-1">Reserved <strong>{{ $money($fAll) }}</strong> · Paid out <strong>{{ $money($fRes->sum('used')) }}</strong> · {{ $run->status === 'open' ? 'Left' : 'Released' }} <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($run->status === 'open' ? $fLeft : $fRes->sum('returned')) }}</strong></div>
+                                      @if(count($runChannels) > 1)
+                                          @foreach($runChannels as $rc)
+                                              <div class="small text-muted ps-2">{{ \App\Support\SalaryFunding::CHANNELS[$rc] }}: reserved {{ $money(\App\Support\SalaryFunding::funded($run, $rc) + ($run->status === 'open' ? 0 : $fRes->filter(fn ($x) => ($x->method === 'momo') === ($rc === 'momo'))->sum('returned'))) }}
+                                                  · paid {{ $money(\App\Support\SalaryFunding::paid($run, $rc)) }}@if($run->status === 'open') · left {{ $money(\App\Support\SalaryFunding::left($run, $rc)) }}@endif</div>
+                                          @endforeach
+                                      @endif
                                   @else
                                       <div class="small mt-1">Funded <strong>{{ $money($fIn) }}</strong> · Paid <strong>{{ $money($paid) }}</strong> · Left <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($fLeft) }}</strong></div>
                                   @endif
@@ -241,7 +248,7 @@
                                               @else
                                                   <div class="small mb-1">Nothing is left reserved.</div>
                                               @endif
-                                              @if($run->channel === 'bank')
+                                              @if(in_array('bank', $runChannels, true))
                                                   <label class="small mb-0">Total the bank statement shows paid (optional)</label>
                                                   <input type="number" step="0.01" min="0" name="bank_reported" class="form-control form-control-sm mb-1" placeholder="Approved: {{ $money($paid) }}">
                                                   <input type="text" name="bank_note" maxlength="255" class="form-control form-control-sm mb-1" placeholder="Note (if it differs)">
@@ -286,7 +293,7 @@
                           <th class="num">Staff</th>
                           <th class="num">Total salaries</th>
                           @foreach($cols as $c)
-                              <th class="num paycol"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : 'Approved before payment runs' }} · all offices" data-q="run={{ $c['key'] }}">{{ $c['label'] }}{{ $c['run'] && ! empty($c['run']->channel) ? ' · ' . \App\Support\SalaryFunding::CHANNELS[$c['run']->channel] : '' }}</a><div class="small fw-normal">{{ $c['date'] ?? '' }}</div></th>
+                              <th class="num paycol"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : 'Approved before payment runs' }} · all offices" data-q="run={{ $c['key'] }}">{{ $c['label'] }}{{ $c['run'] && \App\Support\SalaryFunding::channelLabel($c['run']) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($c['run']) : '' }}</a><div class="small fw-normal">{{ $c['date'] ?? '' }}</div></th>
                               <th class="num bal">Balance</th>
                           @endforeach
                           <th class="num">Total paid</th>

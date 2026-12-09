@@ -60,8 +60,19 @@
                     <div class="sf-need mt-3 small sf-ch sf-ch-{{ $ck }}" @if($chSel !== $ck) style="display:none" @endif>
                         <strong>{{ \App\Support\SalaryFunding::CHANNELS[$ck] }} salaries, {{ $month->format('F Y') }}:</strong>
                         pending net salaries <strong>GH₵ {{ number_format($n['pending'], 2) }}</strong>
-                        @if($n['run']) · <strong>GH₵ {{ number_format($n['left'], 2) }}</strong> already left in {{ $n['run'] }} (this adds to it) @endif
+                        @if($n['run']) · <strong>GH₵ {{ number_format($n['left'], 2) }}</strong> already left for {{ \App\Support\SalaryFunding::CHANNELS[$ck] }} in {{ $n['run'] }} (this adds to it) @endif
                         @if($n['carry'] > 0) · <strong>GH₵ {{ number_format($n['carry'], 2) }}</strong> carried from an earlier payment joins it @endif
+                        @if(! $n['run'] && $n['join']->isNotEmpty())
+                            <div class="mt-2 p-2 border rounded bg-white">
+                                <div class="fw-semibold mb-1">Which payment?</div>
+                                @foreach($n['join'] as $j)
+                                    <div class="form-check"><input class="form-check-input sf-join" type="radio" name="join_run_id" value="{{ $j['id'] }}" id="join{{ $ck }}{{ $j['id'] }}" data-ch="{{ $ck }}" @checked((string) old('join_run_id', $loop->first ? $j['id'] : '') === (string) $j['id'])>
+                                        <label class="form-check-label" for="join{{ $ck }}{{ $j['id'] }}">Add to <strong>{{ $j['label'] }}</strong> — it will pay {{ \App\Support\SalaryFunding::CHANNELS[$ck] }} salaries too</label></div>
+                                @endforeach
+                                <div class="form-check"><input class="form-check-input sf-join" type="radio" name="join_run_id" value="" id="join{{ $ck }}new" data-ch="{{ $ck }}" @checked(old('join_run_id') === '')>
+                                    <label class="form-check-label" for="join{{ $ck }}new">Start a separate {{ \App\Support\SalaryFunding::CHANNELS[$ck] }} payment</label></div>
+                            </div>
+                        @endif
                         <div class="text-muted mt-1">
                             @if($ck === 'bank')
                                 The salary money is already in the bank(s): choose which bank pays and how much this payment reserves. No cheque or cash, and nothing leaves the bank yet:
@@ -201,6 +212,7 @@
         }
         function showChannel() {
             document.querySelectorAll('.sf-ch').forEach(function (d) { d.style.display = d.classList.contains('sf-ch-' + channel()) ? '' : 'none'; });
+            document.querySelectorAll('.sf-join').forEach(function (r) { r.disabled = r.dataset.ch !== channel(); });
             body.querySelectorAll('tr.sf-line').forEach(fill);
             walletBal();
         }

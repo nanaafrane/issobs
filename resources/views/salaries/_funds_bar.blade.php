@@ -10,17 +10,17 @@
     $fbData = [];
     foreach ($fbChannels as $fbc) {
         $fbRun = \App\Support\SalaryFunding::openRun($fbMonth, $fbc);
-        $fbFunded = \App\Support\SalaryFunding::isFunded($fbRun);
-        $fbList = $fbRun ? \App\Support\PayList::listed($fbRun) : ['saved' => ['n' => 0, 'amount' => 0], 'confirmed' => ['n' => 0, 'amount' => 0]];
+        $fbFunded = \App\Support\SalaryFunding::isFunded($fbRun, $fbc);
+        $fbList = $fbRun ? \App\Support\PayList::listed($fbRun, $fbc) : ['saved' => ['n' => 0, 'amount' => 0], 'confirmed' => ['n' => 0, 'amount' => 0]];
         $fbData[$fbc] = [
             'label' => \App\Support\SalaryFunding::CHANNELS[$fbc],
             'run' => $fbRun ? \App\Support\PaymentRuns::label($fbRun) : null,
             'run_id' => $fbRun?->id,
-            'funded' => $fbFunded ? \App\Support\SalaryFunding::funded($fbRun) : 0,
-            'paid' => $fbRun ? \App\Support\SalaryFunding::paid($fbRun) : 0,
+            'funded' => $fbFunded ? \App\Support\SalaryFunding::funded($fbRun, $fbc) : 0,
+            'paid' => $fbRun ? \App\Support\SalaryFunding::paid($fbRun, $fbc) : 0,
             'listed' => round($fbList['saved']['amount'] + $fbList['confirmed']['amount'], 2),
             'listed_n' => $fbList['saved']['n'] + $fbList['confirmed']['n'],
-            'left' => $fbFunded ? \App\Support\PayList::free($fbRun) : 0,   // free to save: funds less paid less the pay list
+            'left' => $fbFunded ? \App\Support\PayList::free($fbRun, $fbc) : 0,   // free to save: funds less paid less the pay list
             'ok' => $fbFunded,
         ];
     }
