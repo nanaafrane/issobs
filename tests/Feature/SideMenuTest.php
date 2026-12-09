@@ -61,7 +61,9 @@ class SideMenuTest extends TestCase
     public function test_each_role_sees_what_its_permissions_allow(): void
     {
         $fm = $this->labels($this->user(Role::FINANCE_MANAGER, Department::ACCOUNTS));
-        $this->assertContains('Payroll › Pay priority rules', $fm);
+        // Pay rules permission: Absent deductions is on the menu (Pay priority rules is hidden there for now).
+        $this->assertContains('Payroll › Absent deductions', $fm);
+        $this->assertNotContains('Payroll › Pay priority rules', $fm);
         $this->assertContains('Accounts › Creditors (loans)', $fm);
         $this->assertNotContains('Clients › Pending', $fm, 'the invoice officer approves clients at head office');
 
@@ -78,8 +80,14 @@ class SideMenuTest extends TestCase
         $assistant = $this->labels($this->user(Role::ADMIN_ASSISTANT, Department::ADMINISTRATION));
         $this->assertContains('Receipts › New Receipt', $assistant);
         $this->assertContains('Employees › New Recruit', $assistant, 'branch assistants add employees for their office');
-        $this->assertNotContains('Employees › Pending', $assistant, 'only approvers need the pending list');
-        $this->assertNotContains('Receipts › Pending', $assistant, 'only approvers need the pending list');
+        // The Pending lists are open to everyone who can see receipts / employees (so staff can follow
+        // what they sent); approving on them still needs the approve permission.
+        $this->assertContains('Employees › Pending', $assistant);
+        $this->assertContains('Receipts › Pending', $assistant);
+        // Hidden from the menu for now.
+        foreach (['Receipts › Collections', 'Receipts › Payments to check', 'Payroll › Invoice to Payroll'] as $hidden) {
+            $this->assertNotContains($hidden, $fm);
+        }
 
         $this->assertContains('Guard Attendance', $this->labels($this->user(Role::OFFICER, Department::OPERATIONS)));
         $this->assertSame(['Dashboard'], $this->labels($this->user(Role::MANAGER, Department::ACCOUNTS)), 'no grants, no links');
