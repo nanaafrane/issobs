@@ -633,6 +633,84 @@ class SalaryFunding
         });
     }
 
+    /**
+     * Everything a payment card shows, worked out once: the money released into the payment,
+     * paid out, left (or released back at close), and per channel the funding sources that
+     * make up that money.
+     */
+    public static function card(object $run): array
+    {
+        $lines = self::isFunded($run) ? self::lines($run) : collect();
+        $open = $run->status === 'open';
+        $reserve = self::isReserve($run);
+        $channelOfLine = function ($l) use ($run) {
+            if ($l->kind === 'carry') {
+                return DB::table('payment_runs')->where('id', $l->from_run_id)->value('channel') ?: ($run->channel ?: 'bank');
+            }
+
+            return ($l->bank_kind ?? null) === 'momo' ? 'momo' : 'bank';
+        };
+        $staffPaid = fn (?string $c) => (int) self::paidRows($run->id, $c)->selectRaw('COUNT(DISTINCT COALESCE(salary_payments.salary_id, -salary_payments.salary_top_up_id)) as n')->value('n');
+
+        $sources = $lines->map(function ($l) use ($channelOfLine) {
+            $ch = $channelOfLine($l);
+            [$name, $how] = match (true) {
+                $l->kind === 'carry' => [$l->reference ?: 'Carried in', 'carried from an earlier payment'],
+                $ch === 'momo' && ! empty($l->source_name) && $l->source_name !== $l->bank_name => [$l->source_name . ' → ' . $l->bank_name, 'moved into the wallet'],
+                $ch === 'momo' => [$l->bank_name, 'already in the wallet'],
+                ! empty($l->reserve) => [$l->bank_name, 'reserved in the bank'],
+                default => [$l->bank_name, 'paid out at funding (' . $l->method . ')'],
+            };
+
+            return (object) [
+                'channel' => $ch, 'name' => $name, 'how' => $how,
+                'reference' => $l->kind !== 'carry' ? $l->reference : null,
+                'amount' => round((float) $l->amount, 2),
+                'used' => ! empty($l->reserve) ? round((float) $l->used, 2) : null,
+                'back' => round((float) $l->returned, 2),
+                'left' => ! empty($l->reserve) ? round((float) $l->amount - (float) $l->used - (float) $l->returned, 2) : null,
+                'transfer_id' => $l->account_transfer_id ?? null,
+                'payment_id' => $l->account_payment_id ?? null,
+                'reserve' => ! empty($l->reserve),
+            ];
+        });
+
+        $channels = [];
+        $used = self::channelsOf($run) ?: (! empty($run->channel) ? [$run->channel] : []);
+        foreach (array_keys(self::CHANNELS) as $c) {
+            $paid = self::paid($run, $c);
+            if (! in_array($c, $used, true) && $paid < 0.005) {
+                continue;
+            }
+            $mine = $sources->where('channel', $c);
+            $released = round($mine->sum('amount'), 2);
+            $back = round($mine->sum('back'), 2);
+            $channels[$c] = [
+                'label' => self::CHANNELS[$c],
+                'released' => $released, 'paid' => $paid, 'staff' => $staffPaid($c),
+                'left' => $open ? round($released - $back - $paid, 2) : 0.0,
+                'back' => $back,
+                'sources' => $mine->values(),
+            ];
+        }
+
+        $released = round($sources->sum('amount'), 2);
+        $paid = self::paid($run);
+        $back = round($sources->sum('back'), 2);
+
+        return [
+            'open' => $open, 'reserve' => $reserve, 'funded' => $lines->isNotEmpty(),
+            'released' => $released, 'paid' => $paid, 'staff' => $staffPaid(null),
+            'left' => $open ? round($released - $back - $paid, 2) : 0.0,
+            'back' => $back,
+            'carried_out' => round((float) ($run->carried_out ?? 0), 2),
+            'pct' => $released > 0 ? min(100, round($paid / $released * 100)) : 0,
+            'channels' => $channels,
+            'bank_reported' => $run->bank_reported !== null ? round((float) $run->bank_reported, 2) : null,
+            'bank_diff' => $run->bank_reported !== null ? round((float) $run->bank_reported - self::paid($run, 'bank'), 2) : null,
+        ];
+    }
+
     /** Funding lines of a payment, for the salary-payments cards. */
     public static function lines(object $run)
     {
@@ -641,6 +719,6 @@ class SalaryFunding
         return DB::table('payment_run_funds')->leftJoin('banks', 'banks.id', '=', 'payment_run_funds.bank_id')
             ->when($hasSource, fn ($q) => $q->leftJoin('banks as src', 'src.id', '=', 'payment_run_funds.source_bank_id'))
             ->where('payment_run_id', $run->id)->orderBy('payment_run_funds.id')
-            ->get(array_merge(['payment_run_funds.*', 'banks.name as bank_name'], $hasSource ? ['src.name as source_name'] : []));
+            ->get(array_merge(['payment_run_funds.*', 'banks.name as bank_name', 'banks.kind as bank_kind'], $hasSource ? ['src.name as source_name'] : []));
     }
 }

@@ -27,6 +27,41 @@
       .sp-table tr.sub td { background: #f8fafc; font-weight: 700; border-top: 2px solid #c7d2fe; }
       .sp-table tr.sub td.sticky-col { background: #f8fafc; }
       .sp-table tfoot tr.grand td { font-weight: 800; border-top: 3px double #6366f1; }
+      /* payment cards */
+      .pc-list { display: grid; gap: 1rem; }
+      .pc { border: 1px solid #e5e7eb; border-radius: .75rem; padding: 1rem 1.1rem; background: #fff; }
+      .pc-open { border-color: #86efac; box-shadow: 0 0 0 3px rgba(34,197,94,.08); }
+      .pc-closed { background: #fcfcfd; }
+      .pc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+      .pc-title { font-size: 1.15rem; font-weight: 700; color: #1f2937; display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+      .pc-title .badge { font-size: .68rem; padding: .3em .6em; }
+      .pc-released .amt small { font-size: .8rem; font-weight: 600; color: #6b7280; margin-right: .2rem; }
+      .pc-chip { font-size: .7rem; font-weight: 700; padding: .15rem .55rem; border-radius: 999px; letter-spacing: .02em; }
+      .pc-chip.pc-bank { background: #e0e7ff; color: #3730a3; }
+      .pc-chip.pc-momo { background: #fef3c7; color: #92400e; }
+      .pc-released { text-align: right; }
+      .pc-released .lbl, .pc-stats .lbl { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; }
+      .pc-released .amt { font-size: 1.6rem; font-weight: 800; color: #111827; font-variant-numeric: tabular-nums; line-height: 1.1; }
+      .pc-stats { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin-top: .75rem; }
+      .pc-stats .val { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .pc-stats .sub { font-size: .75rem; color: #6b7280; }
+      .pc-bar { height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin: .6rem 0 .2rem; }
+      .pc-bar span { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #16a34a); }
+      .pc-channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: .75rem; margin-top: .75rem; }
+      .pc-ch { border-radius: .6rem; padding: .6rem .75rem; border-left: 4px solid; }
+      .pc-ch.pc-bank { background: #f5f7ff; border-color: #6366f1; }
+      .pc-ch.pc-momo { background: #fffbeb; border-color: #f59e0b; }
+      .pc-ch-head { display: flex; align-items: baseline; gap: .5rem; font-size: .85rem; margin-bottom: .35rem; }
+      .pc-src { width: 100%; font-size: .8rem; }
+      .pc-src th { font-weight: 600; color: #6b7280; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; padding: .2rem .3rem; border-bottom: 1px solid rgba(0,0,0,.08); }
+      .pc-src td { padding: .3rem; border-bottom: 1px dashed rgba(0,0,0,.06); vertical-align: top; }
+      .pc-src tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid rgba(0,0,0,.1); }
+      .pc-src .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .pc-src .nm { display: block; font-weight: 600; color: #1f2937; }
+      .pc-src .how { display: block; color: #6b7280; font-size: .72rem; }
+      .pc-src .how a { margin-left: .3rem; }
+      .pc-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .8rem; }
+      .pc-form { max-width: 420px; }
       a.sp-metric { display: block; color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
       a.sp-metric:hover { border-color: #696cff; box-shadow: 0 0 0 3px rgba(105,108,255,.12); }
       a.sp-metric .go { float: right; color: #9ca3af; font-size: .8rem; }
@@ -168,86 +203,117 @@
               @endif
           </div>
           <div class="card-body">
-              <div class="small text-muted mb-2">A payment starts when salaries are funded (one per channel): money is reserved in the salary bank(s), or moved into the MoMo wallet and reserved there. It leaves the account as salaries are approved on the pay list; what is not used is released at close.</div>
+              <div class="small text-muted mb-3">Money is released into a payment when salaries are funded: reserved in the salary bank(s), and for MoMo in the wallet (already there, or moved in from a bank). It leaves the account as salaries are approved on the pay list; what is not used is released back at close. Open payments first.</div>
               @if($r['runs']->isEmpty())
                   <div class="text-muted small">No payments yet for {{ $month->format('F Y') }}.{{ collect($cols)->firstWhere('key', 'before') ? ' Salaries approved before payments were tracked are shown as "Before payment runs".' : '' }}</div>
               @else
-                  <div class="d-flex flex-wrap gap-2">
-                      @foreach($r['runs'] as $run)
+                  <div class="pc-list">
+                      @foreach($r['runs']->sortByDesc(fn ($x) => [$x->status === 'open' ? 1 : 0, $x->number]) as $run)
                           @php
                               $paid = $t['paid'][(string) $run->id] ?? 0; $f = $r['funds'][(string) $run->id] ?? null;
                               $funded = \App\Support\SalaryFunding::isFunded($run);
-                              $fIn = $funded ? \App\Support\SalaryFunding::funded($run) : 0; $fLeft = $funded ? \App\Support\SalaryFunding::left($run) : 0;
+                              $fLeft = $funded ? \App\Support\SalaryFunding::left($run) : 0;
                               $fLines = $funded ? \App\Support\SalaryFunding::lines($run) : collect();
                               $reserve = $funded && \App\Support\SalaryFunding::isReserve($run);
                               $runChannels = \App\Support\SalaryFunding::channelsOf($run);
+                              $cd = \App\Support\SalaryFunding::card($run);
                           @endphp
-                          <div class="sp-run {{ $run->status === 'open' ? 'open' : '' }}" data-run="{{ $run->id }}">
-                              <div class="d-flex justify-content-between gap-2">
-                                  <strong>Payment {{ $run->number }}{{ \App\Support\SalaryFunding::channelLabel($run) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($run) : '' }}</strong>
-                                  <span class="badge {{ $run->status === 'open' ? 'bg-success' : 'bg-secondary' }}">{{ $run->status === 'open' ? 'Open' : 'Closed' }}</span>
+                          <div class="pc {{ $cd['open'] ? 'pc-open' : 'pc-closed' }}" data-run="{{ $run->id }}">
+                              {{-- 1 · Which payment, what is in it, open or closed --}}
+                              <div class="pc-head">
+                                  <div>
+                                      <div class="pc-title">Payment {{ $run->number }}
+                                          @foreach($cd['channels'] as $ck => $c)<span class="pc-chip pc-{{ $ck }}">{{ $c['label'] }}</span>@endforeach
+                                          <span class="badge {{ $cd['open'] ? 'bg-success' : 'bg-secondary' }} ms-1">{{ $cd['open'] ? 'Open' : 'Closed' }}</span>
+                                      </div>
+                                      <div class="small text-muted">{{ \Carbon\Carbon::parse($run->run_date)->format('d M Y') }}{{ $run->auto_opened ? ' · started by an approval' : '' }}{{ $run->reference ? ' · Ref ' . $run->reference : '' }}</div>
+                                  </div>
+                                  <div class="pc-released">
+                                      <div class="lbl">Money released</div>
+                                      <div class="amt">@if($funded)<small>GH₵</small>{{ $money($cd['released']) }}@else — @endif</div>
+                                      @if(! $funded)<div class="small text-danger">not funded</div>@endif
+                                  </div>
                               </div>
-                              <div class="small text-muted">{{ \Carbon\Carbon::parse($run->run_date)->format('d M Y') }}{{ $run->auto_opened ? ' · started by an approval' : '' }}</div>
-                              @if($funded)
-                                  @if($reserve)
-                                      @php $fRes = $fLines->where('reserve', true); $fAll = $fRes->sum('amount'); @endphp
-                                      <div class="small mt-1">Reserved <strong>{{ $money($fAll) }}</strong> · Paid out <strong>{{ $money($fRes->sum('used')) }}</strong> · {{ $run->status === 'open' ? 'Left' : 'Released' }} <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($run->status === 'open' ? $fLeft : $fRes->sum('returned')) }}</strong></div>
-                                      @if(count($runChannels) > 1)
-                                          @foreach($runChannels as $rc)
-                                              <div class="small text-muted ps-2">{{ \App\Support\SalaryFunding::CHANNELS[$rc] }}: reserved {{ $money(\App\Support\SalaryFunding::funded($run, $rc) + ($run->status === 'open' ? 0 : $fRes->filter(fn ($x) => ($x->method === 'momo') === ($rc === 'momo'))->sum('returned'))) }}
-                                                  · paid {{ $money(\App\Support\SalaryFunding::paid($run, $rc)) }}@if($run->status === 'open') · left {{ $money(\App\Support\SalaryFunding::left($run, $rc)) }}@endif</div>
-                                          @endforeach
-                                      @endif
+
+                              {{-- 2 · Paid out, left, bank statement --}}
+                              <div class="pc-stats">
+                                  <div><div class="lbl">Paid out</div><div class="val">{{ $money($cd['paid']) }}</div><div class="sub">{{ number_format($cd['staff']) }} staff</div></div>
+                                  @if($cd['open'])
+                                      <div><div class="lbl">Left to pay from</div><div class="val {{ $cd['left'] < 0 ? 'neg' : '' }}">{{ $money($cd['left']) }}</div><div class="sub">{{ $cd['left'] < 0 ? 'approved beyond the funds' : 'still reserved' }}</div></div>
                                   @else
-                                      <div class="small mt-1">Funded <strong>{{ $money($fIn) }}</strong> · Paid <strong>{{ $money($paid) }}</strong> · Left <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($fLeft) }}</strong></div>
+                                      <div><div class="lbl">{{ $cd['reserve'] ? 'Released back' : 'Returned' }}</div><div class="val">{{ $money($cd['back']) }}</div><div class="sub">{{ $cd['reserve'] ? 'never left the account' : 'to the accounts' }}</div></div>
                                   @endif
-                                  <div class="progress my-1" style="height:6px"><div class="progress-bar {{ $fLeft < 0 ? 'bg-danger' : 'bg-success' }}" style="width:{{ $fIn > 0 ? min(100, $paid / $fIn * 100) : 0 }}%"></div></div>
-                                  @foreach($fLines as $fl)
-                                      @php
-                                          $flWhat = match (true) {
-                                              $fl->kind === 'carry' => $fl->reference,
-                                              $fl->method === 'bank' && ! empty($fl->reserve) => $fl->bank_name,
-                                              $fl->method === 'bank' => 'Paid from ' . $fl->bank_name,
-                                              $fl->method === 'momo' && ! empty($fl->source_name) && $fl->source_name !== $fl->bank_name => $fl->source_name . ' → ' . $fl->bank_name,
-                                              $fl->method === 'momo' => $fl->bank_name . ' (already in wallet)',
-                                              default => $fl->bank_name . ' · ' . $fl->method,
-                                          } . ($fl->kind !== 'carry' && $fl->reference ? ' #' . $fl->reference : '');
-                                      @endphp
-                                      <div class="small text-muted">{{ $flWhat }}: {{ ! empty($fl->reserve) ? 'reserved ' : '' }}{{ $money($fl->amount) }}{{ ! empty($fl->reserve) ? ' · paid out ' . $money($fl->used) : '' }}{{ (float) $fl->returned > 0 ? ' (' . $money($fl->returned) . (! empty($fl->reserve) ? ' released' : ' returned') . ')' : '' }}
-                                          @if(! empty($fl->account_transfer_id))<a href="{{ route('money.transfers.show', $fl->account_transfer_id) }}" class="ms-1">transfer</a>@endif
-                                          @if($fl->account_payment_id)<a href="{{ route('money.payments.show', $fl->account_payment_id) }}" class="ms-1">view</a>@endif</div>
-                                  @endforeach
-                                  @if($run->status === 'closed' && ! $reserve && (float) ($run->returned ?? 0) > 0)<div class="small">Returned to accounts: <strong>{{ $money($run->returned) }}</strong></div>@endif
-                                  @if($run->bank_reported !== null)
-                                      @php $bDiff = round((float) $run->bank_reported - $paid, 2); @endphp
-                                      <div class="small">Bank statement <strong>{{ $money($run->bank_reported) }}</strong> ·
-                                          @if(abs($bDiff) < 0.005)<span class="text-success">agrees</span>@else<span class="neg">differs by {{ $money($bDiff) }}</span>@endif</div>
-                                      @if($run->bank_note)<div class="small text-muted">{{ $run->bank_note }}</div>@endif
+                                  @if($cd['carried_out'] > 0)
+                                      <div><div class="lbl">Carried on</div><div class="val">{{ $money($cd['carried_out']) }}</div><div class="sub">to the next payment</div></div>
                                   @endif
-                                  @if($run->status === 'closed' && (float) ($run->carried_out ?? 0) > 0)<div class="small">Carried to the next payment: <strong>{{ $money($run->carried_out) }}</strong></div>@endif
-                              @else
-                                  <div class="small">Paid <strong>{{ $money($paid) }}</strong>@if(! empty($run->channel)) <span class="text-danger">· not funded</span>@endif</div>
+                                  @if($cd['bank_reported'] !== null)
+                                      <div><div class="lbl">Bank statement</div><div class="val">{{ $money($cd['bank_reported']) }}</div>
+                                          <div class="sub">@if(abs($cd['bank_diff']) < 0.005)<span class="text-success"><i class="bx bx-check"></i> agrees</span>@else<span class="neg">differs by {{ $money($cd['bank_diff']) }}</span>@endif</div></div>
+                                  @endif
+                              </div>
+                              @if($funded)
+                                  <div class="pc-bar" title="{{ $cd['pct'] }}% paid out"><span style="width:{{ $cd['pct'] }}%"></span></div>
                               @endif
+
+                              {{-- 3 · Per channel: what makes up the money --}}
+                              @if($cd['channels'])
+                                  <div class="pc-channels">
+                                      @foreach($cd['channels'] as $ck => $c)
+                                          <div class="pc-ch pc-{{ $ck }}">
+                                              <div class="pc-ch-head">
+                                                  <strong>{{ $c['label'] }}</strong>
+                                                  <span class="ms-auto">released <strong>{{ $money($c['released']) }}</strong> · paid <strong>{{ $money($c['paid']) }}</strong>
+                                                      @if($cd['open']) · left <strong class="{{ $c['left'] < 0 ? 'neg' : '' }}">{{ $money($c['left']) }}</strong>@elseif($c['back'] > 0) · back {{ $money($c['back']) }}@endif</span>
+                                              </div>
+                                              @if($c['sources']->isNotEmpty())
+                                                  <table class="pc-src">
+                                                      <thead><tr><th>Funding</th><th class="num">Amount</th>@if($cd['reserve'])<th class="num">Paid out</th><th class="num">{{ $cd['open'] ? 'Left' : 'Back' }}</th>@endif</tr></thead>
+                                                      <tbody>
+                                                          @foreach($c['sources'] as $src)
+                                                              <tr>
+                                                                  <td><span class="nm">{{ $src->name }}</span>
+                                                                      <span class="how">{{ $src->how }}{{ $src->reference ? ' · #' . $src->reference : '' }}
+                                                                          @if($src->transfer_id)<a href="{{ route('money.transfers.show', $src->transfer_id) }}">transfer</a>@endif
+                                                                          @if($src->payment_id)<a href="{{ route('money.payments.show', $src->payment_id) }}">payment</a>@endif</span></td>
+                                                                  <td class="num">{{ $money($src->amount) }}</td>
+                                                                  @if($cd['reserve'])
+                                                                      <td class="num">{{ $src->used !== null ? $money($src->used) : '' }}</td>
+                                                                      <td class="num {{ ($src->left ?? 0) < 0 ? 'neg' : '' }}">{{ $cd['open'] ? ($src->left !== null ? $money($src->left) : '') : ($src->back > 0 ? $money($src->back) : '–') }}</td>
+                                                                  @endif
+                                                              </tr>
+                                                          @endforeach
+                                                      </tbody>
+                                                      @if($c['sources']->count() > 1)
+                                                          <tfoot><tr><td>{{ $c['sources']->count() }} fundings</td><td class="num">{{ $money($c['released']) }}</td>@if($cd['reserve'])<td class="num">{{ $money($c['sources']->sum('used')) }}</td><td class="num">{{ $cd['open'] ? $money($c['sources']->sum('left')) : $money($c['back']) }}</td>@endif</tr></tfoot>
+                                                      @endif
+                                                  </table>
+                                              @else
+                                                  <div class="small text-muted">Paid without funding.</div>
+                                              @endif
+                                          </div>
+                                      @endforeach
+                                  </div>
+                              @endif
+
                               @if($f && ! $funded)
                                   <div class="small">Released {{ $money($f['released']) }} · <span class="{{ $f['difference'] < 0 ? 'neg' : '' }}">variance {{ $money($f['difference']) }}</span></div>
                               @endif
-                              @if($run->reference)
-                                  <div class="small text-muted">Ref: {{ $run->reference }}</div>
+                              @if($run->notes || $run->bank_note)
+                                  <div class="small text-muted mt-2"><i class="bx bx-note"></i> {{ $run->notes }}{{ $run->notes && $run->bank_note ? ' · ' : '' }}{{ $run->bank_note }}</div>
                               @endif
-                              @if($run->notes)
-                                  <div class="small text-muted">{{ $run->notes }}</div>
-                              @endif
+                              <div class="pc-actions">
                               @php $plN = \App\Support\PayList::listed($run); @endphp
-                              <a href="{{ route('pay-list.show', $run->id) }}" class="btn btn-sm btn-outline-primary py-0 mt-2 w-100">Pay list · {{ $plN['saved']['n'] }} saved · {{ $plN['confirmed']['n'] }} confirmed</a>
+                              <a href="{{ route('pay-list.show', $run->id) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-list-ul"></i> Pay list · {{ $plN['saved']['n'] }} saved · {{ $plN['confirmed']['n'] }} confirmed</a>
                               @if($canManage)
-                                  <div class="d-flex gap-1 mt-2">
-                                      <button type="button" class="btn btn-xs btn-sm btn-outline-secondary py-0" data-bs-toggle="collapse" data-bs-target="#spEdit{{ $run->id }}">Edit</button>
+                                      <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#spEdit{{ $run->id }}"><i class="bx bx-edit"></i> Edit</button>
                                       @if($run->status === 'open')
-                                          <button type="button" class="btn btn-sm btn-outline-danger py-0" data-bs-toggle="collapse" data-bs-target="#spClose{{ $run->id }}">Close</button>
+                                          <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#spClose{{ $run->id }}"><i class="bx bx-lock"></i> Close payment</button>
                                       @endif
-                                  </div>
+                              @endif
+                              </div>
+                              @if($canManage)
                                   @if($run->status === 'open')
-                                      <form method="POST" action="{{ route('salary-payments.close', $run->id) }}" class="collapse mt-2 border rounded p-2" id="spClose{{ $run->id }}"
+                                      <form method="POST" action="{{ route('salary-payments.close', $run->id) }}" class="collapse mt-2 border rounded p-2 pc-form" id="spClose{{ $run->id }}"
                                             onsubmit="return confirm('Close Payment {{ $run->number }}? What it paid can no longer be unapproved.')">
                                           @csrf
                                           @if($reserve)
@@ -274,7 +340,7 @@
                                           <button class="btn btn-sm btn-danger w-100" type="submit">Close Payment {{ $run->number }}</button>
                                       </form>
                                   @endif
-                                  <form method="POST" action="{{ route('salary-payments.update', $run->id) }}" class="collapse mt-2" id="spEdit{{ $run->id }}">
+                                  <form method="POST" action="{{ route('salary-payments.update', $run->id) }}" class="collapse mt-2 pc-form" id="spEdit{{ $run->id }}">
                                       @csrf @method('PUT')
                                       <input type="date" name="run_date" class="form-control form-control-sm mb-1" value="{{ \Carbon\Carbon::parse($run->run_date)->toDateString() }}" required>
                                       <input type="number" step="0.01" min="0" name="funds_released" class="form-control form-control-sm mb-1" value="{{ $run->funds_released }}" placeholder="Funds released">

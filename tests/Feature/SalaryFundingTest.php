@@ -443,6 +443,26 @@ class SalaryFundingTest extends TestCase
             ->assertSee('Bank salaries')->assertSee('MoMo salaries')->assertSee('Total Bank')->assertSee('Total MoMo');
     }
 
+    public function test_payment_card_shows_money_released_and_the_fundings_that_make_it_up(): void
+    {
+        $this->wallet->forceFill(['total' => 600])->save();
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 3000, 'reference' => 'GCB-SAL-1']]);
+        $run = DB::table('payment_runs')->first();
+        $this->fund('momo', [['bank_id' => $this->eco->id, 'amount' => 400]], ['wallet_id' => $this->wallet->id, 'wallet_amount' => 600, 'join_run_id' => $run->id]);
+
+        $c = \App\Support\SalaryFunding::card(DB::table('payment_runs')->first());
+        $this->assertEqualsWithDelta(4000, $c['released'], 0.001);
+        $this->assertEqualsWithDelta(3000, $c['channels']['bank']['released'], 0.001);
+        $this->assertEqualsWithDelta(1000, $c['channels']['momo']['released'], 0.001);
+        $this->assertSame(['already in the wallet', 'moved into the wallet'], $c['channels']['momo']['sources']->pluck('how')->all());
+        $this->assertSame('Ecobank → MoMo Wallet', $c['channels']['momo']['sources'][1]->name);
+        $this->assertNotNull($c['channels']['momo']['sources'][1]->transfer_id);
+
+        $this->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
+            ->assertSee('Money released')->assertSee('4,000.00')->assertSee('reserved in the bank')
+            ->assertSee('already in the wallet')->assertSee('Ecobank → MoMo Wallet')->assertSee('#GCB-SAL-1');
+    }
+
     public function test_salary_payments_links_to_the_salaries_page_of_the_same_month(): void
     {
         $this->actingAs($this->fm)->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
