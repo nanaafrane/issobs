@@ -84,7 +84,7 @@
                     </table>
                 </div>
                 <div class="card-body py-2 d-flex flex-wrap align-items-center gap-3">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sfAdd"><i class="bx bx-plus"></i> Add account</button>
+                    <a type="button" class="btn btn-sm btn-outline-secondary" id="sfAdd"><i class="bx bx-plus"></i> Add account</a>
                     <input type="text" name="notes" class="form-control form-control-sm" style="max-width:320px" placeholder="Note (optional)" value="{{ old('notes') }}">
                     <div class="ms-auto text-end"><div class="small text-muted">Total paid out</div><div class="sf-total">GH₵ <span id="sfTotal">0.00</span></div></div>
                 </div>

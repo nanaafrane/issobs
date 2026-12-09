@@ -52,12 +52,12 @@
         <div class="mb-3 mv-presets">
             <div class="small text-muted mb-1">What are you doing? <span class="mv-hint">(fills the form — change anything after)</span></div>
             <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-outline-primary btn-sm" data-preset="fund"><i class="bx bx-wallet"></i> Fund Main Cash with a cheque</button>
-                <button type="button" class="btn btn-outline-primary btn-sm" data-preset="share"><i class="bx bx-git-branch"></i> Cash a cheque and share it</button>
-                <button type="button" class="btn btn-outline-primary btn-sm" data-preset="bank"><i class="bx bx-transfer-alt"></i> Bank → bank transfer</button>
-                <button type="button" class="btn btn-outline-primary btn-sm" data-preset="chequedeposit"><i class="bx bx-receipt"></i> Deposit a cheque into another bank</button>
-                <button type="button" class="btn btn-outline-primary btn-sm" data-preset="cashin"><i class="bx bx-building-house"></i> Pay cash into a bank</button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-preset="blank">Start blank</button>
+                <a type="button" class="btn btn-outline-primary btn-sm " data-preset="fund"><i class="bx bx-wallet"></i> Fund Main Cash with a cheque</a>
+                <a type="button" class="btn btn-outline-primary btn-sm" data-preset="share"><i class="bx bx-git-branch"></i> Cash a cheque and share it</a>
+                <a type="button" class="btn btn-outline-primary btn-sm" data-preset="bank"><i class="bx bx-transfer-alt"></i> Bank → bank transfer</a>
+                <a type="button" class="btn btn-outline-primary btn-sm" data-preset="chequedeposit"><i class="bx bx-receipt"></i> Deposit a cheque into another bank</a>
+                <a type="button" class="btn btn-outline-primary btn-sm" data-preset="cashin"><i class="bx bx-building-house"></i> Pay cash into a bank</a>
+                <a type="button" class="btn btn-outline-secondary btn-sm" data-preset="blank">Start blank</a>
             </div>
         </div>
 
@@ -80,7 +80,7 @@
                         <div class="card-header py-2"><h6 class="mb-0"><span class="mv-step">1</span>Money comes out of</h6><span class="mv-num fw-semibold text-danger" id="mvOutHead"></span></div>
                         <div class="card-body pt-0">
                             <div id="mvSources"></div>
-                            <button type="button" class="btn btn-sm btn-outline-danger" id="mvAddSource"><i class="bx bx-plus"></i> Another account / cheque</button>
+                            <a type="button" class="btn btn-sm btn-outline-danger" id="mvAddSource"><i class="bx bx-plus"></i> Another account / cheque</a>
                         </div>
                     </div>
                 </div>
@@ -90,7 +90,7 @@
                         <div class="card-header py-2"><h6 class="mb-0"><span class="mv-step">2</span>Money goes into</h6><span class="mv-num fw-semibold text-success" id="mvInHead"></span></div>
                         <div class="card-body pt-0">
                             <div id="mvDestinations"></div>
-                            <button type="button" class="btn btn-sm btn-outline-success" id="mvAddDest"><i class="bx bx-plus"></i> Another account</button>
+                            <a type="button" class="btn btn-sm btn-outline-success" id="mvAddDest"><i class="bx bx-plus"></i> Another account</a>
                         </div>
                     </div>
                 </div>
