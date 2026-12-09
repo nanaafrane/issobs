@@ -218,17 +218,16 @@
                                 <td> {{ $receipt->receipt_month?->format('l, F j, Y') }} </td>
                                 <td>{{ invoice_no($receipt->invoice_id) }} </td>
                                 <td> {{ $receipt->invoice?->invoice_month?->format('F, Y') }} </td>
-                                @if ($receipt->client->name === $receipt->client->business_name)
-                                <td> {{$receipt->client->business_name}} <x-client-type-badge :client="$receipt->client" /> </td>
+                                @if ($receipt->client?->name === $receipt->client?->business_name)
+                                <td> {{$receipt->client?->business_name ?? 'Client not found'}} @if($receipt->client)<x-client-type-badge :client="$receipt->client" />@endif </td>
                                 @else
-                                <td> {{$receipt->client->name}} {{$receipt->client->business_name}} <x-client-type-badge :client="$receipt->client" /> </td>
+                                <td> {{$receipt->client?->name}} {{$receipt->client?->business_name}} @if($receipt->client)<x-client-type-badge :client="$receipt->client" />@endif </td>
                                 @endif
-                                <td> {{$receipt->client->phone_number}} </td>
+                                <td> {{$receipt->client?->phone_number}} </td>
                                 <td> {{$receipt->client?->field?->name}} </td>
                                 <td> {{$receipt->user?->name}} </td>
-                                <td> {{$receipt->created_at->diffForHumans()}} </td>
-                                <!-- <td>GH&#x20B5; {{$receipt->invoice->total}} </td> -->
-                                <td>  GH&#x20B5; {{$receipt->invoice->total}}</td>
+                                <td> {{$receipt->created_at?->diffForHumans()}} </td>
+                                <td>  GH&#x20B5; {{$receipt->invoice?->total}}</td>
 
                                 <td> GH&#x20B5; {{$receipt->total}} </td>
 
@@ -247,7 +246,7 @@
                             <td> GH&#x20B5; {{$receipt->wht_amount}} </td>
                             <td> GH&#x20B5; {{$receipt->vat7_value}} </td>
 
-                                <td> GH&#x20B5;  {{ $receipt->invoice->total - $receipt->total - $receipt->dAmount }} </td>
+                                <td> GH&#x20B5;  {{ $receipt->invoice ? $receipt->invoice->total - $receipt->total - $receipt->dAmount : '' }} </td>
                                 <td> {{ $receipt->advance_payment }} </td>
 
 
