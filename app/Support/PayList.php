@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  *             open payment of their channel (Bank or MoMo) - within the funds left.
  *   Confirm   a Finance Manager or Director reviews the list and confirms.
  *   Approve   a Finance Manager or Director approves confirmed guards: they are paid and
- *             recorded in the payment, as approving always did. Only from the pay list.
+ *             recorded in the payment, and the money leaves the reserved account(s) then
+ *             (SalaryFunding::settle). Only from the pay list.
  *
  *  Remove sends a guard back to pending (he shows on the Bank / MoMo page again); Add back
  *  puts him on the list again. A salary that changed after it was saved or confirmed is
@@ -231,7 +232,7 @@ class PayList
             SalaryFunding::override($run->salary_month, $channel, $amount, $check['over'], trim($reason), $ok->pluck('id')->all());
         }
 
-        DB::transaction(function () use ($ok) {
+        DB::transaction(function () use ($ok, $run) {
             foreach ($ok as $s) {
                 $s->payment_status = 'approved';
                 $s->approval_date = now();
@@ -240,6 +241,8 @@ class PayList
                 PaymentRuns::recordSalary($s, 'approve');
                 DB::table('salary_pay_list')->where('salary_id', $s->id)->update(['status' => 'approved', 'approved_by' => Auth::id(), 'approved_at' => now(), 'updated_at' => now()]);
             }
+            // The approved salaries are paid out of the reserved account(s) now: one payment per account.
+            SalaryFunding::settleMonth($run->salary_month);
         });
 
         return ['approved' => $ok->count(), 'amount' => $amount, 'changed' => $changed, 'problem' => null];

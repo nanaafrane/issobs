@@ -184,7 +184,12 @@ class PaymentRuns
         if ($closed) {
             return $closed;
         }
-        DB::table('salary_payments')->where($column, $id)->delete();
+        // Money already paid out for these rows goes back on the account it came from.
+        DB::transaction(function () use ($column, $id) {
+            SalaryFunding::unsettle(DB::table('salary_payments')->where($column, $id)->get(),
+                $column === 'salary_top_up_id' ? 'Top-up reversed' : 'Salary unapproved');
+            DB::table('salary_payments')->where($column, $id)->delete();
+        });
 
         return null;
     }
@@ -252,6 +257,9 @@ class PaymentRuns
                 'created_at' => $now,
             ])->values()->all());
         }
+
+        // Paid out of the reserved funds now.
+        SalaryFunding::settleMonth($month);
 
         return ['count' => $rows->count(), 'amount' => round($rows->sum('difference'), 2), 'run' => $run];
     }

@@ -13,9 +13,11 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Funding salaries. Bank: the money is already in the salary bank, so funding only says which
- * bank and how much (no cheque, no cash), never more than it holds. MoMo: money is sent from
- * bank(s) into the wallet as a transfer. And the people behind the salary payments numbers.
+ * Funding salaries reserves money; approving salaries pays it out.
+ * Bank: reserved in the salary bank (no cheque, no cash, nothing moves), never more than is
+ * free. MoMo: money is moved bank(s) -> wallet as a transfer and reserved there. Approving on
+ * the pay list takes the money out, unapproving puts it back, closing releases what is left.
+ * And the people behind the salary payments numbers.
  */
 class SalaryFundingTest extends TestCase
 {
@@ -54,51 +56,162 @@ class SalaryFundingTest extends TestCase
             'gross_salary' => $net, 'basic_salary' => $net, 'shift' => 'Day', 'user_id' => $this->fm->id, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    public function test_bank_funding_uses_the_salary_bank_without_cheque_or_cash(): void
+    private function fund(string $channel, array $lines, array $extra = [])
     {
-        $this->salary($this->tema, $this->gcb, 1500);
-        $this->actingAs($this->fm)->post(route('salary-funding.store'), [
-            'month' => '2026-12', 'channel' => 'bank', 'payment_date' => now()->toDateString(),
-            'lines' => [['bank_id' => $this->gcb->id, 'amount' => 1500]],
-        ])->assertRedirect(route('salary-payments.index', ['month' => '2026-12']));
+        return $this->actingAs($this->fm)->post(route('salary-funding.store'), $extra + [
+            'month' => '2026-12', 'channel' => $channel, 'payment_date' => now()->toDateString(), 'lines' => $lines,
+        ]);
+    }
 
+    /** Save, confirm and approve salaries on the pay list, as the screens do. */
+    private function approve(array $ids): array
+    {
+        $this->actingAs($this->fm);
+        $saved = \App\Support\PayList::save($ids);
+        $run = DB::table('payment_runs')->find(array_key_first($saved['runs']) ?: DB::table('payment_runs')->where('status', 'open')->value('id'));
+        \App\Support\PayList::confirm($run, $ids);
+
+        return \App\Support\PayList::approve($run, $ids);
+    }
+
+    private function balance(Bank $b): float
+    {
+        return round((float) $b->fresh()->total, 2);
+    }
+
+    public function test_bank_funding_reserves_in_the_salary_bank_and_approving_pays_it_out(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $b = $this->salary($this->tema, $this->gcb, 1200);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 3000]])->assertRedirect(route('salary-payments.index', ['month' => '2026-12']));
+
+        // Reserved, not taken: no cheque, no transfer, the balance is untouched.
         $fund = DB::table('payment_run_funds')->first();
+        $this->assertTrue((bool) $fund->reserve);
         $this->assertSame('bank', $fund->method);
-        $this->assertNull($fund->account_transfer_id);
         $this->assertSame(0, DB::table('account_transfers')->count());
-        $this->assertEqualsWithDelta(18500, (float) $this->gcb->fresh()->total, 0.001);
-        $this->assertSame('bank', DB::table('payment_runs')->value('channel'));
+        $this->assertSame(0, DB::table('account_payments')->count());
+        $this->assertSame(20000.0, $this->balance($this->gcb));
+        $this->assertSame(17000.0, \App\Support\SalaryFunding::free($this->gcb->fresh()));
+
+        // Approving two salaries takes exactly 2,700 out of GCB, in one payment.
+        $r = $this->approve([$a, $b]);
+        $this->assertSame(2, $r['approved']);
+        $this->assertSame(17300.0, $this->balance($this->gcb));
+        $this->assertSame(1, DB::table('account_payments')->count());
+        $this->assertEqualsWithDelta(2700, (float) DB::table('account_payments')->value('amount'), 0.001);
+        $this->assertSame('salaries', DB::table('account_payments')->value('category'));
+        $this->assertSame(0, DB::table('salary_payments')->whereNull('account_payment_id')->count());
+        $this->assertEqualsWithDelta(2700, (float) DB::table('payment_run_funds')->value('used'), 0.001);
+        $this->assertEqualsWithDelta(300, \App\Support\SalaryFunding::left(DB::table('payment_runs')->first()), 0.001);
     }
 
-    public function test_bank_funding_beyond_what_the_bank_holds_is_refused(): void
+    public function test_unapproving_puts_the_money_back_on_the_bank(): void
     {
-        $this->actingAs($this->fm)->from(route('salary-funding.create'))->post(route('salary-funding.store'), [
-            'month' => '2026-12', 'channel' => 'bank', 'payment_date' => now()->toDateString(),
-            'lines' => [['bank_id' => $this->eco->id, 'amount' => 5000]],
-        ])->assertSessionHasErrors('lines.0.amount');
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1500]]);
+        $this->approve([$a]);
+        $this->assertSame(18500.0, $this->balance($this->gcb));
 
+        $this->assertNull(\App\Support\PaymentRuns::removeSalaryPayment($a));
+        $this->assertSame(20000.0, $this->balance($this->gcb));
+        $this->assertEqualsWithDelta(0, (float) DB::table('payment_run_funds')->value('used'), 0.001);
+        $this->assertEqualsWithDelta(0, (float) DB::table('expenses')->value('amount'), 0.001);
+    }
+
+    public function test_closing_releases_what_is_left_and_checks_the_bank_statement(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 4000]]);
+        $this->approve([$a]);
+        $run = DB::table('payment_runs')->first();
+
+        // A difference with the bank statement needs a note.
+        $this->post(route('salary-payments.close', $run->id), ['bank_reported' => 1490])->assertSessionHasErrors('bank_note');
+        $this->assertSame('open', DB::table('payment_runs')->value('status'));
+
+        $this->post(route('salary-payments.close', $run->id), ['bank_reported' => 1490, 'bank_note' => 'Bank charged 10 less, querying'])->assertSessionHasNoErrors();
+        $run = DB::table('payment_runs')->first();
+        $this->assertSame('closed', $run->status);
+        $this->assertSame('release', $run->close_choice);
+        $this->assertEqualsWithDelta(2500, (float) $run->returned, 0.001);
+        $this->assertEqualsWithDelta(1490, (float) $run->bank_reported, 0.001);
+        // Released money never left: GCB only paid the 1,500 salary, and none of it is reserved now.
+        $this->assertSame(18500.0, $this->balance($this->gcb));
+        $this->assertSame(18500.0, \App\Support\SalaryFunding::free($this->gcb->fresh()));
+    }
+
+    public function test_bank_funding_beyond_what_is_free_is_refused(): void
+    {
+        $this->fund('bank', [['bank_id' => $this->eco->id, 'amount' => 5000]])->assertSessionHasErrors('lines.0.amount');
         $this->assertSame(0, DB::table('payment_runs')->count());
-        $this->assertEqualsWithDelta(1000, (float) $this->eco->fresh()->total, 0.001);
+
+        // 800 of Ecobank's 1,000 reserved: only 200 is free for another payment.
+        $this->fund('bank', [['bank_id' => $this->eco->id, 'amount' => 800]])->assertSessionHasNoErrors();
+        $this->assertSame(200.0, \App\Support\SalaryFunding::free($this->eco->fresh()));
+        $this->fund('bank', [['bank_id' => $this->eco->id, 'amount' => 300]])->assertSessionHasErrors('lines.0.amount');
     }
 
-    public function test_momo_funding_transfers_from_banks_into_the_wallet(): void
+    public function test_momo_funding_moves_money_into_the_wallet_and_approving_pays_from_it(): void
     {
-        $this->actingAs($this->fm)->post(route('salary-funding.store'), [
-            'month' => '2026-12', 'channel' => 'momo', 'payment_date' => now()->toDateString(), 'wallet_id' => $this->wallet->id,
-            'lines' => [['bank_id' => $this->gcb->id, 'amount' => 3000, 'reference' => 'TRF-1'], ['bank_id' => $this->eco->id, 'amount' => 500]],
-        ])->assertRedirect();
+        $m = $this->salary($this->tema, null, 900);
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 3000, 'reference' => 'TRF-1'], ['bank_id' => $this->eco->id, 'amount' => 500]],
+            ['wallet_id' => $this->wallet->id])->assertRedirect();
 
         $transfers = DB::table('account_transfers')->orderBy('id')->get();
         $this->assertCount(2, $transfers);
         $this->assertSame([$this->wallet->id, $this->wallet->id], $transfers->pluck('to_bank_id')->map(fn ($v) => (int) $v)->all());
         $funds = DB::table('payment_run_funds')->orderBy('id')->get();
         $this->assertSame([$this->gcb->id, $this->eco->id], $funds->pluck('source_bank_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame([$this->wallet->id, $this->wallet->id], $funds->pluck('bank_id')->map(fn ($v) => (int) $v)->all());
         $this->assertSame((int) $transfers[0]->id, (int) $funds[0]->account_transfer_id);
-        $this->assertEqualsWithDelta(17000, (float) $this->gcb->fresh()->total, 0.001);
-        $this->assertEqualsWithDelta(500, (float) $this->eco->fresh()->total, 0.001);
-        // The wallet received 3,500 and paid it out for the salaries.
-        $this->assertEqualsWithDelta(0, (float) $this->wallet->fresh()->total, 0.001);
-        $this->assertEqualsWithDelta(3500, \App\Support\SalaryFunding::left(DB::table('payment_runs')->first()), 0.001);
+        $this->assertSame(17000.0, $this->balance($this->gcb));
+        $this->assertSame(500.0, $this->balance($this->eco));
+        // In the wallet, all of it reserved.
+        $this->assertSame(3500.0, $this->balance($this->wallet));
+        $this->assertSame(0.0, \App\Support\SalaryFunding::free($this->wallet->fresh()));
+
+        $this->approve([$m]);
+        $this->assertSame(2600.0, $this->balance($this->wallet));
+        $this->assertEqualsWithDelta(2600, \App\Support\SalaryFunding::left(DB::table('payment_runs')->first()), 0.001);
+    }
+
+    public function test_paying_a_difference_takes_it_from_the_reserved_bank(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 2000]]);
+        $this->approve([$a]);
+        DB::table('salaries')->where('id', $a)->update(['net_salary' => 1650]);   // net went up after payment
+
+        $r = \App\Support\PaymentRuns::payDifferences('2026-12-01');
+        $this->assertSame(1, $r['count']);
+        $this->assertSame(18350.0, $this->balance($this->gcb));
+        $this->assertSame(2, DB::table('account_payments')->count());
+    }
+
+    public function test_salaries_approved_before_funding_are_paid_out_when_funded(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $this->actingAs($this->fm);
+        // Approved with no funds (a Finance Manager's override): recorded, nothing to pay from yet.
+        \App\Support\PaymentRuns::recordSalary(\App\Models\Salary::find($a));
+        $this->assertSame(20000.0, $this->balance($this->gcb));
+
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 2000]]);
+        $this->assertSame(18500.0, $this->balance($this->gcb));
+        $this->assertEqualsWithDelta(500, \App\Support\SalaryFunding::left(DB::table('payment_runs')->first()), 0.001);
+    }
+
+    public function test_a_payment_funded_the_old_way_still_closes_the_old_way(): void
+    {
+        // Funded before reserving: the money already left at funding (reserve = false).
+        $run = \App\Support\PaymentRuns::start('2026-12-01', null, null, null, null, false, 'bank');
+        DB::table('payment_run_funds')->insert(['payment_run_id' => $run->id, 'kind' => 'fund', 'reserve' => false, 'bank_id' => $this->gcb->id,
+            'method' => 'transfer', 'amount' => 1000, 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertFalse(\App\Support\SalaryFunding::isReserve($run));
+        $this->actingAs($this->fm)->post(route('salary-payments.close', $run->id), ['close_choice' => 'carry'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(1000, (float) DB::table('payment_runs')->value('carried_out'), 0.001);
+        $this->assertSame(20000.0, $this->balance($this->gcb));
     }
 
     public function test_momo_funding_cannot_send_from_a_bank_into_itself_or_skip_the_wallet(): void

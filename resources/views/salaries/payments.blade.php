@@ -159,7 +159,7 @@
               @endif
           </div>
           <div class="card-body">
-              <div class="small text-muted mb-2">A payment starts when salaries are funded (one per channel). Bank: the salary bank(s) pay from what they hold. MoMo: money is sent from bank(s) into the wallet. The pay list draws on it.</div>
+              <div class="small text-muted mb-2">A payment starts when salaries are funded (one per channel): money is reserved in the salary bank(s), or moved into the MoMo wallet and reserved there. It leaves the account as salaries are approved on the pay list; what is not used is released at close.</div>
               @if($r['runs']->isEmpty())
                   <div class="text-muted small">No payments yet for {{ $month->format('F Y') }}.{{ collect($cols)->firstWhere('key', 'before') ? ' Salaries approved before payments were tracked are shown as "Before payment runs".' : '' }}</div>
               @else
@@ -170,6 +170,7 @@
                               $funded = \App\Support\SalaryFunding::isFunded($run);
                               $fIn = $funded ? \App\Support\SalaryFunding::funded($run) : 0; $fLeft = $funded ? \App\Support\SalaryFunding::left($run) : 0;
                               $fLines = $funded ? \App\Support\SalaryFunding::lines($run) : collect();
+                              $reserve = $funded && \App\Support\SalaryFunding::isReserve($run);
                           @endphp
                           <div class="sp-run {{ $run->status === 'open' ? 'open' : '' }}" data-run="{{ $run->id }}">
                               <div class="d-flex justify-content-between gap-2">
@@ -178,23 +179,35 @@
                               </div>
                               <div class="small text-muted">{{ \Carbon\Carbon::parse($run->run_date)->format('d M Y') }}{{ $run->auto_opened ? ' · started by an approval' : '' }}</div>
                               @if($funded)
-                                  <div class="small mt-1">Funded <strong>{{ $money($fIn) }}</strong> · Paid <strong>{{ $money($paid) }}</strong> · Left <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($fLeft) }}</strong></div>
+                                  @if($reserve)
+                                      @php $fRes = $fLines->where('reserve', true); $fAll = $fRes->sum('amount'); @endphp
+                                      <div class="small mt-1">Reserved <strong>{{ $money($fAll) }}</strong> · Paid out <strong>{{ $money($fRes->sum('used')) }}</strong> · {{ $run->status === 'open' ? 'Left' : 'Released' }} <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($run->status === 'open' ? $fLeft : $fRes->sum('returned')) }}</strong></div>
+                                  @else
+                                      <div class="small mt-1">Funded <strong>{{ $money($fIn) }}</strong> · Paid <strong>{{ $money($paid) }}</strong> · Left <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($fLeft) }}</strong></div>
+                                  @endif
                                   <div class="progress my-1" style="height:6px"><div class="progress-bar {{ $fLeft < 0 ? 'bg-danger' : 'bg-success' }}" style="width:{{ $fIn > 0 ? min(100, $paid / $fIn * 100) : 0 }}%"></div></div>
                                   @foreach($fLines as $fl)
                                       @php
                                           $flWhat = match (true) {
                                               $fl->kind === 'carry' => $fl->reference,
+                                              $fl->method === 'bank' && ! empty($fl->reserve) => $fl->bank_name,
                                               $fl->method === 'bank' => 'Paid from ' . $fl->bank_name,
                                               $fl->method === 'momo' && ! empty($fl->source_name) && $fl->source_name !== $fl->bank_name => $fl->source_name . ' → ' . $fl->bank_name,
                                               $fl->method === 'momo' => $fl->bank_name . ' (already in wallet)',
                                               default => $fl->bank_name . ' · ' . $fl->method,
                                           } . ($fl->kind !== 'carry' && $fl->reference ? ' #' . $fl->reference : '');
                                       @endphp
-                                      <div class="small text-muted">{{ $flWhat }}: {{ $money($fl->amount) }}{{ (float) $fl->returned > 0 ? ' (' . $money($fl->returned) . ' returned)' : '' }}
+                                      <div class="small text-muted">{{ $flWhat }}: {{ ! empty($fl->reserve) ? 'reserved ' : '' }}{{ $money($fl->amount) }}{{ ! empty($fl->reserve) ? ' · paid out ' . $money($fl->used) : '' }}{{ (float) $fl->returned > 0 ? ' (' . $money($fl->returned) . (! empty($fl->reserve) ? ' released' : ' returned') . ')' : '' }}
                                           @if(! empty($fl->account_transfer_id))<a href="{{ route('money.transfers.show', $fl->account_transfer_id) }}" class="ms-1">transfer</a>@endif
                                           @if($fl->account_payment_id)<a href="{{ route('money.payments.show', $fl->account_payment_id) }}" class="ms-1">view</a>@endif</div>
                                   @endforeach
-                                  @if($run->status === 'closed' && (float) ($run->returned ?? 0) > 0)<div class="small">Returned to accounts: <strong>{{ $money($run->returned) }}</strong></div>@endif
+                                  @if($run->status === 'closed' && ! $reserve && (float) ($run->returned ?? 0) > 0)<div class="small">Returned to accounts: <strong>{{ $money($run->returned) }}</strong></div>@endif
+                                  @if($run->bank_reported !== null)
+                                      @php $bDiff = round((float) $run->bank_reported - $paid, 2); @endphp
+                                      <div class="small">Bank statement <strong>{{ $money($run->bank_reported) }}</strong> ·
+                                          @if(abs($bDiff) < 0.005)<span class="text-success">agrees</span>@else<span class="neg">differs by {{ $money($bDiff) }}</span>@endif</div>
+                                      @if($run->bank_note)<div class="small text-muted">{{ $run->bank_note }}</div>@endif
+                                  @endif
                                   @if($run->status === 'closed' && (float) ($run->carried_out ?? 0) > 0)<div class="small">Carried to the next payment: <strong>{{ $money($run->carried_out) }}</strong></div>@endif
                               @else
                                   <div class="small">Paid <strong>{{ $money($paid) }}</strong>@if(! empty($run->channel)) <span class="text-danger">· not funded</span>@endif</div>
@@ -221,7 +234,18 @@
                                       <form method="POST" action="{{ route('salary-payments.close', $run->id) }}" class="collapse mt-2 border rounded p-2" id="spClose{{ $run->id }}"
                                             onsubmit="return confirm('Close Payment {{ $run->number }}? What it paid can no longer be unapproved.')">
                                           @csrf
-                                          @if($funded && $fLeft > 0.004)
+                                          @if($reserve)
+                                              @if($fLeft > 0.004)
+                                                  <div class="small mb-1"><strong>{{ $money($fLeft) }}</strong> still reserved is released. It never left {{ $fLines->where('reserve', true)->pluck('bank_name')->unique()->implode(', ') }}.</div>
+                                              @else
+                                                  <div class="small mb-1">Nothing is left reserved.</div>
+                                              @endif
+                                              @if($run->channel === 'bank')
+                                                  <label class="small mb-0">Total the bank statement shows paid (optional)</label>
+                                                  <input type="number" step="0.01" min="0" name="bank_reported" class="form-control form-control-sm mb-1" placeholder="Approved: {{ $money($paid) }}">
+                                                  <input type="text" name="bank_note" maxlength="255" class="form-control form-control-sm mb-1" placeholder="Note (needed if it differs)">
+                                              @endif
+                                          @elseif($funded && $fLeft > 0.004)
                                               <div class="small mb-1"><strong>{{ $money($fLeft) }}</strong> is left. What happens to it?</div>
                                               <div class="form-check small"><input class="form-check-input" type="radio" name="close_choice" value="return" id="cr{{ $run->id }}" required>
                                                   <label class="form-check-label" for="cr{{ $run->id }}">Return it to the account(s) it came from</label></div>

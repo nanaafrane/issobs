@@ -69,7 +69,16 @@ class SalaryTopUpsController extends Controller
                         $runs[$run->id] = \App\Support\PaymentRuns::label($run);
                     }
                 }
-                $into = $runs ? ' Recorded in: ' . implode('; ', $runs) . '.' : '';
+                // Paid out of the reserved salary funds now.
+                $unpaid = '';
+                foreach (array_keys($runs) as $runId) {
+                    try {
+                        \App\Support\SalaryFunding::settle(\Illuminate\Support\Facades\DB::table('payment_runs')->find($runId));
+                    } catch (\Illuminate\Validation\ValidationException $e) {
+                        $unpaid = ' Not paid out of the account yet: ' . collect($e->errors())->flatten()->first() . ' It is paid out at the next approval or when the payment is closed.';
+                    }
+                }
+                $into = ($runs ? ' Recorded in: ' . implode('; ', $runs) . '.' : '') . $unpaid;
                 if (!empty($skipped))
                     {
                         return back()->with('error', 'Already approved or no amount saved, so skipped: ' . implode(', ', $skipped) . '. The remaining have been approved.' . $into);

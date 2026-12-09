@@ -16,8 +16,8 @@
     @php
         $old = old('lines', [['bank_id' => '', 'reference' => '', 'amount' => '']]);
         $chSel = old('channel', $channel);
-        $sourcesJs = collect($sources)->map(fn ($list) => $list->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2)])->values());
-        $walletsJs = $wallets->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2)])->values();
+        $sourcesJs = collect($sources)->map(fn ($list) => $list->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2), 'free' => \App\Support\SalaryFunding::free($b)])->values());
+        $walletsJs = $wallets->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2), 'free' => \App\Support\SalaryFunding::free($b)])->values();
         $walletSel = old('wallet_id', $wallets->count() === 1 ? $wallets->first()->id : '');
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
@@ -63,11 +63,12 @@
                         @if($n['carry'] > 0) · <strong>GH₵ {{ number_format($n['carry'], 2) }}</strong> carried from an earlier payment joins it @endif
                         <div class="text-muted mt-1">
                             @if($ck === 'bank')
-                                The salary money is already in the bank(s): choose which bank pays and how much this payment uses. No cheque or cash is involved.
+                                The salary money is already in the bank(s): choose which bank pays and how much this payment reserves. No cheque or cash, and nothing leaves the bank yet:
+                                it is taken out as salaries are approved on the pay list. Whatever is not used is released when the payment is closed.
                                 To put money into a salary bank, use <a href="{{ route('money.transfers.create') }}">Money › Transfers</a>.
                             @else
                                 Choose the bank account(s) the money is sent from. Each line is recorded as a transfer into the MoMo wallet
-                                (it shows under <a href="{{ route('money.transfers') }}">Money › Transfers</a>), and the wallet then pays the salaries.
+                                (it shows under <a href="{{ route('money.transfers') }}">Money › Transfers</a>) and reserved in the wallet. Salaries are paid out of the wallet as they are approved.
                             @endif
                         </div>
                     </div>
@@ -79,20 +80,22 @@
                 <div class="card-header py-2"><strong>Salary banks</strong> <span class="text-muted small">· pending salaries of staff paid into each bank</span></div>
                 <div class="table-responsive">
                     <table class="table table-sm mb-0 align-middle" id="sfBankNeeds">
-                        <thead><tr><th>Bank</th><th class="sf-num">Staff pending</th><th class="sf-num">Pending net (GH₵)</th><th class="sf-num">Balance (GH₵)</th><th class="sf-num">Short by</th><th></th></tr></thead>
+                        <thead><tr><th>Bank</th><th class="sf-num">Staff pending</th><th class="sf-num">Pending net (GH₵)</th><th class="sf-num">Balance (GH₵)</th><th class="sf-num">Reserved (GH₵)</th><th class="sf-num">Free (GH₵)</th><th class="sf-num">Short by</th><th></th></tr></thead>
                         <tbody>
                         @forelse($bankNeeds as $bn)
-                            @php $short = max(0, $bn->pending - $bn->balance); @endphp
+                            @php $short = max(0, $bn->pending - $bn->free); @endphp
                             <tr>
                                 <td>{{ $bn->name }}</td>
                                 <td class="sf-num">{{ number_format($bn->staff) }}</td>
                                 <td class="sf-num">{{ number_format($bn->pending, 2) }}</td>
                                 <td class="sf-num">{{ number_format($bn->balance, 2) }}</td>
+                                <td class="sf-num text-muted">{{ $bn->reserved > 0 ? number_format($bn->reserved, 2) : '–' }}</td>
+                                <td class="sf-num fw-semibold">{{ number_format($bn->free, 2) }}</td>
                                 <td class="sf-num {{ $short > 0 ? 'text-danger' : 'text-muted' }}">{{ $short > 0 ? number_format($short, 2) : '–' }}</td>
                                 <td class="text-end">@if($bn->pending > 0)<a href="#" class="btn btn-sm btn-outline-primary py-0 sf-use" data-bank="{{ $bn->id }}" data-amount="{{ $bn->pending }}">Use</a>@endif</td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="text-muted small">No bank account set up.</td></tr>
+                            <tr><td colspan="8" class="text-muted small">No bank account set up.</td></tr>
                         @endforelse
                         </tbody>
                     </table>
@@ -160,7 +163,7 @@
         var list = function () {
             if (channel() !== 'momo') { return sources.bank; }
             var w = wallet();
-            return w ? sources.momo.concat([{ id: w.id, name: w.name + ' (already in the wallet)', balance: w.balance }]) : sources.momo;
+            return w ? sources.momo.concat([{ id: w.id, name: w.name + ' (already in the wallet)', balance: w.balance, free: w.free }]) : sources.momo;
         };
         var find = function (id) { return list().find(function (x) { return String(x.id) === String(id); }); };
 
@@ -174,9 +177,9 @@
         }
         function check(tr) {
             var b = find(tr.querySelector('.sf-bank').value), amt = parseFloat(tr.querySelector('.sf-amt').value || 0);
-            tr.querySelector('.sf-bal').textContent = b ? 'Balance GH₵ ' + fmt(b.balance) : '';
-            tr.querySelector('.sf-short').textContent = b && amt - b.balance > 0.004
-                ? 'Only GH₵ ' + fmt(b.balance) + ' in ' + b.name.replace(' (already in the wallet)', '') + ': move money in first.' : '';
+            tr.querySelector('.sf-bal').textContent = b ? 'Free GH₵ ' + fmt(b.free) + (b.free < b.balance - 0.004 ? ' (balance ' + fmt(b.balance) + ', rest reserved)' : '') : '';
+            tr.querySelector('.sf-short').textContent = b && amt - b.free > 0.004
+                ? 'Only GH₵ ' + fmt(b.free) + ' free in ' + b.name.replace(' (already in the wallet)', '') + ': move money in first.' : '';
         }
         function total() {
             var t = 0; body.querySelectorAll('.sf-amt').forEach(function (i) { t += parseFloat(i.value || 0); });
@@ -202,7 +205,7 @@
         }
         function walletBal() {
             var w = wallet();
-            document.getElementById('sfWalletBal').textContent = w ? w.name + ' holds GH₵ ' + fmt(w.balance) + ' now.' : '';
+            document.getElementById('sfWalletBal').textContent = w ? w.name + ' holds GH₵ ' + fmt(w.balance) + (w.free < w.balance - 0.004 ? ', of which GH₵ ' + fmt(w.free) + ' is free' : '') + '.' : '';
         }
 
         body.querySelectorAll('tr.sf-line').forEach(fill);
@@ -228,8 +231,8 @@
         });
         form.addEventListener('submit', function (e) {
             var msg = channel() === 'momo'
-                ? 'Send GH₵ ' + fmt(total()) + ' into the MoMo wallet for these salaries? Each bank line is recorded as a transfer into the wallet.'
-                : 'Use GH₵ ' + fmt(total()) + ' from the salary bank(s) for this payment? No cheque or cash: the bank pays from what it holds.';
+                ? 'Move GH₵ ' + fmt(total()) + ' into the MoMo wallet and reserve it for these salaries? Each bank line is recorded as a transfer into the wallet.'
+                : 'Reserve GH₵ ' + fmt(total()) + ' in the salary bank(s) for this payment? Nothing leaves the bank until salaries are approved.';
             if (!confirm(msg)) { e.preventDefault(); }
         });
         showChannel(); total();

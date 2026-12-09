@@ -81,12 +81,19 @@ class PaymentRunController extends Controller
             return back()->with('error', PaymentRuns::label($row) . ' is already closed.');
         }
         // What is left goes back to the accounts, or on to the next payment of the channel.
-        $result = \App\Support\SalaryFunding::close($row, $request->input('close_choice'), $request->input('close_reason'));
+        $request->validate(['bank_reported' => ['nullable', 'numeric', 'min:0'], 'bank_note' => ['nullable', 'string', 'max:255']]);
+        $result = \App\Support\SalaryFunding::close($row, $request->input('close_choice'), $request->input('close_reason'),
+            $request->filled('bank_reported') ? (float) $request->input('bank_reported') : null, $request->input('bank_note'));
         $done = match ($result['choice']) {
+            'release' => ' GH₵ ' . number_format($result['left'], 2) . ' no longer reserved: it stays in the account(s).',
             'return' => ' GH₵ ' . number_format($result['left'], 2) . ' returned to the account(s) it came from.',
             'carry' => ' GH₵ ' . number_format($result['left'], 2) . ' carried to the next ' . (\App\Support\SalaryFunding::CHANNELS[$row->channel] ?? '') . ' payment.',
             default => '',
         };
+
+        if (($result['difference'] ?? null) !== null) {
+            $done .= abs($result['difference']) > 0.004 ? ' Bank statement differs by GH₵ ' . number_format($result['difference'], 2) . ' (noted).' : ' Bank statement agrees.';
+        }
 
         return back()->with('success', 'Closed ' . PaymentRuns::label($row) . '.' . $done . ' Fund salaries again to start the next payment.');
     }

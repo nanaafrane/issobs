@@ -79,8 +79,8 @@ class SalaryFundingController extends Controller
             $total = array_sum(array_map(fn ($l) => (float) ($l['amount'] ?? 0), $data['lines']));
 
             return redirect()->route('salary-payments.index', ['month' => $data['month']])
-                ->with('success', 'GH₵ ' . number_format($total, 2) . ($data['channel'] === 'momo' ? ' sent to the MoMo wallet' : ' set to pay from the bank') . ' for ' . SalaryFunding::CHANNELS[$data['channel']] . ' salaries: '
-                    . PaymentRuns::label($run) . ' now has GH₵ ' . number_format(SalaryFunding::left($run), 2) . ' to approve against.');
+                ->with('success', 'GH₵ ' . number_format($total, 2) . ($data['channel'] === 'momo' ? ' moved into the MoMo wallet and reserved' : ' reserved in the bank') . ' for ' . SalaryFunding::CHANNELS[$data['channel']] . ' salaries: '
+                    . PaymentRuns::label($run) . ' now has GH₵ ' . number_format(SalaryFunding::left($run), 2) . ' to approve against. The money leaves the account as salaries are approved.');
         });
     }
 }

@@ -15,20 +15,27 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Salary funding: money is paid out of Accounts first, then salaries are approved against it.
+ * Salary funding: money is set aside first, then each approval pays salaries out of it.
  *
- *  fund()   Accounts > Fund salaries. Bank: choose the bank(s) holding the salary money and
- *           how much this payment uses (the money is already there - no cheque, no cash).
- *           MoMo: choose the bank(s) the money is sent from into the wallet; each line is a
- *           transfer bank -> wallet. Each line is also an Accounts payment (category Salaries)
- *           with its own Salaries expense. Together they open - or add to - the salary payment
- *           of that month and channel.
- *  check()  before approving: the open payment of the channel, what is left, how far over.
- *           Approving with no funded payment, or beyond what is left, is blocked unless a
- *           Finance Manager gives a reason (override(), kept in payment_run_overrides).
- *  close()  what is left goes back to the accounts it came from (the expenses shrink to what
- *           was paid) or is carried to the next payment of the channel.
+ *  fund()    Accounts > Fund salaries RESERVES money for the month's Bank or MoMo payment.
+ *            Bank: in the salary bank(s), where the money already is (nothing moves).
+ *            MoMo: the money is first moved bank(s) -> wallet (a transfer under Money >
+ *            Transfers), then reserved in the wallet. Never more than an account has free
+ *            (its balance less what open payments have already reserved).
+ *  settle()  approving salaries (pay list, top-ups, differences) takes exactly the approved
+ *            amount out of the reserved account(s): one Accounts payment (category Salaries,
+ *            with its Salaries expense) per account per approval. The bank balance always
+ *            shows what is really there.
+ *  unsettle() unapproving in an open payment puts the money back on the account.
+ *  check()   before approving: the open payment of the channel, what is left, how far over.
+ *            Approving with no funded payment, or beyond what is left, is blocked unless a
+ *            Finance Manager gives a reason (override(), kept in payment_run_overrides).
+ *  close()   what is still reserved is released: it never left the account, so nothing is
+ *            returned or carried. A bank payment can be checked against the total the bank
+ *            statement shows; a difference needs a note.
  *
+ *  Payments funded before reserving (money paid out at funding) keep the old rules: what is
+ *  left is returned to the accounts, or carried to the next payment.
  *  One open payment per month and channel. Salaries paid by "Bank" are the bank channel;
  *  everything else (Cash = MoMo) is the momo channel.
  */
@@ -140,12 +147,12 @@ class SalaryFunding
      * Fund a salary payment.
      *
      *  Bank  The salary money is already in the bank account(s) the staff are paid from (money
-     *        gets there through Money > Transfers). Funding says which bank(s) and how much this
-     *        payment uses: no cheque, no cash, no transfer. Each line is a salaries payment out of
-     *        that bank, never more than the bank holds.
+     *        gets there through Money > Transfers). Funding reserves it there: which bank(s) and
+     *        how much this payment uses. No cheque, no cash, nothing moves yet.
      *  MoMo  The money is sent from one or more bank accounts into the MoMo wallet for this
      *        payment: each line is a real transfer bank -> wallet (listed under Money > Transfers),
-     *        then the wallet pays the salaries. A line from the wallet itself uses money already in it.
+     *        then reserved in the wallet. A line from the wallet itself reserves money already in it.
+     *  Either way the money leaves the account only as salaries are approved (settle()).
      *
      * @param array<int, array{bank_id: int, amount: float, reference?: ?string}> $lines
      */
@@ -192,13 +199,15 @@ class SalaryFunding
         }
 
         return DB::transaction(function () use ($month, $channel, $lines, $date, $notes, $allowed, $wallet) {
-            // Fresh, locked balances: the money has to be in the account.
+            // Fresh, locked balances: the money has to be in the account and not reserved already.
             $banks = Bank::whereIn('id', $allowed->keys())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             foreach ($lines as $i => $l) {
                 $bank = $banks[(int) $l['bank_id']];
                 $amount = round((float) $l['amount'], 2);
-                if ($amount - round((float) $bank->total, 2) > 0.004) {
-                    throw ValidationException::withMessages(["lines.$i.amount" => $bank->name . ' holds GH₵ ' . number_format((float) $bank->total, 2)
+                $free = self::free($bank);
+                if ($amount - $free > 0.004) {
+                    throw ValidationException::withMessages(["lines.$i.amount" => $bank->name . ' has GH₵ ' . number_format($free, 2) . ' free'
+                        . (self::reserved($bank->id) > 0 ? ' (GH₵ ' . number_format((float) $bank->total, 2) . ' less GH₵ ' . number_format(self::reserved($bank->id), 2) . ' reserved for open salary payments)' : '')
                         . ', less than GH₵ ' . number_format($amount, 2) . '. Move the money into it first (Money > Transfers), then fund.']);
                 }
             }
@@ -208,12 +217,10 @@ class SalaryFunding
                 $run = PaymentRuns::start($month, $date, null, null, $notes, false, $channel);
             }
             $label = PaymentRuns::label($run);
-            $type = ExpenseType::firstOrCreate(['name' => 'Salaries', 'scope' => 'corporate'], ['created_by' => Auth::id()]);
-            $fieldId = Auth::user()?->field_id ?: Field::min('id');
             $book = app(AccountBook::class);
             $day = ($date ? Carbon::parse($date) : now())->toDateString();
 
-            foreach ($lines as $i => $l) {
+            foreach ($lines as $l) {
                 $source = $banks[(int) $l['bank_id']];
                 $amount = round((float) $l['amount'], 2);
                 $reference = trim((string) ($l['reference'] ?? '')) ?: null;
@@ -229,41 +236,18 @@ class SalaryFunding
                     ]);
                     $transferId = $made->first()?->id;
                 }
-                $payFrom = $channel === 'momo' ? $wallet : $source;
 
-                $expense = Expense::create([
-                    'description' => 'Salaries ' . $label . ' (from ' . $source->name . ($channel === 'momo' && $source->id !== $wallet->id ? ' via ' . $wallet->name : '') . ')',
-                    'amount' => $amount,
-                    'expense_date' => $day,
-                    'field_id' => $fieldId,
-                    'expense_type_id' => $type->id,
-                    'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
-                    'user_2' => Auth::id(), 'status_2' => 'approved', 'date_2' => now(),
-                    'user_3' => Auth::id(), 'status_3' => 'approved',
-                ]);
-                $payment = $book->pay([
-                    'bank_id' => $payFrom->id,
-                    'payee' => self::CHANNELS[$channel] . ' salaries ' . $month->format('F Y'),
-                    // The bank pays its salary list straight from the account; the wallet sends MoMo.
-                    'method' => $channel === 'momo' ? 'momo' : 'transfer',
-                    'reference' => $reference,
-                    'payment_date' => $day,
-                    'category' => 'salaries',
-                    'description' => $label . ($notes ? ' · ' . $notes : ''),
-                    'expense_ids' => [$expense->id],
-                ]);
-                // pay() files expense payments as "Approved expenses": these are salaries.
-                AccountPayment::whereKey($payment->id)->update(['category' => 'salaries']);
+                // Reserved in the account that pays: the salary bank, or the wallet.
                 DB::table('payment_run_funds')->insert([
-                    'payment_run_id' => $run->id, 'kind' => 'fund', 'bank_id' => $payFrom->id,
-                    'account_payment_id' => $payment->id, 'expense_id' => $expense->id,
+                    'payment_run_id' => $run->id, 'kind' => 'fund', 'reserve' => true,
+                    'bank_id' => ($channel === 'momo' ? $wallet : $source)->id,
                     'account_transfer_id' => $transferId, 'source_bank_id' => $source->id,
-                    'method' => $channel === 'momo' ? 'momo' : 'bank', 'reference' => $reference, 'amount' => $amount,
+                    'method' => $channel === 'momo' ? 'momo' : 'bank', 'reference' => $reference, 'amount' => $amount, 'used' => 0,
                     'user_id' => Auth::id(), 'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
 
-            // Money left in earlier payments of this channel and carried forward joins this one.
+            // Money left in older (paid-out) payments of this channel and carried forward joins this one.
             foreach (DB::table('payment_runs')->where('channel', $channel)->where('carried_out', '>', 0)->whereNull('carried_to_run_id')->where('id', '!=', $run->id)->get() as $old) {
                 DB::table('payment_run_funds')->insert([
                     'payment_run_id' => $run->id, 'kind' => 'carry', 'from_run_id' => $old->id,
@@ -273,13 +257,139 @@ class SalaryFunding
                 DB::table('payment_runs')->where('id', $old->id)->update(['carried_to_run_id' => $run->id, 'updated_at' => now()]);
             }
 
+            // Salaries approved in this payment before it was funded are paid now.
+            self::settle($run);
+
             return DB::table('payment_runs')->find($run->id);
         });
     }
 
+    // ------------------------------------------------------------------ reserve / settle
+
+    /** What open salary payments still hold reserved in an account. */
+    public static function reserved(int $bankId, ?int $exceptRun = null): float
+    {
+        return round((float) DB::table('payment_run_funds')->join('payment_runs', 'payment_runs.id', '=', 'payment_run_funds.payment_run_id')
+            ->where('payment_run_funds.bank_id', $bankId)->where('payment_run_funds.reserve', true)->where('payment_runs.status', 'open')
+            ->when($exceptRun, fn ($q) => $q->where('payment_runs.id', '!=', $exceptRun))
+            ->sum(DB::raw('CASE WHEN payment_run_funds.amount - payment_run_funds.used - payment_run_funds.returned > 0 THEN payment_run_funds.amount - payment_run_funds.used - payment_run_funds.returned ELSE 0 END')), 2);
+    }
+
+    /** Balance an account has free for salaries: what it holds less what is reserved. */
+    public static function free(Bank $bank): float
+    {
+        return round((float) $bank->total - self::reserved($bank->id), 2);
+    }
+
+    public static function isReserve(object|int|null $run): bool
+    {
+        $id = is_object($run) ? $run->id : $run;
+
+        return $id && DB::table('payment_run_funds')->where('payment_run_id', $id)->where('reserve', true)->exists();
+    }
+
+    /** Settle every open payment of a month that has approvals not yet paid out. */
+    public static function settleMonth($month): void
+    {
+        foreach (DB::table('payment_runs')->where('salary_month', PaymentRuns::month($month)->toDateString())->where('status', 'open')->get() as $run) {
+            self::settle($run);
+        }
+    }
+
+    /**
+     * Pay out what was approved in a reserving payment and not paid out yet: each payment row
+     * goes to the first funding line with enough left (else the one with most left - an
+     * approval a Finance Manager pushed beyond the funds), then one Accounts payment per line.
+     *
+     * @return float the amount paid out now
+     */
+    public static function settle(object $run): float
+    {
+        if (! self::isReserve($run)) {
+            return 0.0;
+        }
+        $rows = DB::table('salary_payments')->where('payment_run_id', $run->id)->whereNull('account_payment_id')->where('amount', '>', 0)->orderBy('id')->get();
+        if ($rows->isEmpty()) {
+            return 0.0;
+        }
+        $lines = DB::table('payment_run_funds')->where('payment_run_id', $run->id)->where('reserve', true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $left = $lines->map(fn ($l) => round((float) $l->amount - (float) $l->used - (float) $l->returned, 2))->all();
+        $byLine = [];
+        foreach ($rows as $r) {
+            $amount = round((float) $r->amount, 2);
+            $pick = collect($left)->filter(fn ($v) => $v - $amount > -0.004)->keys()->first()
+                ?? collect($left)->sortDesc()->keys()->first();
+            $left[$pick] = round($left[$pick] - $amount, 2);
+            $byLine[$pick][] = $r;
+        }
+
+        return DB::transaction(function () use ($run, $lines, $byLine) {
+            $book = app(AccountBook::class);
+            $type = ExpenseType::firstOrCreate(['name' => 'Salaries', 'scope' => 'corporate'], ['created_by' => Auth::id()]);
+            $fieldId = Auth::user()?->field_id ?: Field::min('id');
+            $label = PaymentRuns::label($run);
+            $month = PaymentRuns::month($run->salary_month);
+            $total = 0.0;
+            foreach ($byLine as $lineId => $rows) {
+                $line = $lines[$lineId];
+                $bank = Bank::findOrFail($line->bank_id);
+                $amount = round(collect($rows)->sum('amount'), 2);
+                $n = count($rows);
+                $expense = Expense::create([
+                    'description' => 'Salaries ' . $label . ' · ' . $n . ' approved (from ' . $bank->name . ')',
+                    'amount' => $amount,
+                    'expense_date' => now()->toDateString(),
+                    'field_id' => $fieldId,
+                    'expense_type_id' => $type->id,
+                    'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
+                    'user_2' => Auth::id(), 'status_2' => 'approved', 'date_2' => now(),
+                    'user_3' => Auth::id(), 'status_3' => 'approved',
+                ]);
+                $payment = $book->pay([
+                    'bank_id' => $bank->id,
+                    'payee' => self::CHANNELS[$run->channel ?? 'bank'] . ' salaries ' . $month->format('F Y'),
+                    'method' => $bank->isWallet() ? 'momo' : 'transfer',
+                    'reference' => $line->reference,
+                    'payment_date' => now()->toDateString(),
+                    'category' => 'salaries',
+                    'description' => $label . ' · ' . $n . ' approved',
+                    'expense_ids' => [$expense->id],
+                ]);
+                AccountPayment::whereKey($payment->id)->update(['category' => 'salaries']);
+                DB::table('salary_payments')->whereIn('id', collect($rows)->pluck('id'))->update(['payment_run_fund_id' => $lineId, 'account_payment_id' => $payment->id]);
+                DB::table('payment_run_funds')->where('id', $lineId)->update(['used' => DB::raw('used + ' . $amount), 'updated_at' => now()]);
+                $total += $amount;
+            }
+
+            return round($total, 2);
+        });
+    }
+
+    /**
+     * Payment rows about to be taken out (unapproved in an open payment): the money they took
+     * goes back on the account, the expense shrinks, the reservation is free again.
+     */
+    public static function unsettle($rows, string $why = 'Salary unapproved'): void
+    {
+        $paid = collect($rows)->filter(fn ($r) => ! empty($r->account_payment_id) && (float) $r->amount > 0);
+        foreach ($paid->groupBy(fn ($r) => $r->account_payment_id . '|' . $r->payment_run_fund_id) as $group) {
+            $first = $group->first();
+            $amount = round($group->sum('amount'), 2);
+            $line = DB::table('payment_run_funds')->find($first->payment_run_fund_id);
+            $payment = AccountPayment::findOrFail($first->account_payment_id);
+            app(AccountBook::class)->refundPart($payment, Bank::findOrFail($line?->bank_id ?? $payment->bank_id), $amount, $why);
+            if ($payment->expenses()->exists()) {
+                $payment->expenses()->first()->decrement('amount', $amount);
+            }
+            if ($line) {
+                DB::table('payment_run_funds')->where('id', $line->id)->update(['used' => DB::raw('used - ' . $amount), 'updated_at' => now()]);
+            }
+        }
+    }
+
     /**
      * What the bank channel needs, per staff bank: pending net salaries of the month for staff
-     * paid into each bank, next to that bank account's balance.
+     * paid into each bank, next to that bank account's balance and what is free of it.
      */
     public static function bankNeeds($month): \Illuminate\Support\Collection
     {
@@ -290,6 +400,7 @@ class SalaryFunding
 
         return self::sources('bank')->map(fn (Bank $b) => (object) [
             'id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2),
+            'reserved' => self::reserved($b->id), 'free' => self::free($b),
             'staff' => (int) ($pending[$b->id]->staff ?? 0), 'pending' => round((float) ($pending[$b->id]->net ?? 0), 2),
         ])->sortByDesc('pending')->values();
     }
@@ -302,8 +413,11 @@ class SalaryFunding
      *
      * @return array{left: float, choice: ?string}
      */
-    public static function close(object $run, ?string $choice, ?string $reason = null): array
+    public static function close(object $run, ?string $choice, ?string $reason = null, ?float $bankReported = null, ?string $bankNote = null): array
     {
+        if (self::isReserve($run)) {
+            return self::closeReserve($run, $bankReported, $bankNote);
+        }
         $left = self::isFunded($run) ? self::left($run) : 0.0;
         if ($left > 0.004 && ! in_array($choice, ['return', 'carry'], true)) {
             throw ValidationException::withMessages(['close_choice' => 'GH₵ ' . number_format($left, 2) . ' is left: return it to the accounts, or carry it to the next payment.']);
@@ -342,6 +456,41 @@ class SalaryFunding
         });
 
         return ['left' => $left, 'choice' => $left > 0.004 ? $choice : null];
+    }
+
+    /**
+     * Close a reserving payment: approvals not paid out yet are settled, what is still reserved
+     * is released (it never left the account). A bank payment can be checked against the bank
+     * statement total; a difference needs a note.
+     *
+     * @return array{left: float, choice: ?string, released: float, difference: ?float}
+     */
+    private static function closeReserve(object $run, ?float $bankReported, ?string $bankNote): array
+    {
+        return DB::transaction(function () use ($run, $bankReported, $bankNote) {
+            self::settle($run);
+            $paid = self::paid($run);
+            $difference = $bankReported === null ? null : round($bankReported - $paid, 2);
+            if ($difference !== null && abs($difference) > 0.004 && mb_strlen(trim((string) $bankNote)) < 5) {
+                throw ValidationException::withMessages(['bank_note' => 'The bank statement shows GH₵ ' . number_format($bankReported, 2) . ' but GH₵ '
+                    . number_format($paid, 2) . ' was approved (difference GH₵ ' . number_format($difference, 2) . '). Say why in the note.']);
+            }
+            $released = 0.0;
+            foreach (DB::table('payment_run_funds')->where('payment_run_id', $run->id)->where('reserve', true)->get() as $f) {
+                $free = round((float) $f->amount - (float) $f->used - (float) $f->returned, 2);
+                if ($free > 0.004) {
+                    DB::table('payment_run_funds')->where('id', $f->id)->update(['returned' => round((float) $f->returned + $free, 2), 'updated_at' => now()]);
+                    $released += $free;
+                }
+            }
+            DB::table('payment_runs')->where('id', $run->id)->update([
+                'close_choice' => $released > 0.004 ? 'release' : null, 'returned' => round($released, 2),
+                'bank_reported' => $bankReported, 'bank_note' => $bankNote !== null ? mb_substr(trim($bankNote), 0, 255) : null, 'updated_at' => now(),
+            ]);
+            PaymentRuns::close($run->id);
+
+            return ['left' => round($released, 2), 'choice' => $released > 0.004 ? 'release' : null, 'released' => round($released, 2), 'difference' => $difference];
+        });
     }
 
     /** Funding lines of a payment, for the salary-payments cards. */
