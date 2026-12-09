@@ -126,11 +126,9 @@ class SalaryFundingTest extends TestCase
         $this->approve([$a]);
         $run = DB::table('payment_runs')->first();
 
-        // A difference with the bank statement needs a note.
-        $this->post(route('salary-payments.close', $run->id), ['bank_reported' => 1490])->assertSessionHasErrors('bank_note');
-        $this->assertSame('open', DB::table('payment_runs')->value('status'));
-
-        $this->post(route('salary-payments.close', $run->id), ['bank_reported' => 1490, 'bank_note' => 'Bank charged 10 less, querying'])->assertSessionHasNoErrors();
+        // A difference with the bank statement is flagged, never a stop.
+        $this->post(route('salary-payments.close', $run->id), ['bank_reported' => 1490])->assertSessionHasNoErrors()
+            ->assertSessionHas('warning', fn ($w) => str_contains($w, 'difference GH₵ -10.00'));
         $run = DB::table('payment_runs')->first();
         $this->assertSame('closed', $run->status);
         $this->assertSame('release', $run->close_choice);
@@ -141,15 +139,36 @@ class SalaryFundingTest extends TestCase
         $this->assertSame(18500.0, \App\Support\SalaryFunding::free($this->gcb->fresh()));
     }
 
-    public function test_bank_funding_beyond_what_is_free_is_refused(): void
+    public function test_funding_beyond_what_the_system_shows_goes_ahead_with_a_warning(): void
     {
-        $this->fund('bank', [['bank_id' => $this->eco->id, 'amount' => 5000]])->assertSessionHasErrors('lines.0.amount');
-        $this->assertSame(0, DB::table('payment_runs')->count());
+        // Ecobank shows 1,000 in the system; the real balance may simply not be recorded yet.
+        $this->fund('bank', [['bank_id' => $this->eco->id, 'amount' => 5000]])->assertSessionHasNoErrors()
+            ->assertSessionHas('warning', fn ($w) => str_contains($w, 'Ecobank') && str_contains($w, 'up to date'));
+        $this->assertSame(1, DB::table('payment_runs')->count());
+        $this->assertSame(-4000.0, \App\Support\SalaryFunding::free($this->eco->fresh()));
 
-        // 800 of Ecobank's 1,000 reserved: only 200 is free for another payment.
-        $this->fund('bank', [['bank_id' => $this->eco->id, 'amount' => 800]])->assertSessionHasNoErrors();
-        $this->assertSame(200.0, \App\Support\SalaryFunding::free($this->eco->fresh()));
-        $this->fund('bank', [['bank_id' => $this->eco->id, 'amount' => 300]])->assertSessionHasErrors('lines.0.amount');
+        $alerts = collect(\App\Support\SalaryFunding::balanceAlerts())->keyBy('bank');
+        $this->assertEqualsWithDelta(4000, $alerts['Ecobank']['short'], 0.001);
+        $this->actingAs($this->fm)->get(route('salary-payments.index', ['month' => '2026-12']))->assertSee('Update these balances before the next salary payment');
+    }
+
+    public function test_approving_goes_ahead_when_the_wallet_shows_too_little(): void
+    {
+        $m = $this->salary($this->tema, null, 900);
+        // 900 reserved though the wallet shows 0 in the system: allowed, flagged.
+        $this->fund('momo', [['bank_id' => $this->wallet->id, 'amount' => 900]], ['wallet_id' => $this->wallet->id])->assertSessionHasNoErrors();
+
+        $r = $this->approve([$m]);
+        $this->assertSame(1, $r['approved']);
+        $this->assertSame(-900.0, $this->balance($this->wallet));
+        $this->assertSame(0, DB::table('salary_payments')->whereNull('account_payment_id')->count());
+        $this->assertStringContainsString('MoMo Wallet', (string) session('warning'));
+        $this->assertNotEmpty(\App\Support\SalaryFunding::balanceAlerts());
+
+        // Recording the money that really came in clears the alert.
+        app(\App\Services\Banking\AccountBook::class)->transfer(['to_bank_id' => $this->wallet->id, 'transfer_date' => now()->toDateString(),
+            'lines' => [['from_bank_id' => $this->gcb->id, 'method' => 'transfer', 'amount' => 900]]]);
+        $this->assertSame([], \App\Support\SalaryFunding::balanceAlerts());
     }
 
     public function test_momo_funding_moves_money_into_the_wallet_and_approving_pays_from_it(): void

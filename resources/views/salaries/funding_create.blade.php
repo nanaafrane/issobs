@@ -30,6 +30,7 @@
         </div>
 
         @include('flash-messages')
+        @include('salaries._balance_alerts')
         @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 
         <form method="POST" action="{{ route('salary-funding.store') }}" id="fundForm" autocomplete="off">
@@ -129,7 +130,7 @@
                             <tr class="sf-line">
                                 <td><select name="lines[{{ $i }}][bank_id]" class="form-select form-select-sm sf-bank" data-value="{{ $l['bank_id'] ?? '' }}"></select><div class="small text-muted sf-bal"></div></td>
                                 <td><input type="text" name="lines[{{ $i }}][reference]" class="form-control form-control-sm sf-ref" value="{{ $l['reference'] ?? '' }}" maxlength="60"></td>
-                                <td><input type="number" step="0.01" min="0" name="lines[{{ $i }}][amount]" class="form-control form-control-sm sf-num sf-amt" value="{{ $l['amount'] ?? '' }}"><div class="small text-danger sf-short"></div></td>
+                                <td><input type="number" step="0.01" min="0" name="lines[{{ $i }}][amount]" class="form-control form-control-sm sf-num sf-amt" value="{{ $l['amount'] ?? '' }}"><div class="small text-warning sf-short"></div></td>
                                 <td class="text-end"><button type="button" class="btn btn-sm btn-link text-danger sf-del" title="Remove">&times;</button></td>
                             </tr>
                         @endforeach
@@ -179,7 +180,7 @@
             var b = find(tr.querySelector('.sf-bank').value), amt = parseFloat(tr.querySelector('.sf-amt').value || 0);
             tr.querySelector('.sf-bal').textContent = b ? 'Free GH₵ ' + fmt(b.free) + (b.free < b.balance - 0.004 ? ' (balance ' + fmt(b.balance) + ', rest reserved)' : '') : '';
             tr.querySelector('.sf-short').textContent = b && amt - b.free > 0.004
-                ? 'Only GH₵ ' + fmt(b.free) + ' free in ' + b.name.replace(' (already in the wallet)', '') + ': move money in first.' : '';
+                ? 'More than the GH₵ ' + fmt(b.free) + ' the system shows free. You can still fund; please update the balance before the next salary payment.' : '';
         }
         function total() {
             var t = 0; body.querySelectorAll('.sf-amt').forEach(function (i) { t += parseFloat(i.value || 0); });

@@ -55,7 +55,7 @@
   @endphp
   <div class="container-xxl flex-grow-1 container-p-y">
 
-      @foreach(['success' => 'success', 'primary' => 'primary', 'error' => 'danger'] as $key => $color)
+      @foreach(['success' => 'success', 'primary' => 'primary', 'warning' => 'warning', 'error' => 'danger'] as $key => $color)
           @if(session($key))
               <div class="alert alert-{{ $color }} alert-dismissible" role="alert">{{ session($key) }}
                   <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>
@@ -88,6 +88,8 @@
               <a class="btn btn-sm btn-outline-success" href="{{ route('salary-payments.export', ['month' => $ym]) }}"><i class="bx bx-spreadsheet"></i> Excel</a>
           </form>
       </div>
+
+      @include('salaries._balance_alerts')
 
       {{-- Where approvals go right now: one open payment per channel --}}
       <div class="d-flex flex-wrap gap-2 mb-3" id="spOpenBanner">
@@ -243,7 +245,7 @@
                                               @if($run->channel === 'bank')
                                                   <label class="small mb-0">Total the bank statement shows paid (optional)</label>
                                                   <input type="number" step="0.01" min="0" name="bank_reported" class="form-control form-control-sm mb-1" placeholder="Approved: {{ $money($paid) }}">
-                                                  <input type="text" name="bank_note" maxlength="255" class="form-control form-control-sm mb-1" placeholder="Note (needed if it differs)">
+                                                  <input type="text" name="bank_note" maxlength="255" class="form-control form-control-sm mb-1" placeholder="Note (if it differs)">
                                               @endif
                                           @elseif($funded && $fLeft > 0.004)
                                               <div class="small mb-1"><strong>{{ $money($fLeft) }}</strong> is left. What happens to it?</div>

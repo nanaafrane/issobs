@@ -32,7 +32,12 @@ use Illuminate\Validation\ValidationException;
  *            Finance Manager gives a reason (override(), kept in payment_run_overrides).
  *  close()   what is still reserved is released: it never left the account, so nothing is
  *            returned or carried. A bank payment can be checked against the total the bank
- *            statement shows; a difference needs a note.
+ *            statement shows; a difference is flagged.
+ *
+ *  Balances never stop salaries: the system is in use while staff learn to keep bank and
+ *  wallet balances up to date. Funding beyond what is free, or paying out more than an
+ *  account shows, goes ahead with a warning (warn()), and the salary payments page lists the
+ *  accounts to correct (balanceAlerts()) before the next salary payment.
  *
  *  Payments funded before reserving (money paid out at funding) keep the old rules: what is
  *  left is returned to the accounts, or carried to the next payment.
@@ -206,9 +211,11 @@ class SalaryFunding
                 $amount = round((float) $l['amount'], 2);
                 $free = self::free($bank);
                 if ($amount - $free > 0.004) {
-                    throw ValidationException::withMessages(["lines.$i.amount" => $bank->name . ' has GH₵ ' . number_format($free, 2) . ' free'
-                        . (self::reserved($bank->id) > 0 ? ' (GH₵ ' . number_format((float) $bank->total, 2) . ' less GH₵ ' . number_format(self::reserved($bank->id), 2) . ' reserved for open salary payments)' : '')
-                        . ', less than GH₵ ' . number_format($amount, 2) . '. Move the money into it first (Money > Transfers), then fund.']);
+                    // Not a stop: the balance in the system may simply not be up to date yet.
+                    self::warn($bank->name . ' shows GH₵ ' . number_format($free, 2) . ' free in the system'
+                        . (self::reserved($bank->id) > 0 ? ' (balance GH₵ ' . number_format((float) $bank->total, 2) . ', GH₵ ' . number_format(self::reserved($bank->id), 2) . ' already reserved)' : '')
+                        . ' but GH₵ ' . number_format($amount, 2) . ' was reserved. Funding went ahead: please bring ' . $bank->name
+                        . "'s balance up to date (Money › Transfers, or an adjustment) before the next salary payment.");
                 }
             }
 
@@ -262,6 +269,45 @@ class SalaryFunding
 
             return DB::table('payment_runs')->find($run->id);
         });
+    }
+
+    // ------------------------------------------------------------------ balance warnings
+
+    /** A balance that does not add up: shown after the action, never stops it. */
+    public static function warn(string $message): void
+    {
+        if (! app()->bound('session')) {
+            return;
+        }
+        $now = (string) session()->get('warning', '');
+        if (! str_contains($now, $message)) {
+            session()->flash('warning', trim($now . ' ' . $message));
+        }
+    }
+
+    /**
+     * Accounts used for salaries whose balance in the system does not cover what they are
+     * doing: below zero, or less than what open salary payments have reserved in them.
+     *
+     * @return array<int, array{bank: string, kind: string, balance: float, reserved: float, short: float}>
+     */
+    public static function balanceAlerts(): array
+    {
+        $ids = DB::table('payment_run_funds')->join('payment_runs', 'payment_runs.id', '=', 'payment_run_funds.payment_run_id')
+            ->where('payment_run_funds.reserve', true)
+            ->where(fn ($q) => $q->where('payment_runs.status', 'open')->orWhere('payment_runs.updated_at', '>=', now()->subDays(45)))
+            ->whereNotNull('payment_run_funds.bank_id')->distinct()->pluck('payment_run_funds.bank_id');
+        $out = [];
+        foreach (Bank::whereIn('id', $ids)->orderBy('name')->get() as $b) {
+            $reserved = self::reserved($b->id);
+            $balance = round((float) $b->total, 2);
+            $short = round(max(-$balance, $reserved - $balance, 0), 2);
+            if ($short > 0.004) {
+                $out[] = ['bank' => $b->name, 'kind' => $b->isWallet() ? 'wallet' : 'bank', 'balance' => $balance, 'reserved' => $reserved, 'short' => $short];
+            }
+        }
+
+        return $out;
     }
 
     // ------------------------------------------------------------------ reserve / settle
@@ -354,8 +400,15 @@ class SalaryFunding
                     'category' => 'salaries',
                     'description' => $label . ' · ' . $n . ' approved',
                     'expense_ids' => [$expense->id],
+                    // Approved salaries are paid even if the balance in the system is behind.
+                    'allow_short' => true,
                 ]);
                 AccountPayment::whereKey($payment->id)->update(['category' => 'salaries']);
+                $now = round((float) $bank->fresh()->total, 2);
+                if ($now < -0.004) {
+                    self::warn('Approved, and GH₵ ' . number_format($amount, 2) . ' paid out of ' . $bank->name . ', which now shows GH₵ ' . number_format($now, 2)
+                        . ' in the system. Please bring its balance up to date (Money › Transfers, or an adjustment) before the next salary payment.');
+                }
                 DB::table('salary_payments')->whereIn('id', collect($rows)->pluck('id'))->update(['payment_run_fund_id' => $lineId, 'account_payment_id' => $payment->id]);
                 DB::table('payment_run_funds')->where('id', $lineId)->update(['used' => DB::raw('used + ' . $amount), 'updated_at' => now()]);
                 $total += $amount;
@@ -461,7 +514,7 @@ class SalaryFunding
     /**
      * Close a reserving payment: approvals not paid out yet are settled, what is still reserved
      * is released (it never left the account). A bank payment can be checked against the bank
-     * statement total; a difference needs a note.
+     * statement total; a difference is kept and flagged, never a stop.
      *
      * @return array{left: float, choice: ?string, released: float, difference: ?float}
      */
@@ -471,9 +524,9 @@ class SalaryFunding
             self::settle($run);
             $paid = self::paid($run);
             $difference = $bankReported === null ? null : round($bankReported - $paid, 2);
-            if ($difference !== null && abs($difference) > 0.004 && mb_strlen(trim((string) $bankNote)) < 5) {
-                throw ValidationException::withMessages(['bank_note' => 'The bank statement shows GH₵ ' . number_format($bankReported, 2) . ' but GH₵ '
-                    . number_format($paid, 2) . ' was approved (difference GH₵ ' . number_format($difference, 2) . '). Say why in the note.']);
+            if ($difference !== null && abs($difference) > 0.004) {
+                self::warn('The bank statement shows GH₵ ' . number_format($bankReported, 2) . ' but GH₵ ' . number_format($paid, 2)
+                    . ' was approved (difference GH₵ ' . number_format($difference, 2) . ').' . (trim((string) $bankNote) === '' ? ' Add a note on the payment (Edit) saying why.' : ''));
             }
             $released = 0.0;
             foreach (DB::table('payment_run_funds')->where('payment_run_id', $run->id)->where('reserve', true)->get() as $f) {

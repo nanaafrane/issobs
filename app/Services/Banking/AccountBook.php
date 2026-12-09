@@ -276,7 +276,7 @@ class AccountBook
             $this->post($bank, -$amount, 'payment', $date,
                 $this->paymentLabel($payment) . ' to ' . $payment->payee . ' — ' . $payment->category_label
                 . ($payment->description ? ': ' . $payment->description : ''),
-                ['payment_id' => $payment->id], 'amount');
+                ['payment_id' => $payment->id], 'amount', ! empty($input['allow_short']));
 
             return $payment;
         });
@@ -372,15 +372,21 @@ class AccountBook
         });
     }
 
-    /** Post one line and move the balance. Cash accounts may not go below zero. */
-    private function post(Bank $bank, float $amount, string $channel, Carbon $date, string $narration, array $links = [], ?string $errorField = null): BankTransaction
+    /**
+     * Post one line and move the balance. Cash accounts may not go below zero. $allowShort lets
+     * a payment through anyway (salaries already paid while the balance in the system is not
+     * up to date): the balance shows short, to be corrected.
+     */
+    private function post(Bank $bank, float $amount, string $channel, Carbon $date, string $narration, array $links = [], ?string $errorField = null, bool $allowShort = false): BankTransaction
     {
         $balance = round((float) $bank->total + $amount, 2);
-        if ($amount < 0 && $bank->cannotOverdraw() && $balance < -0.004) {
+        if ($allowShort) {
+            // no balance checks
+        } elseif ($amount < 0 && $bank->cannotOverdraw() && $balance < -0.004) {
             throw ValidationException::withMessages([$errorField ?? 'amount' => $bank->name . ' only holds GH₵ ' . number_format((float) $bank->total, 2)
                 . ' — it cannot pay out GH₵ ' . number_format(-$amount, 2) . '. Fund it from a bank first.']);
         }
-        if ($amount < 0 && $bank->isWallet() && $balance < $bank->awaitingApproval() - 0.004) {
+        if (! $allowShort && $amount < 0 && $bank->isWallet() && $balance < $bank->awaitingApproval() - 0.004) {
             // MoMo from receipts not yet approved by the Finance Manager / a Director is held back.
             throw ValidationException::withMessages([$errorField ?? 'amount' => $bank->name . ' holds GH₵ ' . number_format((float) $bank->total, 2)
                 . ', but GH₵ ' . number_format($bank->awaitingApproval(), 2) . ' of it is from receipts not yet approved — only GH₵ '
