@@ -28,8 +28,24 @@
       .sp-table tr.sub td.sticky-col { background: #f8fafc; }
       .sp-table tfoot tr.grand td { font-weight: 800; border-top: 3px double #6366f1; }
       /* payment cards */
-      .pc-list { display: grid; gap: 1rem; }
-      .pc { border: 1px solid #e5e7eb; border-radius: .75rem; padding: 1rem 1.1rem; background: #fff; }
+      .pc-list { display: grid; gap: .5rem; }
+      .pc { border: 1px solid #e5e7eb; border-radius: .75rem; background: #fff; overflow: hidden; }
+      .pc-body { padding: .25rem 1.1rem 1rem; border-top: 1px solid #f1f5f9; }
+      .pc-body .pc-title { display: none; }   /* the summary line above already says it */
+      .pc-sum, .sp-fold-head { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .6rem; border: 0; background: transparent; text-align: left; cursor: pointer; }
+      .pc-sum { padding: .65rem 1rem; font-size: .9rem; }
+      .pc-sum:hover, .sp-fold-head:hover { background: #f8fafc; }
+      .pc-chev { font-size: 1.25rem; color: #6b7280; transition: transform .15s; }
+      .pc-sum:not(.collapsed) .pc-chev, .sp-fold-head:not(.collapsed) .pc-chev { transform: rotate(90deg); }
+      .pc-sum-name { font-weight: 700; color: #1f2937; }
+      .pc-sum-date { color: #6b7280; font-size: .8rem; }
+      .pc-sum-figs { margin-left: auto; display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+      .pc-sum-figs em { font-style: normal; font-weight: 400; color: #6b7280; font-size: .75rem; margin-right: .2rem; }
+      .pc-sum-bar { flex-basis: 100%; height: 4px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+      .pc-sum-bar span { display: block; height: 100%; background: #22c55e; }
+      .pc-sum:not(.collapsed) .pc-sum-bar { display: none; }
+      .sp-fold-head { padding: .75rem 1rem; font-weight: 600; }
+      .sp-fold-figs { margin-left: auto; font-weight: 400; font-size: .8rem; color: #4b5563; }
       .pc-open { border-color: #86efac; box-shadow: 0 0 0 3px rgba(34,197,94,.08); }
       .pc-closed { background: #fcfcfd; }
       .pc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
@@ -203,12 +219,17 @@
               @endif
           </div>
           <div class="card-body">
-              <div class="small text-muted mb-3">Money is released into a payment when salaries are funded: reserved in the salary bank(s), and for MoMo in the wallet (already there, or moved in from a bank). It leaves the account as salaries are approved on the pay list; what is not used is released back at close. Open payments first.</div>
+              <div class="small text-muted mb-3">Money is released into a payment when salaries are funded: reserved in the salary bank(s), and for MoMo in the wallet (already there, or moved in from a bank). It leaves the account as salaries are approved on the pay list; what is not used is released back at close. Open payments first; click a payment to see its card.</div>
               @if($r['runs']->isEmpty())
                   <div class="text-muted small">No payments yet for {{ $month->format('F Y') }}.{{ collect($cols)->firstWhere('key', 'before') ? ' Salaries approved before payments were tracked are shown as "Before payment runs".' : '' }}</div>
               @else
-                  <div class="pc-list">
-                      @foreach($r['runs']->sortByDesc(fn ($x) => [$x->status === 'open' ? 1 : 0, $x->number]) as $run)
+                  @php
+                      $pcRuns = $r['runs']->sortByDesc(fn ($x) => [$x->status === 'open' ? 1 : 0, $x->number])->values();
+                      // One payment open at a time: the newest open one to start with (or the newest, if all are closed).
+                      $pcShow = optional($pcRuns->firstWhere('status', 'open') ?? $pcRuns->first())->id;
+                  @endphp
+                  <div class="pc-list" id="pcList">
+                      @foreach($pcRuns as $run)
                           @php
                               $paid = $t['paid'][(string) $run->id] ?? 0; $f = $r['funds'][(string) $run->id] ?? null;
                               $funded = \App\Support\SalaryFunding::isFunded($run);
@@ -218,7 +239,32 @@
                               $runChannels = \App\Support\SalaryFunding::channelsOf($run);
                               $cd = \App\Support\SalaryFunding::card($run);
                           @endphp
-                          <div class="pc {{ $cd['open'] ? 'pc-open' : 'pc-closed' }}" data-run="{{ $run->id }}">
+                          <div class="pc {{ $cd['open'] ? 'pc-open' : 'pc-closed' }}" data-run="{{ $run->id }}" id="payment-{{ $run->number }}">
+                              {{-- Always visible: one line that says it all; click to open the card (and close the other) --}}
+                              <button type="button" class="pc-sum {{ $run->id === $pcShow ? '' : 'collapsed' }}" data-bs-toggle="collapse" data-bs-target="#pcBody{{ $run->id }}"
+                                      aria-expanded="{{ $run->id === $pcShow ? 'true' : 'false' }}" aria-controls="pcBody{{ $run->id }}" data-hash="payment-{{ $run->number }}">
+                                  <i class="bx bx-chevron-right pc-chev"></i>
+                                  <span class="pc-sum-name">Payment {{ $run->number }}</span>
+                                  @foreach($cd['channels'] as $ck => $c)<span class="pc-chip pc-{{ $ck }}">{{ $c['label'] }}</span>@endforeach
+                                  <span class="badge {{ $cd['open'] ? 'bg-success' : 'bg-label-secondary' }}">{{ $cd['open'] ? 'Open' : 'Closed' }}</span>
+                                  <span class="pc-sum-date">{{ \Carbon\Carbon::parse($run->run_date)->format('d M') }}</span>
+                                  <span class="pc-sum-figs">
+                                      <span><em>Released</em> {{ $funded ? $money($cd['released']) : '—' }}</span>
+                                      <span><em>Paid</em> {{ $money($cd['paid']) }}</span>
+                                      @if($cd['open'])
+                                          <span class="{{ $cd['left'] < 0 ? 'neg' : '' }}"><em>Left</em> {{ $money($cd['left']) }}</span>
+                                      @else
+                                          <span><em>Back</em> {{ $money($cd['back'] + $cd['carried_out']) }}</span>
+                                      @endif
+                                      @if($cd['bank_reported'] !== null)
+                                          @if(abs($cd['bank_diff']) < 0.005)<span class="text-success" title="Bank statement agrees"><i class="bx bx-check-circle"></i></span>
+                                          @else<span class="neg" title="Bank statement differs by {{ $money($cd['bank_diff']) }}"><i class="bx bx-error-circle"></i></span>@endif
+                                      @endif
+                                  </span>
+                                  @if($funded)<span class="pc-sum-bar" title="{{ $cd['pct'] }}% paid out"><span style="width:{{ $cd['pct'] }}%"></span></span>@endif
+                              </button>
+                              <div class="collapse {{ $run->id === $pcShow ? 'show' : '' }}" id="pcBody{{ $run->id }}" data-bs-parent="#pcList">
+                              <div class="pc-body">
                               {{-- 1 · Which payment, what is in it, open or closed --}}
                               <div class="pc-head">
                                   <div>
@@ -349,6 +395,8 @@
                                       <button class="btn btn-sm btn-primary w-100" type="submit">Save</button>
                                   </form>
                               @endif
+                              </div>
+                              </div>
                           </div>
                       @endforeach
                   </div>
@@ -358,7 +406,12 @@
 
       {{-- The report, in the layout of the old sheet --}}
       <div class="card sp-card mb-3">
-          <div class="card-header">Payment report <span class="small text-muted fw-normal">· Bank salaries by bank, MoMo salaries by field office. Click a staff count for who is in it, a payment or paid amount for that payment carried on from the ones before (brought forward, paid, outstanding)</span></div>
+          <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldReport" aria-expanded="false">
+              <i class="bx bx-chevron-right pc-chev"></i> Payment report
+              <span class="sp-fold-figs">Total salaries <strong>{{ $money($t['owed']) }}</strong> · Outstanding: Bank <strong>{{ $money($t['channels']['bank']['outstanding']) }}</strong> · MoMo <strong>{{ $money($t['channels']['momo']['outstanding']) }}</strong> · All <strong>{{ $money($t['outstanding']) }}</strong></span>
+          </button>
+          <div class="collapse sp-fold" id="foldReport">
+          <div class="small text-muted px-3 pt-2">Bank salaries by bank, MoMo salaries by field office. Click a staff count for who is in it, a payment or paid amount for that payment carried on from the ones before (brought forward, paid, outstanding).</div>
           <div class="table-responsive">
               <table class="table table-sm table-bordered sp-table mb-0" id="spReport">
                   <thead>
@@ -456,12 +509,17 @@
                   </tfoot>
               </table>
           </div>
+          </div>
       </div>
 
       <div class="row g-3 mb-3">
-          <div class="col-lg-4">
-              <div class="card sp-card h-100">
-                  <div class="card-header">Where the outstanding is</div>
+          <div class="col-12">
+              <div class="card sp-card">
+                  <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldOutstanding" aria-expanded="false">
+                      <i class="bx bx-chevron-right pc-chev"></i> Where the outstanding is
+                      <span class="sp-fold-figs">Outstanding <strong>{{ $money($t['outstanding']) }}</strong> · not yet paid {{ $money($b['not_paid']) }} · on hold {{ $money($b['held']) }} · top-ups {{ $money($b['topups']) }}</span>
+                  </button>
+                  <div class="collapse sp-fold" id="foldOutstanding">
                   <table class="table table-sm mb-0 sp-table" id="spBreakdown">
                       <tr><td>Not yet paid (pending)</td><td class="num">{{ $money($b['not_paid']) }}</td></tr>
                       <tr><td>On hold</td><td class="num">{{ $money($b['held']) }}</td></tr>
@@ -473,14 +531,22 @@
                       @endif
                       <tr class="fw-bold"><td>Outstanding</td><td class="num">{{ $money($t['outstanding']) }}</td></tr>
                   </table>
+                  </div>
               </div>
           </div>
-          <div class="col-lg-8">
-              <div class="card sp-card h-100">
-                  <div class="card-header d-flex justify-content-between align-items-center">
-                      <span>Changed after payment</span>
-                      <span class="small text-muted fw-normal">net now vs what was paid</span>
-                  </div>
+          <div class="col-12">
+              <div class="card sp-card">
+                  <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldChanged" aria-expanded="false">
+                      <i class="bx bx-chevron-right pc-chev"></i> Changed after payment
+                      <span class="sp-fold-figs">
+                          @if($r['changed']->isEmpty()) none
+                          @else {{ $r['changed']->count() }} {{ $r['changed']->count() === 1 ? 'salary' : 'salaries' }} · owed {{ $money($b['owed_after_change']) }} · overpaid {{ $money(abs($b['overpaid_after_change'])) }}
+                              @if($owedChanges->isNotEmpty())<span class="badge bg-warning text-dark ms-1"><i class="bx bx-error"></i> {{ $owedChanges->count() }} to pay</span>@endif
+                          @endif
+                      </span>
+                  </button>
+                  <div class="collapse sp-fold" id="foldChanged">
+                  <div class="small text-muted px-3 pt-2">Net now vs what was paid.</div>
                   @if($r['changed']->isEmpty())
                       <div class="card-body text-muted small">No salary changed after it was paid.</div>
                   @else
@@ -523,6 +589,7 @@
                           @endif
                       </form>
                   @endif
+                  </div>
               </div>
           </div>
       </div>
@@ -702,6 +769,36 @@
           var se = document.getElementById('spPeopleSearch');
           se.addEventListener('input', function () { state.search = se.value; var pos = se.selectionStart; renderPeople(); var n = document.getElementById('spPeopleSearch'); n.focus(); n.setSelectionRange(pos, pos); });
       }
+
+      // ---- Payments: one open at a time; #payment-N opens that one; the address follows the open payment.
+      (function () {
+          var m = location.hash.match(/^#payment-(\d+)$/);
+          if (m) {
+              var btn = document.querySelector('.pc-sum[data-hash="payment-' + m[1] + '"]');
+              if (btn && window.bootstrap) {
+                  bootstrap.Collapse.getOrCreateInstance(document.querySelector(btn.dataset.bsTarget), {parent: '#pcList', toggle: false}).show();
+                  setTimeout(function () { btn.scrollIntoView({block: 'start', behavior: 'smooth'}); }, 250);
+              }
+          }
+          document.querySelectorAll('#pcList .collapse').forEach(function (c) {
+              c.addEventListener('shown.bs.collapse', function () {
+                  var b = document.querySelector('.pc-sum[data-bs-target="#' + c.id + '"]');
+                  if (b && history.replaceState) { history.replaceState(null, '', '#' + b.dataset.hash); }
+              });
+          });
+      })();
+
+      // ---- Report tables: closed until clicked; each remembers being left open (this browser only).
+      document.querySelectorAll('.sp-fold').forEach(function (c) {
+          var key = 'sp-fold-' + c.id;
+          try {
+              if (localStorage.getItem(key) === '1' && window.bootstrap) {
+                  bootstrap.Collapse.getOrCreateInstance(c, {toggle: false}).show();
+              }
+          } catch (e) {}
+          c.addEventListener('shown.bs.collapse', function () { try { localStorage.setItem(key, '1'); } catch (e) {} });
+          c.addEventListener('hidden.bs.collapse', function () { try { localStorage.removeItem(key); } catch (e) {} });
+      });
 
       document.querySelectorAll('.sp-open').forEach(function (a) {
           a.addEventListener('click', function (e) { e.preventDefault(); openPeople(a.dataset.title, a.dataset.q); });

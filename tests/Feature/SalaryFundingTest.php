@@ -463,6 +463,22 @@ class SalaryFundingTest extends TestCase
             ->assertSee('already in the wallet')->assertSee('Ecobank → MoMo Wallet')->assertSee('#GCB-SAL-1');
     }
 
+    public function test_only_the_open_payment_starts_expanded_and_report_tables_start_folded(): void
+    {
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 100]]);
+        $this->post(route('salary-payments.close', DB::table('payment_runs')->value('id')));
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 200]]);
+        $open = DB::table('payment_runs')->where('status', 'open')->first();
+
+        $html = $this->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()->getContent();
+        $this->assertStringContainsString('id="pcBody' . $open->id . '" data-bs-parent="#pcList"', $html);
+        $this->assertSame(1, substr_count($html, 'class="collapse show" id="pcBody'));
+        $this->assertStringContainsString('class="collapse show" id="pcBody' . $open->id . '"', $html);
+        foreach (['foldReport', 'foldOutstanding', 'foldChanged'] as $fold) {
+            $this->assertStringContainsString('class="collapse sp-fold" id="' . $fold . '"', $html);
+        }
+    }
+
     public function test_salary_payments_links_to_the_salaries_page_of_the_same_month(): void
     {
         $this->actingAs($this->fm)->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
