@@ -377,6 +377,7 @@ Route::get('salaries/employees-data', [SalaryController::class, 'employeesData']
 Route::get('salaries-report', [SalaryReportController::class, 'index'])->name('salaries.report');
 Route::get('salary-payments', [PaymentRunController::class, 'index'])->name('salary-payments.index');
 Route::get('salary-payments/cell', [PaymentRunController::class, 'cell'])->name('salary-payments.cell');
+Route::get('salary-payments/people', [PaymentRunController::class, 'people'])->name('salary-payments.people');
 Route::get('salary-payments/export', [PaymentRunController::class, 'export'])->name('salary-payments.export');
 Route::post('salary-payments/runs', [PaymentRunController::class, 'start'])->name('salary-payments.start');
 Route::put('salary-payments/runs/{run}', [PaymentRunController::class, 'update'])->whereNumber('run')->name('salary-payments.update');

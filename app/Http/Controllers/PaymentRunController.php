@@ -46,7 +46,8 @@ class PaymentRunController extends Controller
         $this->authorizeView();
         $month = $this->monthFrom($request);
         $report = PaymentRuns::report($month);
-        $months = DB::table('salaries')->selectRaw('DISTINCT DATE_FORMAT(salary_month, "%Y-%m") as ym')
+        $ymSql = DB::getDriverName() === 'sqlite' ? "strftime('%Y-%m', salary_month)" : 'DATE_FORMAT(salary_month, "%Y-%m")';
+        $months = DB::table('salaries')->selectRaw("DISTINCT {$ymSql} as ym")
             ->whereNotNull('salary_month')->where('salary_month', '>', '2000-01-01')->orderByDesc('ym')->limit(36)->pluck('ym');
         $canManage = Auth::user()->canDo('payroll.pay');
 
@@ -149,6 +150,43 @@ class PaymentRunController extends Controller
             'total' => round($people->sum('amount'), 2),
             'people' => $people->map(fn ($p) => [
                 'employee_id' => $p->employee_id, 'name' => $p->name ?? 'Unknown', 'kind' => $p->kind, 'amount' => round((float) $p->amount, 2),
+            ])->values(),
+        ]);
+    }
+
+    /**
+     * The people behind a number: a summary card (paid, outstanding, hold, total), a staff
+     * count in the report, or a field office. Each with client, shift and how they are paid,
+     * and totals per bank and for MoMo.
+     */
+    public function people(Request $request)
+    {
+        $this->authorizeView();
+        $month = $this->monthFrom($request);
+        $row = in_array($request->input('row'), [PaymentRuns::ROW_MAIN, PaymentRuns::ROW_HOLD, PaymentRuns::ROW_TOPUP], true) ? $request->input('row') : null;
+        $filter = in_array($request->input('filter'), ['paid', 'outstanding'], true) ? $request->input('filter') : null;
+        $f = $request->input('field');
+        $field = $f === 'none' ? 'none' : (is_numeric($f) ? (int) $f : null);
+
+        $people = PaymentRuns::people($month, $field, $row, $filter);
+        $rows = [];
+        foreach ([PaymentRuns::ROW_MAIN, PaymentRuns::ROW_HOLD, PaymentRuns::ROW_TOPUP] as $rk) {
+            $in = $people->where('row', $rk);
+            $rows[$rk] = ['staff' => $in->count(), 'net' => round($in->sum('net'), 2), 'paid' => round($in->sum('paid'), 2), 'outstanding' => round($in->sum('outstanding'), 2)];
+        }
+
+        return response()->json([
+            'count' => $people->count(),
+            'net' => round($people->sum('net'), 2),
+            'paid' => round($people->sum('paid'), 2),
+            'outstanding' => round($people->sum('outstanding'), 2),
+            'rows' => $rows,
+            'channels' => PaymentRuns::channels($people),
+            'people' => $people->map(fn ($p) => [
+                'id' => $p->id, 'employee_id' => $p->employee_id, 'name' => $p->name ?? 'Unknown', 'row' => $p->row, 'kind' => $p->kind,
+                'status' => $p->status, 'net' => $p->net, 'paid' => $p->paid, 'outstanding' => $p->outstanding,
+                'client' => $p->client, 'shift' => $p->shift, 'office' => $p->office,
+                'channel' => $p->channel, 'bank_id' => $p->bank_id ? (int) $p->bank_id : null, 'bank' => $p->channel === 'bank' ? ($p->bank_name ?: 'Bank not set') : 'MoMo',
             ])->values(),
         ]);
     }

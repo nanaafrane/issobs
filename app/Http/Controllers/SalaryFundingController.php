@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Accounts > Fund salaries: pay salary money out of one or more accounts. It opens (or adds
- * to) the month's Bank or MoMo salary payment, which approvals then draw on.
+ * Accounts > Fund salaries. Bank: choose the bank(s) already holding the salary money. MoMo:
+ * send money from bank(s) into the wallet (a transfer). Either opens (or adds to) the month's
+ * Bank or MoMo salary payment, which the pay list then draws on.
  */
 class SalaryFundingController extends Controller
 {
@@ -33,7 +34,10 @@ class SalaryFundingController extends Controller
         $channel = $request->input('channel') === 'momo' ? 'momo' : 'bank';
         $m = $request->input('month');
         $month = PaymentRuns::month(is_string($m) && preg_match('/^\d{4}-\d{2}$/', $m) ? $m . '-01' : (DB::table('salaries')->max('salary_month') ?: now()->toDateString()));
-        $sources = ['bank' => SalaryFunding::sources('bank'), 'momo' => SalaryFunding::sources('momo')];
+        // Bank: the salary banks themselves. MoMo: the banks money is sent from, plus the wallet.
+        $sources = ['bank' => SalaryFunding::sources('bank'), 'momo' => SalaryFunding::walletSources()];
+        $wallets = SalaryFunding::wallets();
+        $bankNeeds = SalaryFunding::bankNeeds($month);
 
         // What the month still needs, per channel: pending net salaries.
         $need = [];
@@ -51,7 +55,7 @@ class SalaryFundingController extends Controller
             ];
         }
 
-        return view('salaries.funding_create', compact('channel', 'month', 'sources', 'need'));
+        return view('salaries.funding_create', compact('channel', 'month', 'sources', 'need', 'wallets', 'bankNeeds'));
     }
 
     public function store(Request $request, SubmissionGuard $guard)
@@ -64,17 +68,18 @@ class SalaryFundingController extends Controller
             'notes' => ['nullable', 'string', 'max:200'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.bank_id' => ['nullable', 'integer'],
-            'lines.*.method' => ['nullable', 'string'],
+            'wallet_id' => ['nullable', 'integer'],
             'lines.*.reference' => ['nullable', 'string', 'max:60'],
             'lines.*.amount' => ['nullable', 'numeric', 'min:0'],
-        ], ['lines.required' => 'Add the account(s) the money is paid from.']);
+        ], ['lines.required' => 'Add the bank(s) the money comes from.']);
 
         return $guard->once($request, 'salary_funding', function () use ($data) {
-            $run = SalaryFunding::fund($data['month'] . '-01', $data['channel'], $data['lines'], $data['payment_date'], $data['notes'] ?? null);
+            $run = SalaryFunding::fund($data['month'] . '-01', $data['channel'], $data['lines'], $data['payment_date'], $data['notes'] ?? null,
+                isset($data['wallet_id']) ? (int) $data['wallet_id'] : null);
             $total = array_sum(array_map(fn ($l) => (float) ($l['amount'] ?? 0), $data['lines']));
 
             return redirect()->route('salary-payments.index', ['month' => $data['month']])
-                ->with('success', 'GH₵ ' . number_format($total, 2) . ' paid out for ' . SalaryFunding::CHANNELS[$data['channel']] . ' salaries: '
+                ->with('success', 'GH₵ ' . number_format($total, 2) . ($data['channel'] === 'momo' ? ' sent to the MoMo wallet' : ' set to pay from the bank') . ' for ' . SalaryFunding::CHANNELS[$data['channel']] . ' salaries: '
                     . PaymentRuns::label($run) . ' now has GH₵ ' . number_format(SalaryFunding::left($run), 2) . ' to approve against.');
         });
     }

@@ -14,9 +14,11 @@
 
     @section('content')
     @php
-        $old = old('lines', [['bank_id' => '', 'method' => $channel === 'momo' ? 'momo' : 'cheque', 'reference' => '', 'amount' => '']]);
+        $old = old('lines', [['bank_id' => '', 'reference' => '', 'amount' => '']]);
         $chSel = old('channel', $channel);
         $sourcesJs = collect($sources)->map(fn ($list) => $list->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2)])->values());
+        $walletsJs = $wallets->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2)])->values();
+        $walletSel = old('wallet_id', $wallets->count() === 1 ? $wallets->first()->id : '');
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
         <x-back-link :href="route('salary-payments.index', ['month' => \Carbon\Carbon::parse($month)->format('Y-m')])" label="Salary payments" />
@@ -26,7 +28,6 @@
             <a href="{{ route('money.payments.create') }}" class="btn btn-outline-primary">Other payment (supplier, charges, …)</a>
             <span class="btn btn-primary">Fund salaries</span>
         </div>
-        <p class="text-muted small mb-3">Pay the salary money out of Accounts. It opens the month's salary payment, and the Bank / MoMo pages approve guards against it.</p>
 
         @include('flash-messages')
         @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
@@ -50,33 +51,82 @@
                         </div>
                     </div>
                     <div class="col-sm-4">
-                        <label class="form-label small mb-1">Date paid out</label>
+                        <label class="form-label small mb-1">Date</label>
                         <input type="date" name="payment_date" class="form-control" value="{{ old('payment_date', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required>
                     </div>
                 </div>
                 @foreach($need as $ck => $n)
-                    <div class="sf-need mt-3 small sf-need-{{ $ck }}" @if($chSel !== $ck) style="display:none" @endif>
+                    <div class="sf-need mt-3 small sf-ch sf-ch-{{ $ck }}" @if($chSel !== $ck) style="display:none" @endif>
                         <strong>{{ \App\Support\SalaryFunding::CHANNELS[$ck] }} salaries, {{ $month->format('F Y') }}:</strong>
                         pending net salaries <strong>GH₵ {{ number_format($n['pending'], 2) }}</strong>
                         @if($n['run']) · <strong>GH₵ {{ number_format($n['left'], 2) }}</strong> already left in {{ $n['run'] }} (this adds to it) @endif
                         @if($n['carry'] > 0) · <strong>GH₵ {{ number_format($n['carry'], 2) }}</strong> carried from an earlier payment joins it @endif
-                        @if($ck === 'momo')<div class="text-muted mt-1">MoMo salaries are paid from the company MoMo wallet. Fund the wallet first in <a href="{{ route('money.transfers.create') }}">Transfers / fund cash</a>.</div>@endif
+                        <div class="text-muted mt-1">
+                            @if($ck === 'bank')
+                                The salary money is already in the bank(s): choose which bank pays and how much this payment uses. No cheque or cash is involved.
+                                To put money into a salary bank, use <a href="{{ route('money.transfers.create') }}">Money › Transfers</a>.
+                            @else
+                                Choose the bank account(s) the money is sent from. Each line is recorded as a transfer into the MoMo wallet
+                                (it shows under <a href="{{ route('money.transfers') }}">Money › Transfers</a>), and the wallet then pays the salaries.
+                            @endif
+                        </div>
                     </div>
                 @endforeach
             </div></div>
 
+            {{-- Bank: what each salary bank has to pay, next to what it holds --}}
+            <div class="card mb-3 sf-ch sf-ch-bank" @if($chSel !== 'bank') style="display:none" @endif>
+                <div class="card-header py-2"><strong>Salary banks</strong> <span class="text-muted small">· pending salaries of staff paid into each bank</span></div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 align-middle" id="sfBankNeeds">
+                        <thead><tr><th>Bank</th><th class="sf-num">Staff pending</th><th class="sf-num">Pending net (GH₵)</th><th class="sf-num">Balance (GH₵)</th><th class="sf-num">Short by</th><th></th></tr></thead>
+                        <tbody>
+                        @forelse($bankNeeds as $bn)
+                            @php $short = max(0, $bn->pending - $bn->balance); @endphp
+                            <tr>
+                                <td>{{ $bn->name }}</td>
+                                <td class="sf-num">{{ number_format($bn->staff) }}</td>
+                                <td class="sf-num">{{ number_format($bn->pending, 2) }}</td>
+                                <td class="sf-num">{{ number_format($bn->balance, 2) }}</td>
+                                <td class="sf-num {{ $short > 0 ? 'text-danger' : 'text-muted' }}">{{ $short > 0 ? number_format($short, 2) : '–' }}</td>
+                                <td class="text-end">@if($bn->pending > 0)<a href="#" class="btn btn-sm btn-outline-primary py-0 sf-use" data-bank="{{ $bn->id }}" data-amount="{{ $bn->pending }}">Use</a>@endif</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="text-muted small">No bank account set up.</td></tr>
+                        @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {{-- MoMo: the wallet the money goes into --}}
+            <div class="card mb-3 sf-ch sf-ch-momo" @if($chSel !== 'momo') style="display:none" @endif>
+                <div class="card-body row g-3 align-items-end">
+                    <div class="col-sm-5">
+                        <label class="form-label small mb-1">Into MoMo wallet</label>
+                        <select name="wallet_id" id="sfWallet" class="form-select">
+                            @if($wallets->count() !== 1)<option value="">{{ $wallets->isEmpty() ? 'No MoMo wallet set up' : 'Choose wallet…' }}</option>@endif
+                            @foreach($wallets as $w)
+                                <option value="{{ $w->id }}" @selected((string) $walletSel === (string) $w->id)>{{ $w->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-sm-7 small text-muted" id="sfWalletBal"></div>
+                </div>
+            </div>
+
             <div class="card mb-3">
-                <div class="card-header py-2"><strong>Paid from</strong> <span class="text-muted small">· one line per account (several cheques are fine)</span></div>
+                <div class="card-header py-2"><strong class="sf-ch sf-ch-bank" @if($chSel !== 'bank') style="display:none" @endif>Paid from bank</strong><strong class="sf-ch sf-ch-momo" @if($chSel !== 'momo') style="display:none" @endif>Sent from bank into the wallet</strong>
+                    <span class="text-muted small">· one line per bank</span></div>
                 <div class="table-responsive">
                     <table class="table table-sm mb-0 align-middle" id="lines">
-                        <thead><tr><th style="width:34%">Account</th><th style="width:16%">Method</th><th>Cheque no. / reference</th><th class="sf-num" style="width:18%">Amount (GH₵)</th><th></th></tr></thead>
+                        <thead><tr><th style="width:38%">Bank</th><th>Reference <span class="text-muted fw-normal">(optional)</span></th><th class="sf-num" style="width:20%">Amount (GH₵)</th><th></th></tr></thead>
                         <tbody>
                         @foreach($old as $i => $l)
                             <tr class="sf-line">
                                 <td><select name="lines[{{ $i }}][bank_id]" class="form-select form-select-sm sf-bank" data-value="{{ $l['bank_id'] ?? '' }}"></select><div class="small text-muted sf-bal"></div></td>
-                                <td><select name="lines[{{ $i }}][method]" class="form-select form-select-sm sf-method" data-value="{{ $l['method'] ?? '' }}"></select></td>
-                                <td><input type="text" name="lines[{{ $i }}][reference]" class="form-control form-control-sm" value="{{ $l['reference'] ?? '' }}" maxlength="60"></td>
-                                <td><input type="number" step="0.01" min="0" name="lines[{{ $i }}][amount]" class="form-control form-control-sm sf-num sf-amt" value="{{ $l['amount'] ?? '' }}"></td>
+                                <td><input type="text" name="lines[{{ $i }}][reference]" class="form-control form-control-sm sf-ref" value="{{ $l['reference'] ?? '' }}" maxlength="60"></td>
+                                <td><input type="number" step="0.01" min="0" name="lines[{{ $i }}][amount]" class="form-control form-control-sm sf-num sf-amt" value="{{ $l['amount'] ?? '' }}"><div class="small text-danger sf-short"></div></td>
                                 <td class="text-end"><button type="button" class="btn btn-sm btn-link text-danger sf-del" title="Remove">&times;</button></td>
                             </tr>
                         @endforeach
@@ -84,13 +134,13 @@
                     </table>
                 </div>
                 <div class="card-body py-2 d-flex flex-wrap align-items-center gap-3">
-                    <a type="button" class="btn btn-sm btn-outline-secondary" id="sfAdd"><i class="bx bx-plus"></i> Add account</a>
+                    <a type="button" class="btn btn-sm btn-outline-secondary" id="sfAdd"><i class="bx bx-plus"></i> Add bank</a>
                     <input type="text" name="notes" class="form-control form-control-sm" style="max-width:320px" placeholder="Note (optional)" value="{{ old('notes') }}">
-                    <div class="ms-auto text-end"><div class="small text-muted">Total paid out</div><div class="sf-total">GH₵ <span id="sfTotal">0.00</span></div></div>
+                    <div class="ms-auto text-end"><div class="small text-muted">Total for this payment</div><div class="sf-total">GH₵ <span id="sfTotal">0.00</span></div></div>
                 </div>
             </div>
 
-            <button type="submit" class="btn btn-primary" onclick="return confirm('Pay this money out for salaries? Each line is recorded as a salaries payment from its account.')"><i class="bx bx-check me-1"></i>Fund payment</button>
+            <button type="submit" class="btn btn-primary" id="sfSubmit"><i class="bx bx-check me-1"></i>Fund payment</button>
         </form>
     </div>
     @endsection
@@ -99,54 +149,90 @@
     <script>
     (function () {
         var sources = @json($sourcesJs);
-        var methods = { bank: [['cheque', 'Cheque'], ['transfer', 'Bank transfer']], momo: [['momo', 'Mobile money']] };
+        var wallets = @json($walletsJs);
         var form = document.getElementById('fundForm');
         var body = document.querySelector('#lines tbody');
-        var fmt = function (n) { return n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+        var walletSel = document.getElementById('sfWallet');
+        var fmt = function (n) { return Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
         var channel = function () { return (form.querySelector('[name=channel]:checked') || {}).value || 'bank'; };
+        var wallet = function () { return wallets.find(function (w) { return String(w.id) === String(walletSel.value); }); };
+        // MoMo lines: the bank accounts, plus the chosen wallet itself (money already in it).
+        var list = function () {
+            if (channel() !== 'momo') { return sources.bank; }
+            var w = wallet();
+            return w ? sources.momo.concat([{ id: w.id, name: w.name + ' (already in the wallet)', balance: w.balance }]) : sources.momo;
+        };
+        var find = function (id) { return list().find(function (x) { return String(x.id) === String(id); }); };
 
         function fill(tr) {
-            var ch = channel(), bank = tr.querySelector('.sf-bank'), method = tr.querySelector('.sf-method');
-            var keepB = bank.value || bank.dataset.value, keepM = method.value || method.dataset.value;
-            bank.innerHTML = '<option value="">' + (sources[ch].length ? 'Choose account…' : (ch === 'momo' ? 'No MoMo wallet set up' : 'No bank account')) + '</option>'
-                + sources[ch].map(function (b) { return '<option value="' + b.id + '">' + b.name + '</option>'; }).join('');
-            bank.value = sources[ch].some(function (b) { return String(b.id) === String(keepB); }) ? keepB : '';
-            method.innerHTML = methods[ch].map(function (m) { return '<option value="' + m[0] + '">' + m[1] + '</option>'; }).join('');
-            method.value = methods[ch].some(function (m) { return m[0] === keepM; }) ? keepM : methods[ch][0][0];
-            bal(tr);
+            var bank = tr.querySelector('.sf-bank'), keep = bank.value || bank.dataset.value, l = list();
+            bank.innerHTML = '<option value="">' + (l.length ? 'Choose bank…' : 'No bank account set up') + '</option>'
+                + l.map(function (b) { return '<option value="' + b.id + '">' + b.name + '</option>'; }).join('');
+            bank.value = l.some(function (b) { return String(b.id) === String(keep); }) ? keep : '';
+            tr.querySelector('.sf-ref').placeholder = channel() === 'momo' ? 'Transfer reference' : 'Bank batch / instruction no.';
+            check(tr);
         }
-        function bal(tr) {
-            var id = tr.querySelector('.sf-bank').value, b = sources[channel()].find(function (x) { return String(x.id) === String(id); });
+        function check(tr) {
+            var b = find(tr.querySelector('.sf-bank').value), amt = parseFloat(tr.querySelector('.sf-amt').value || 0);
             tr.querySelector('.sf-bal').textContent = b ? 'Balance GH₵ ' + fmt(b.balance) : '';
+            tr.querySelector('.sf-short').textContent = b && amt - b.balance > 0.004
+                ? 'Only GH₵ ' + fmt(b.balance) + ' in ' + b.name.replace(' (already in the wallet)', '') + ': move money in first.' : '';
         }
         function total() {
             var t = 0; body.querySelectorAll('.sf-amt').forEach(function (i) { t += parseFloat(i.value || 0); });
             document.getElementById('sfTotal').textContent = fmt(t);
+            return t;
         }
         function renumber() {
             body.querySelectorAll('tr.sf-line').forEach(function (tr, i) {
                 tr.querySelectorAll('[name]').forEach(function (el) { el.name = el.name.replace(/lines\[\d+\]/, 'lines[' + i + ']'); });
             });
         }
+        function addLine() {
+            var tr = body.querySelector('tr.sf-line').cloneNode(true);
+            tr.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+            tr.querySelectorAll('select').forEach(function (s) { s.dataset.value = ''; s.value = ''; });
+            body.appendChild(tr); renumber(); fill(tr); total();
+            return tr;
+        }
+        function showChannel() {
+            document.querySelectorAll('.sf-ch').forEach(function (d) { d.style.display = d.classList.contains('sf-ch-' + channel()) ? '' : 'none'; });
+            body.querySelectorAll('tr.sf-line').forEach(fill);
+            walletBal();
+        }
+        function walletBal() {
+            var w = wallet();
+            document.getElementById('sfWalletBal').textContent = w ? w.name + ' holds GH₵ ' + fmt(w.balance) + ' now.' : '';
+        }
+
         body.querySelectorAll('tr.sf-line').forEach(fill);
-        form.querySelectorAll('[name=channel]').forEach(function (r) {
-            r.addEventListener('change', function () {
-                body.querySelectorAll('tr.sf-line').forEach(fill);
-                document.querySelectorAll('.sf-need').forEach(function (d) { d.style.display = d.classList.contains('sf-need-' + channel()) ? '' : 'none'; });
-            });
-        });
-        body.addEventListener('change', function (e) { if (e.target.matches('.sf-bank')) { bal(e.target.closest('tr')); } });
-        body.addEventListener('input', function (e) { if (e.target.matches('.sf-amt')) { total(); } });
+        form.querySelectorAll('[name=channel]').forEach(function (r) { r.addEventListener('change', showChannel); });
+        if (walletSel) { walletSel.addEventListener('change', function () { body.querySelectorAll('tr.sf-line').forEach(fill); walletBal(); }); }
+        body.addEventListener('change', function (e) { if (e.target.matches('.sf-bank')) { check(e.target.closest('tr')); } });
+        body.addEventListener('input', function (e) { if (e.target.matches('.sf-amt')) { check(e.target.closest('tr')); total(); } });
         body.addEventListener('click', function (e) {
             if (e.target.matches('.sf-del') && body.querySelectorAll('tr.sf-line').length > 1) { e.target.closest('tr').remove(); renumber(); total(); }
         });
-        document.getElementById('sfAdd').addEventListener('click', function () {
-            var tr = body.querySelector('tr.sf-line').cloneNode(true);
-            tr.querySelectorAll('input').forEach(function (i) { i.value = ''; });
-            tr.querySelectorAll('select').forEach(function (s) { s.dataset.value = ''; });
-            body.appendChild(tr); renumber(); fill(tr); total();
+        document.getElementById('sfAdd').addEventListener('click', addLine);
+        // "Use" on a salary bank: put it on a line with what it can pay.
+        document.querySelectorAll('.sf-use').forEach(function (a) {
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                var tr = Array.prototype.find.call(body.querySelectorAll('tr.sf-line'), function (r) { return r.querySelector('.sf-bank').value === a.dataset.bank; })
+                    || Array.prototype.find.call(body.querySelectorAll('tr.sf-line'), function (r) { return !r.querySelector('.sf-bank').value; })
+                    || addLine();
+                tr.querySelector('.sf-bank').value = a.dataset.bank;
+                tr.querySelector('.sf-amt').value = Number(a.dataset.amount).toFixed(2);
+                check(tr); total();
+            });
         });
-        total();
+        form.addEventListener('submit', function (e) {
+            var msg = channel() === 'momo'
+                ? 'Send GH₵ ' + fmt(total()) + ' into the MoMo wallet for these salaries? Each bank line is recorded as a transfer into the wallet.'
+                : 'Use GH₵ ' + fmt(total()) + ' from the salary bank(s) for this payment? No cheque or cash: the bank pays from what it holds.';
+            if (!confirm(msg)) { e.preventDefault(); }
+        });
+        showChannel(); total();
     })();
     </script>
     @endsection

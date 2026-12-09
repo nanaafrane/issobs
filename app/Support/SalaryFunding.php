@@ -17,11 +17,12 @@ use Illuminate\Validation\ValidationException;
 /**
  * Salary funding: money is paid out of Accounts first, then salaries are approved against it.
  *
- *  fund()   Accounts > Fund salaries: one or more lines (account, cheque / transfer / MoMo,
- *           reference, amount). Each line is an Accounts payment (category Salaries) with its
- *           own Salaries expense. Together they open - or add to - the salary payment of that
- *           month and channel. Bank salaries are paid from bank accounts (cheque / transfer);
- *           MoMo salaries from the company MoMo wallet (fund the wallet first with a transfer).
+ *  fund()   Accounts > Fund salaries. Bank: choose the bank(s) holding the salary money and
+ *           how much this payment uses (the money is already there - no cheque, no cash).
+ *           MoMo: choose the bank(s) the money is sent from into the wallet; each line is a
+ *           transfer bank -> wallet. Each line is also an Accounts payment (category Salaries)
+ *           with its own Salaries expense. Together they open - or add to - the salary payment
+ *           of that month and channel.
  *  check()  before approving: the open payment of the channel, what is left, how far over.
  *           Approving with no funded payment, or beyond what is left, is blocked unless a
  *           Finance Manager gives a reason (override(), kept in payment_run_overrides).
@@ -123,12 +124,32 @@ class SalaryFunding
 
     // ------------------------------------------------------------------ fund
 
+    /** MoMo wallets salaries can be sent from. */
+    public static function wallets()
+    {
+        return Bank::operating()->get()->filter(fn (Bank $b) => $b->isWallet())->sortBy('name')->values();
+    }
+
+    /** Bank accounts that can send money into a MoMo wallet. */
+    public static function walletSources()
+    {
+        return Bank::operating()->get()->filter(fn (Bank $b) => ! $b->isCash() && ! $b->isWallet())->sortBy('name')->values();
+    }
+
     /**
-     * Pay salary money out of Accounts and open (or add to) the salary payment.
+     * Fund a salary payment.
      *
-     * @param array<int, array{bank_id: int, method: string, reference: ?string, amount: float}> $lines
+     *  Bank  The salary money is already in the bank account(s) the staff are paid from (money
+     *        gets there through Money > Transfers). Funding says which bank(s) and how much this
+     *        payment uses: no cheque, no cash, no transfer. Each line is a salaries payment out of
+     *        that bank, never more than the bank holds.
+     *  MoMo  The money is sent from one or more bank accounts into the MoMo wallet for this
+     *        payment: each line is a real transfer bank -> wallet (listed under Money > Transfers),
+     *        then the wallet pays the salaries. A line from the wallet itself uses money already in it.
+     *
+     * @param array<int, array{bank_id: int, amount: float, reference?: ?string}> $lines
      */
-    public static function fund($month, string $channel, array $lines, ?string $date = null, ?string $notes = null): object
+    public static function fund($month, string $channel, array $lines, ?string $date = null, ?string $notes = null, ?int $walletId = null): object
     {
         $month = PaymentRuns::month($month);
         if (! isset(self::CHANNELS[$channel])) {
@@ -136,26 +157,52 @@ class SalaryFunding
         }
         $lines = array_values(array_filter($lines, fn ($l) => ! empty($l['bank_id']) || (float) ($l['amount'] ?? 0) > 0));
         if (! $lines) {
-            throw ValidationException::withMessages(['lines' => 'Add the account(s) the money is paid from.']);
+            throw ValidationException::withMessages(['lines' => $channel === 'momo' ? 'Add the bank account(s) the MoMo is sent from.' : 'Add the bank(s) the salaries are paid from.']);
         }
-        $allowed = self::sources($channel)->keyBy('id');
+
+        $wallet = null;
+        if ($channel === 'momo') {
+            $wallets = self::wallets()->keyBy('id');
+            $wallet = $walletId ? $wallets->get($walletId) : ($wallets->count() === 1 ? $wallets->first() : null);
+            if (! $wallet) {
+                throw ValidationException::withMessages(['wallet_id' => $wallets->isEmpty()
+                    ? 'No MoMo wallet is set up. Add one under Accounts > Bank & cash first.'
+                    : 'Choose the MoMo wallet the salaries are sent from.']);
+            }
+            $allowed = self::walletSources()->keyBy('id')->put($wallet->id, $wallet);
+        } else {
+            $allowed = self::sources('bank')->keyBy('id');
+        }
+
+        $seen = [];
         foreach ($lines as $i => $l) {
             $bank = $allowed->get((int) ($l['bank_id'] ?? 0));
             if (! $bank) {
                 throw ValidationException::withMessages(["lines.$i.bank_id" => $channel === 'momo'
-                    ? 'MoMo salaries are paid from the company MoMo wallet. Fund the wallet first (Accounts > Move money), then pay from it here.'
-                    : 'Bank salaries are paid from a bank account (by cheque or transfer).']);
+                    ? 'Choose the bank account the MoMo is sent from (or the wallet itself, for money already in it).'
+                    : 'Choose the bank the salaries are paid from.']);
             }
-            $method = $channel === 'momo' ? 'momo' : (string) ($l['method'] ?? '');
-            if ($channel === 'bank' && ! in_array($method, ['cheque', 'transfer'], true)) {
-                throw ValidationException::withMessages(["lines.$i.method" => 'From a bank account, pay by cheque or transfer.']);
+            if (isset($seen[$bank->id])) {
+                throw ValidationException::withMessages(["lines.$i.bank_id" => $bank->name . ' is on two lines: put the whole amount on one.']);
             }
+            $seen[$bank->id] = true;
             if ((float) ($l['amount'] ?? 0) <= 0) {
                 throw ValidationException::withMessages(["lines.$i.amount" => 'Enter the amount from ' . $bank->name . '.']);
             }
         }
 
-        return DB::transaction(function () use ($month, $channel, $lines, $date, $notes, $allowed) {
+        return DB::transaction(function () use ($month, $channel, $lines, $date, $notes, $allowed, $wallet) {
+            // Fresh, locked balances: the money has to be in the account.
+            $banks = Bank::whereIn('id', $allowed->keys())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($lines as $i => $l) {
+                $bank = $banks[(int) $l['bank_id']];
+                $amount = round((float) $l['amount'], 2);
+                if ($amount - round((float) $bank->total, 2) > 0.004) {
+                    throw ValidationException::withMessages(["lines.$i.amount" => $bank->name . ' holds GH₵ ' . number_format((float) $bank->total, 2)
+                        . ', less than GH₵ ' . number_format($amount, 2) . '. Move the money into it first (Money > Transfers), then fund.']);
+                }
+            }
+
             $run = self::openRun($month, $channel);
             if (! $run || ($run->channel ?? null) !== $channel) {
                 $run = PaymentRuns::start($month, $date, null, null, $notes, false, $channel);
@@ -164,15 +211,30 @@ class SalaryFunding
             $type = ExpenseType::firstOrCreate(['name' => 'Salaries', 'scope' => 'corporate'], ['created_by' => Auth::id()]);
             $fieldId = Auth::user()?->field_id ?: Field::min('id');
             $book = app(AccountBook::class);
+            $day = ($date ? Carbon::parse($date) : now())->toDateString();
 
-            foreach ($lines as $l) {
-                $bank = $allowed->get((int) $l['bank_id']);
+            foreach ($lines as $i => $l) {
+                $source = $banks[(int) $l['bank_id']];
                 $amount = round((float) $l['amount'], 2);
-                $method = $channel === 'momo' ? 'momo' : $l['method'];
+                $reference = trim((string) ($l['reference'] ?? '')) ?: null;
+                $transferId = null;
+
+                if ($channel === 'momo' && $source->id !== $wallet->id) {
+                    // Bank -> wallet: recorded as a transfer like any other money movement.
+                    $made = $book->transfer([
+                        'to_bank_id' => $wallet->id,
+                        'transfer_date' => $day,
+                        'notes' => 'For MoMo salaries · ' . $label . ($notes ? ' · ' . $notes : ''),
+                        'lines' => [['from_bank_id' => $source->id, 'method' => 'transfer', 'reference' => $reference, 'amount' => $amount]],
+                    ]);
+                    $transferId = $made->first()?->id;
+                }
+                $payFrom = $channel === 'momo' ? $wallet : $source;
+
                 $expense = Expense::create([
-                    'description' => 'Salaries ' . $label . ' (from ' . $bank->name . ')',
+                    'description' => 'Salaries ' . $label . ' (from ' . $source->name . ($channel === 'momo' && $source->id !== $wallet->id ? ' via ' . $wallet->name : '') . ')',
                     'amount' => $amount,
-                    'expense_date' => ($date ? Carbon::parse($date) : now())->toDateString(),
+                    'expense_date' => $day,
                     'field_id' => $fieldId,
                     'expense_type_id' => $type->id,
                     'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
@@ -180,11 +242,12 @@ class SalaryFunding
                     'user_3' => Auth::id(), 'status_3' => 'approved',
                 ]);
                 $payment = $book->pay([
-                    'bank_id' => $bank->id,
+                    'bank_id' => $payFrom->id,
                     'payee' => self::CHANNELS[$channel] . ' salaries ' . $month->format('F Y'),
-                    'method' => $method,
-                    'reference' => $l['reference'] ?? null,
-                    'payment_date' => $date,
+                    // The bank pays its salary list straight from the account; the wallet sends MoMo.
+                    'method' => $channel === 'momo' ? 'momo' : 'transfer',
+                    'reference' => $reference,
+                    'payment_date' => $day,
                     'category' => 'salaries',
                     'description' => $label . ($notes ? ' · ' . $notes : ''),
                     'expense_ids' => [$expense->id],
@@ -192,9 +255,10 @@ class SalaryFunding
                 // pay() files expense payments as "Approved expenses": these are salaries.
                 AccountPayment::whereKey($payment->id)->update(['category' => 'salaries']);
                 DB::table('payment_run_funds')->insert([
-                    'payment_run_id' => $run->id, 'kind' => 'fund', 'bank_id' => $bank->id,
+                    'payment_run_id' => $run->id, 'kind' => 'fund', 'bank_id' => $payFrom->id,
                     'account_payment_id' => $payment->id, 'expense_id' => $expense->id,
-                    'method' => $method, 'reference' => $l['reference'] ?? null, 'amount' => $amount,
+                    'account_transfer_id' => $transferId, 'source_bank_id' => $source->id,
+                    'method' => $channel === 'momo' ? 'momo' : 'bank', 'reference' => $reference, 'amount' => $amount,
                     'user_id' => Auth::id(), 'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
@@ -211,6 +275,23 @@ class SalaryFunding
 
             return DB::table('payment_runs')->find($run->id);
         });
+    }
+
+    /**
+     * What the bank channel needs, per staff bank: pending net salaries of the month for staff
+     * paid into each bank, next to that bank account's balance.
+     */
+    public static function bankNeeds($month): \Illuminate\Support\Collection
+    {
+        $m = PaymentRuns::month($month);
+        $pending = DB::table('salaries')->whereBetween('salary_month', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
+            ->where('payment_status', 'pending')->where('payment_type', 'Bank')
+            ->selectRaw('bank_id, COUNT(*) as staff, COALESCE(SUM(net_salary),0) as net')->groupBy('bank_id')->get()->keyBy('bank_id');
+
+        return self::sources('bank')->map(fn (Bank $b) => (object) [
+            'id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2),
+            'staff' => (int) ($pending[$b->id]->staff ?? 0), 'pending' => round((float) ($pending[$b->id]->net ?? 0), 2),
+        ])->sortByDesc('pending')->values();
     }
 
     // ------------------------------------------------------------------ close
@@ -266,8 +347,11 @@ class SalaryFunding
     /** Funding lines of a payment, for the salary-payments cards. */
     public static function lines(object $run)
     {
+        $hasSource = \Illuminate\Support\Facades\Schema::hasColumn('payment_run_funds', 'source_bank_id');
+
         return DB::table('payment_run_funds')->leftJoin('banks', 'banks.id', '=', 'payment_run_funds.bank_id')
+            ->when($hasSource, fn ($q) => $q->leftJoin('banks as src', 'src.id', '=', 'payment_run_funds.source_bank_id'))
             ->where('payment_run_id', $run->id)->orderBy('payment_run_funds.id')
-            ->get(['payment_run_funds.*', 'banks.name as bank_name']);
+            ->get(array_merge(['payment_run_funds.*', 'banks.name as bank_name'], $hasSource ? ['src.name as source_name'] : []));
     }
 }

@@ -384,8 +384,31 @@ class PaymentRuns
         // Anything not explained above (e.g. a paid salary later put on hold) - should be 0.
         $breakdown['other'] = round($totals['outstanding'] - array_sum($breakdown), 2);
 
+        // Total salaries: main + hold salaries, and top-ups on top, each with its staff count.
+        $split = [];
+        foreach ([self::ROW_MAIN, self::ROW_HOLD, self::ROW_TOPUP] as $rk) {
+            $in = collect($rows)->where('row', $rk);
+            $split[$rk] = ['owed' => round($in->sum('owed'), 2), 'staff' => (int) $in->sum('staff'),
+                'paid' => round($in->sum('paid_total'), 2), 'outstanding' => round($in->sum('outstanding'), 2)];
+        }
+
+        // Per field office: main and hold staff and nets, top-ups, and the total.
+        $offices = [];
+        foreach ($rows as $row) {
+            $k = (string) ($row['field_id'] ?? 'none');
+            $offices[$k] ??= ['field_id' => $row['field_id'], 'office' => $row['office'],
+                'main' => ['staff' => 0, 'owed' => 0.0], 'hold' => ['staff' => 0, 'owed' => 0.0], 'topup' => ['staff' => 0, 'owed' => 0.0],
+                'paid' => 0.0, 'outstanding' => 0.0];
+            $offices[$k][$row['row']]['staff'] += $row['staff'];
+            $offices[$k][$row['row']]['owed'] = round($offices[$k][$row['row']]['owed'] + $row['owed'], 2);
+            $offices[$k]['paid'] = round($offices[$k]['paid'] + $row['paid_total'], 2);
+            $offices[$k]['outstanding'] = round($offices[$k]['outstanding'] + $row['outstanding'], 2);
+        }
+
         return [
             'month' => $m,
+            'split' => $split,
+            'offices' => array_values($offices),
             'runs' => $runs,
             'open' => $runs->firstWhere('status', 'open'),
             'columns' => $columns,
@@ -395,6 +418,121 @@ class PaymentRuns
             'changed' => $changed,
             'breakdown' => $breakdown,
         ];
+    }
+
+    /**
+     * The people behind a number on the salary payments page: one row per salary (and per
+     * top-up), with net, what was paid, what is outstanding, client, shift, and how they are
+     * paid (their bank, or MoMo).
+     *
+     * @param  int|string|null  $field  a field id, 'none' (no field office) or null for every office
+     * @param  string|null      $row    main | hold | topup, or null for all
+     * @param  string|null      $filter paid | outstanding, or null
+     * @param  int[]|null       $fieldIds offices the user may see (null = all)
+     */
+    public static function people($month, int|string|null $field = null, ?string $row = null, ?string $filter = null, ?array $fieldIds = null)
+    {
+        $m = self::month($month);
+        [$from, $to] = [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()];
+        $holdSql = "salaries.payment_status IN ('hold','rejected')";
+        $inField = function ($q, string $col) use ($field, $fieldIds) {
+            if ($fieldIds !== null) {
+                $q->whereIn($col, $fieldIds ?: [0]);
+            }
+            if ($field === 'none') {
+                $q->where(fn ($w) => $w->whereNull($col)->orWhere($col, 0));
+            } elseif ($field !== null) {
+                $q->where($col, (int) $field);
+            }
+        };
+
+        $out = collect();
+        if ($row === null || $row !== self::ROW_TOPUP) {
+            $paid = DB::table('salary_payments')->whereNotNull('salary_id')->where('salary_month', $from)
+                ->selectRaw('salary_id, SUM(amount) as paid')->groupBy('salary_id');
+            $q = DB::table('salaries')->leftJoinSub($paid, 'p', 'p.salary_id', '=', 'salaries.id')
+                ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+                ->leftJoin('clients', 'clients.id', '=', 'salaries.client_id')
+                ->leftJoin('banks', 'banks.id', '=', 'salaries.bank_id')
+                ->leftJoin('fields', 'fields.id', '=', 'salaries.field_id')
+                ->whereBetween('salaries.salary_month', [$from, $to])
+                ->whereIn('salaries.payment_status', ['pending', 'approved', 'hold', 'rejected']);
+            $inField($q, 'salaries.field_id');
+            if ($row === self::ROW_HOLD) {
+                $q->whereRaw($holdSql);
+            } elseif ($row === self::ROW_MAIN) {
+                $q->whereRaw("NOT ({$holdSql})");
+            }
+            $out = $out->concat($q->get([
+                'salaries.id', 'salaries.employee_id', 'employees.name', 'salaries.net_salary as net', 'salaries.payment_status as status',
+                'salaries.payment_type', 'salaries.bank_id', 'banks.name as bank_name', 'salaries.shift', 'salaries.field_id', 'fields.name as office',
+                'clients.business_name', 'clients.name as client_contact', 'p.paid',
+            ])->map(function ($r) use ($holdSql) {
+                $r->kind = 'salary';
+                $r->row = in_array($r->status, ['hold', 'rejected'], true) ? self::ROW_HOLD : self::ROW_MAIN;
+                // Approved before payment runs existed: counted as paid in full.
+                $r->paid = $r->paid === null ? ($r->status === 'approved' ? (float) $r->net : 0.0) : (float) $r->paid;
+
+                return $r;
+            }));
+        }
+        if ($row === null || $row === self::ROW_TOPUP) {
+            $paid = DB::table('salary_payments')->whereNotNull('salary_top_up_id')->selectRaw('salary_top_up_id, SUM(amount) as paid')->groupBy('salary_top_up_id');
+            $q = DB::table('salary_top_ups')->leftJoinSub($paid, 'p', 'p.salary_top_up_id', '=', 'salary_top_ups.id')
+                ->leftJoin('salaries', 'salaries.id', '=', 'salary_top_ups.salary_id')
+                ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+                ->leftJoin('clients', 'clients.id', '=', 'salaries.client_id')
+                ->leftJoin('banks', 'banks.id', '=', 'salaries.bank_id')
+                ->leftJoin('fields', 'fields.id', '=', 'salary_top_ups.field_id')
+                ->whereBetween('salary_top_ups.salary_month', [$from, $to])
+                ->whereIn('salary_top_ups.status', ['saved', 'approved'])->where('salary_top_ups.top_up_amount', '>', 0);
+            $inField($q, 'salary_top_ups.field_id');
+            $out = $out->concat($q->get([
+                'salary_top_ups.id', 'salaries.employee_id', 'employees.name', 'salary_top_ups.top_up_amount as net', 'salary_top_ups.status',
+                'salaries.payment_type', 'salaries.bank_id', 'banks.name as bank_name', 'salaries.shift', 'salary_top_ups.field_id', 'fields.name as office',
+                'clients.business_name', 'clients.name as client_contact', 'p.paid',
+            ])->map(function ($r) {
+                $r->kind = 'topup';
+                $r->row = self::ROW_TOPUP;
+                $r->paid = $r->paid === null ? ($r->status === 'approved' ? (float) $r->net : 0.0) : (float) $r->paid;
+
+                return $r;
+            }));
+        }
+
+        $out = $out->map(function ($r) {
+            $r->net = round((float) $r->net, 2);
+            $r->paid = round((float) $r->paid, 2);
+            $r->outstanding = round($r->net - $r->paid, 2);
+            $r->channel = SalaryFunding::channelOf($r->payment_type);
+            $r->client = $r->business_name ?: $r->client_contact;
+            $r->office = $r->office ?? 'No field office';
+
+            return $r;
+        });
+        if ($filter === 'paid') {
+            $out = $out->filter(fn ($r) => abs($r->paid) >= 0.005);
+        } elseif ($filter === 'outstanding') {
+            $out = $out->filter(fn ($r) => abs($r->outstanding) >= 0.005);
+        }
+
+        return $out->sortBy([['row', 'asc'], fn ($a, $b) => strcasecmp((string) $a->name, (string) $b->name)])->values();
+    }
+
+    /**
+     * How a list of people is paid: per bank (staff, net, main / hold) and MoMo, for the
+     * people modal. Bank names are the staff's own banks.
+     */
+    public static function channels($people): array
+    {
+        $sum = fn ($rows) => ['staff' => $rows->count(), 'net' => round($rows->sum('net'), 2),
+            'main' => round($rows->where('row', self::ROW_MAIN)->sum('net'), 2), 'hold' => round($rows->where('row', self::ROW_HOLD)->sum('net'), 2),
+            'topup' => round($rows->where('row', self::ROW_TOPUP)->sum('net'), 2)];
+        $banks = collect($people)->where('channel', 'bank')->groupBy(fn ($r) => (int) $r->bank_id)
+            ->map(fn ($rows, $id) => ['bank_id' => $id ?: null, 'name' => $rows->first()->bank_name ?: 'Bank not set'] + $sum($rows))
+            ->sortByDesc('net')->values()->all();
+
+        return ['banks' => $banks, 'momo' => $sum(collect($people)->where('channel', 'momo')), 'bank_total' => $sum(collect($people)->where('channel', 'bank'))];
     }
 
     /** Who was paid in one cell of the report (run x office x row). */

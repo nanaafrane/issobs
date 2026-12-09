@@ -22,6 +22,17 @@
       .pos-owed { color: #b45309; }
       .sticky-col { position: sticky; left: 0; background: #fff; z-index: 1; }
       tfoot .sticky-col { background: #f9fafb; }
+      a.sp-metric { display: block; color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+      a.sp-metric:hover { border-color: #696cff; box-shadow: 0 0 0 3px rgba(105,108,255,.12); }
+      a.sp-metric .go { float: right; color: #9ca3af; font-size: .8rem; }
+      .sp-metric .split { font-size: .78rem; color: #4b5563; border-top: 1px dashed #e5e7eb; margin-top: .35rem; padding-top: .3rem; }
+      .sp-metric .split span { white-space: nowrap; }
+      .sp-metric.hold .v { color: #b45309; }
+      .sp-table a.ppl { color: inherit; text-decoration: underline dotted; cursor: pointer; }
+      #spOffices a.office { font-weight: 600; cursor: pointer; }
+      #spPeopleModal .chan { cursor: pointer; }
+      #spPeopleModal .chan.active td { background: #eef2ff; font-weight: 600; }
+      #spPeopleModal td.num, #spPeopleModal th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
   @endsection
 
@@ -59,7 +70,7 @@
               <h3 class="mb-1"><i class="bx bx-list-check"></i> Salary payments · {{ $month->format('F Y') }}</h3>
               <div class="text-muted small" style="max-width:56rem">
                   What each payment paid, per office, and what is still owed. Paid amounts are fixed when paid;
-                  the pay table is always the <strong>current</strong> net, so a salary changed after it was paid shows below as a difference.
+                  total salaries are always the <strong>current</strong> nets (top-ups included), so a salary changed after it was paid shows below as a difference.
               </div>
           </div>
           <form method="GET" action="{{ route('salary-payments.index') }}" class="d-flex gap-2 align-items-end">
@@ -93,11 +104,46 @@
           @endforeach
       </div>
 
-      <div class="row g-3 mb-3">
-          <div class="col-md-3 col-6"><div class="sp-metric"><div class="label">Pay table (current nets)</div><div class="v">{{ $money($t['owed']) }}</div><div class="small text-muted">{{ number_format(collect($r['rows'])->sum('staff')) }} salaries and top-ups</div></div></div>
-          <div class="col-md-3 col-6"><div class="sp-metric"><div class="label">Paid</div><div class="v">{{ $money($t['paid_total']) }}</div><div class="small text-muted">in {{ $r['runs']->count() }} {{ $r['runs']->count() === 1 ? 'payment' : 'payments' }}{{ collect($cols)->firstWhere('key', 'before') ? ' + before runs' : '' }}</div></div></div>
-          <div class="col-md-3 col-6"><div class="sp-metric"><div class="label">Outstanding</div><div class="v {{ $t['outstanding'] < 0 ? 'neg' : '' }}">{{ $money($t['outstanding']) }}</div><div class="small text-muted">breakdown below</div></div></div>
-          <div class="col-md-3 col-6"><div class="sp-metric"><div class="label">Changed after payment</div><div class="v">{{ $r['changed']->count() }}</div><div class="small text-muted">{{ $money($b['owed_after_change']) }} owed · {{ $money(abs($b['overpaid_after_change'])) }} overpaid</div></div></div>
+      @php $sp = $r['split']; @endphp
+      <div class="row g-3 mb-3" id="spMetrics">
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric sp-open" data-title="Total salaries · {{ $month->format('F Y') }}" data-q="">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Total salaries</div>
+                  <div class="v">{{ $money($t['owed']) }}</div>
+                  <div class="small text-muted">{{ number_format($sp['main']['staff'] + $sp['hold']['staff']) }} salaries · {{ number_format($sp['topup']['staff']) }} top-ups</div>
+                  <div class="split">
+                      <span>Main salaries <strong>{{ $money($sp['main']['owed'] + $sp['hold']['owed']) }}</strong></span>
+                      @if($sp['hold']['owed'] > 0)<span class="text-muted">(incl. {{ $money($sp['hold']['owed']) }} on hold)</span>@endif<br>
+                      <span>Top-ups <strong>{{ $money($sp['topup']['owed']) }}</strong></span>
+                  </div>
+              </a>
+          </div>
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric sp-open" data-title="Paid · {{ $month->format('F Y') }}" data-q="filter=paid">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Paid</div><div class="v">{{ $money($t['paid_total']) }}</div>
+                  <div class="small text-muted">in {{ $r['runs']->count() }} {{ $r['runs']->count() === 1 ? 'payment' : 'payments' }}{{ collect($cols)->firstWhere('key', 'before') ? ' + before runs' : '' }}</div>
+                  <div class="split"><span>Main salaries <strong>{{ $money($sp['main']['paid'] + $sp['hold']['paid']) }}</strong></span><br><span>Top-ups <strong>{{ $money($sp['topup']['paid']) }}</strong></span></div>
+              </a>
+          </div>
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric sp-open" data-title="Outstanding · {{ $month->format('F Y') }}" data-q="filter=outstanding">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Outstanding</div><div class="v {{ $t['outstanding'] < 0 ? 'neg' : '' }}">{{ $money($t['outstanding']) }}</div>
+                  <div class="small text-muted">breakdown below</div>
+                  <div class="split"><span>Main <strong>{{ $money($sp['main']['outstanding']) }}</strong></span> · <span>Hold <strong>{{ $money($sp['hold']['outstanding']) }}</strong></span> · <span>Top-ups <strong>{{ $money($sp['topup']['outstanding']) }}</strong></span></div>
+              </a>
+          </div>
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric hold sp-open" data-title="Salaries on hold · {{ $month->format('F Y') }}" data-q="row=hold" id="spHoldCard">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Salaries on hold</div><div class="v">{{ $money($sp['hold']['owed']) }}</div>
+                  <div class="small text-muted">{{ number_format($sp['hold']['staff']) }} {{ $sp['hold']['staff'] === 1 ? 'salary' : 'salaries' }} held or rejected</div>
+                  <div class="split"><span>Still owed <strong>{{ $money($sp['hold']['outstanding']) }}</strong></span></div>
+              </a>
+          </div>
+          <div class="col-xl col-md-4 col-6"><div class="sp-metric"><div class="label">Changed after payment</div><div class="v">{{ $r['changed']->count() }}</div><div class="small text-muted">{{ $money($b['owed_after_change']) }} owed · {{ $money(abs($b['overpaid_after_change'])) }} overpaid</div></div></div>
       </div>
 
       {{-- Payments of the month --}}
@@ -113,7 +159,7 @@
               @endif
           </div>
           <div class="card-body">
-              <div class="small text-muted mb-2">A payment starts when salary money is funded in Accounts (one per channel: Bank, MoMo). Approvals on the Bank and MoMo pages draw on it.</div>
+              <div class="small text-muted mb-2">A payment starts when salaries are funded (one per channel). Bank: the salary bank(s) pay from what they hold. MoMo: money is sent from bank(s) into the wallet. The pay list draws on it.</div>
               @if($r['runs']->isEmpty())
                   <div class="text-muted small">No payments yet for {{ $month->format('F Y') }}.{{ collect($cols)->firstWhere('key', 'before') ? ' Salaries approved before payments were tracked are shown as "Before payment runs".' : '' }}</div>
               @else
@@ -135,7 +181,17 @@
                                   <div class="small mt-1">Funded <strong>{{ $money($fIn) }}</strong> · Paid <strong>{{ $money($paid) }}</strong> · Left <strong class="{{ $fLeft < 0 ? 'neg' : '' }}">{{ $money($fLeft) }}</strong></div>
                                   <div class="progress my-1" style="height:6px"><div class="progress-bar {{ $fLeft < 0 ? 'bg-danger' : 'bg-success' }}" style="width:{{ $fIn > 0 ? min(100, $paid / $fIn * 100) : 0 }}%"></div></div>
                                   @foreach($fLines as $fl)
-                                      <div class="small text-muted">{{ $fl->kind === 'carry' ? $fl->reference : $fl->bank_name . ' · ' . ($fl->method === 'cheque' ? 'cheque' : $fl->method) . ($fl->reference ? ' #' . $fl->reference : '') }}: {{ $money($fl->amount) }}{{ (float) $fl->returned > 0 ? ' (' . $money($fl->returned) . ' returned)' : '' }}
+                                      @php
+                                          $flWhat = match (true) {
+                                              $fl->kind === 'carry' => $fl->reference,
+                                              $fl->method === 'bank' => 'Paid from ' . $fl->bank_name,
+                                              $fl->method === 'momo' && ! empty($fl->source_name) && $fl->source_name !== $fl->bank_name => $fl->source_name . ' → ' . $fl->bank_name,
+                                              $fl->method === 'momo' => $fl->bank_name . ' (already in wallet)',
+                                              default => $fl->bank_name . ' · ' . $fl->method,
+                                          } . ($fl->kind !== 'carry' && $fl->reference ? ' #' . $fl->reference : '');
+                                      @endphp
+                                      <div class="small text-muted">{{ $flWhat }}: {{ $money($fl->amount) }}{{ (float) $fl->returned > 0 ? ' (' . $money($fl->returned) . ' returned)' : '' }}
+                                          @if(! empty($fl->account_transfer_id))<a href="{{ route('money.transfers.show', $fl->account_transfer_id) }}" class="ms-1">transfer</a>@endif
                                           @if($fl->account_payment_id)<a href="{{ route('money.payments.show', $fl->account_payment_id) }}" class="ms-1">view</a>@endif</div>
                                   @endforeach
                                   @if($run->status === 'closed' && (float) ($run->returned ?? 0) > 0)<div class="small">Returned to accounts: <strong>{{ $money($run->returned) }}</strong></div>@endif
@@ -194,6 +250,57 @@
           </div>
       </div>
 
+      {{-- Every field office: people and nets, main and hold --}}
+      <div class="card sp-card mb-3">
+          <div class="card-header">By field office <span class="small text-muted fw-normal">· click an office to see its staff and how much goes through each bank and MoMo</span></div>
+          <div class="table-responsive">
+              <table class="table table-sm table-hover sp-table mb-0" id="spOffices">
+                  <thead>
+                      <tr>
+                          <th>Office</th>
+                          <th class="num">Main staff</th><th class="num">Main net</th>
+                          <th class="num">Hold staff</th><th class="num">Hold net</th>
+                          <th class="num">Top-ups</th>
+                          <th class="num">Total staff</th><th class="num">Total salaries</th>
+                          <th class="num">Paid</th><th class="num">Outstanding</th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      @forelse($r['offices'] as $o)
+                          @php $oq = 'field=' . ($o['field_id'] ?? 'none'); $oTotal = $o['main']['owed'] + $o['hold']['owed'] + $o['topup']['owed']; @endphp
+                          <tr>
+                              <td><a class="office sp-open" data-title="{{ $o['office'] }} · {{ $month->format('F Y') }}" data-q="{{ $oq }}">{{ $o['office'] }}</a></td>
+                              <td class="num"><a class="ppl sp-open" data-title="{{ $o['office'] }} · Main" data-q="{{ $oq }}&row=main">{{ number_format($o['main']['staff']) }}</a></td>
+                              <td class="num">{{ $money($o['main']['owed']) }}</td>
+                              <td class="num">@if($o['hold']['staff'])<a class="ppl sp-open" data-title="{{ $o['office'] }} · Hold" data-q="{{ $oq }}&row=hold">{{ number_format($o['hold']['staff']) }}</a>@else<span class="text-muted">0</span>@endif</td>
+                              <td class="num {{ $o['hold']['owed'] > 0 ? 'pos-owed' : '' }}">{{ $money($o['hold']['owed']) }}</td>
+                              <td class="num">{{ $o['topup']['owed'] > 0 ? $money($o['topup']['owed']) : '–' }}</td>
+                              <td class="num">{{ number_format($o['main']['staff'] + $o['hold']['staff']) }}</td>
+                              <td class="num fw-semibold">{{ $money($oTotal) }}</td>
+                              <td class="num">{{ $money($o['paid']) }}</td>
+                              <td class="num {{ $o['outstanding'] < 0 ? 'neg' : ($o['outstanding'] > 0 ? 'pos-owed' : '') }}">{{ $money($o['outstanding']) }}</td>
+                          </tr>
+                      @empty
+                          <tr><td colspan="10" class="text-muted">No salaries for {{ $month->format('F Y') }}.</td></tr>
+                      @endforelse
+                  </tbody>
+                  @if($r['offices'])
+                      <tfoot>
+                          <tr>
+                              <td>All offices</td>
+                              <td class="num">{{ number_format($sp['main']['staff']) }}</td><td class="num">{{ $money($sp['main']['owed']) }}</td>
+                              <td class="num">{{ number_format($sp['hold']['staff']) }}</td><td class="num">{{ $money($sp['hold']['owed']) }}</td>
+                              <td class="num">{{ $money($sp['topup']['owed']) }}</td>
+                              <td class="num">{{ number_format($sp['main']['staff'] + $sp['hold']['staff']) }}</td>
+                              <td class="num">{{ $money($t['owed']) }}</td>
+                              <td class="num">{{ $money($t['paid_total']) }}</td><td class="num">{{ $money($t['outstanding']) }}</td>
+                          </tr>
+                      </tfoot>
+                  @endif
+              </table>
+          </div>
+      </div>
+
       {{-- The report, in the layout of the old sheet --}}
       <div class="card sp-card mb-3">
           <div class="card-header">Payment report <span class="small text-muted fw-normal">· click a paid amount to see who it was</span></div>
@@ -203,7 +310,7 @@
                       <tr>
                           <th class="sticky-col">Office</th>
                           <th class="num">Staff</th>
-                          <th class="num">Pay table</th>
+                          <th class="num">Total salaries</th>
                           @foreach($cols as $c)
                               <th class="num paycol">{{ $c['label'] }}<div class="small fw-normal">{{ $c['date'] ?? '' }}</div></th>
                               <th class="num bal">Balance</th>
@@ -216,7 +323,7 @@
                       @forelse($r['rows'] as $row)
                           <tr class="r-{{ $row['row'] }}">
                               <td class="sticky-col">{{ $rowName($row) }}</td>
-                              <td class="num">{{ number_format($row['staff']) }}</td>
+                              <td class="num">@if($row['staff'])<a class="ppl sp-open" data-title="{{ $row['office'] }} · {{ $rowName($row) === $row['office'] ? 'Main' : $rowName($row) }}" data-q="field={{ $row['field_id'] ?? 'none' }}&row={{ $row['row'] }}">{{ number_format($row['staff']) }}</a>@else 0 @endif</td>
                               <td class="num">{{ $money($row['owed']) }}</td>
                               @foreach($cols as $c)
                                   @php $p = $row['paid'][$c['key']] ?? 0; @endphp
@@ -350,6 +457,15 @@
           </div>
       </div>
   </div>
+  <div class="modal fade" id="spPeopleModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-scrollable">
+          <div class="modal-content">
+              <div class="modal-header"><h5 class="modal-title" id="spPeopleTitle">Staff</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+              <div class="modal-body" id="spPeopleBody">Loading…</div>
+          </div>
+      </div>
+  </div>
   @endsection
 
   @section('scripts')
@@ -381,6 +497,113 @@
                   })
                   .catch(function () { body.textContent = 'Could not load the list.'; });
           });
+      });
+
+      // ---- People behind a number: cards, staff counts, field offices.
+      var peopleUrl = {!! json_encode(route('salary-payments.people')) !!};
+      var pModal = document.getElementById('spPeopleModal');
+      var pBody = document.getElementById('spPeopleBody');
+      var rowNames = {main: 'Main', hold: 'Hold', topup: 'Top-ups'};
+      var state = null;
+
+      function openPeople(title, q) {
+          document.getElementById('spPeopleTitle').textContent = title;
+          pBody.textContent = 'Loading…';
+          if (window.bootstrap && bootstrap.Modal) { bootstrap.Modal.getOrCreateInstance(pModal).show(); }
+          var qs = new URLSearchParams(q || '');
+          qs.set('month', month);
+          fetch(peopleUrl + '?' + qs.toString(), {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+              .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+              .then(function (d) {
+                  var tabs = ['main', 'hold', 'topup'].filter(function (k) { return d.rows[k].staff > 0; });
+                  state = {d: d, filter: qs.get('filter'), tab: tabs[0] || 'main', tabs: tabs, chan: null, search: ''};
+                  renderPeople();
+              })
+              .catch(function () { pBody.textContent = 'Could not load the list.'; });
+      }
+
+      function split(b) {
+          var parts = [];
+          if (b.main && b.hold) { parts.push('main ' + fmt(b.main)); }
+          if (b.hold && (b.main || b.topup)) { parts.push('hold ' + fmt(b.hold)); }
+          if (b.topup && (b.main || b.hold)) { parts.push('top-ups ' + fmt(b.topup)); }
+          return parts.length ? '<div class="small text-muted">' + parts.join(' · ') + '</div>' : '';
+      }
+
+      function chanMatch(p, c) {
+          if (!c) { return true; }
+          return c === 'momo' ? p.channel === 'momo' : (p.channel === 'bank' && String(p.bank_id || 0) === c);
+      }
+
+      function renderPeople() {
+          var d = state.d, money = state.filter === 'paid' ? 'paid' : (state.filter === 'outstanding' ? 'outstanding' : 'net');
+          var h = '<div class="row g-2 mb-3">';
+          ['main', 'hold', 'topup'].forEach(function (k) {
+              var r = d.rows[k];
+              if (!r.staff) { return; }
+              h += '<div class="col"><div class="border rounded p-2"><div class="small text-muted">' + rowNames[k] + '</div><div class="fw-bold">'
+                  + r.staff + ' · GH₵ ' + fmt(r.net) + '</div>'
+                  + (state.filter ? '<div class="small text-muted">' + (state.filter === 'paid' ? 'paid ' + fmt(r.paid) : 'outstanding ' + fmt(r.outstanding)) + '</div>' : '')
+                  + '</div></div>';
+          });
+          h += '<div class="col"><div class="border rounded p-2 bg-light"><div class="small text-muted">All</div><div class="fw-bold">' + d.count + ' · GH₵ ' + fmt(d.net) + '</div>'
+              + (state.filter ? '<div class="small text-muted">' + (state.filter === 'paid' ? 'paid ' + fmt(d.paid) : 'outstanding ' + fmt(d.outstanding)) + '</div>' : '') + '</div></div></div>';
+
+          // Banks and MoMo for this list (only the people in it, e.g. one field office).
+          var c = d.channels;
+          h += '<div class="row g-3"><div class="col-lg-4"><div class="fw-semibold mb-1">How they are paid <span class="small text-muted fw-normal">· click to filter</span></div>'
+              + '<table class="table table-sm mb-3"><thead><tr><th>Bank / MoMo</th><th class="num">Staff</th><th class="num">Net</th></tr></thead><tbody>';
+          c.banks.forEach(function (b) {
+              var key = String(b.bank_id || 0);
+              h += '<tr class="chan' + (state.chan === key ? ' active' : '') + '" data-chan="' + key + '"><td>' + esc(b.name)
+                  + split(b)
+                  + '</td><td class="num">' + b.staff + '</td><td class="num">' + fmt(b.net) + '</td></tr>';
+          });
+          if (c.banks.length) {
+              h += '<tr class="table-light"><td>All banks</td><td class="num">' + c.bank_total.staff + '</td><td class="num">' + fmt(c.bank_total.net) + '</td></tr>';
+          }
+          h += '<tr class="chan' + (state.chan === 'momo' ? ' active' : '') + '" data-chan="momo"><td><strong>MoMo</strong>'
+              + split(c.momo)
+              + '</td><td class="num">' + c.momo.staff + '</td><td class="num">' + fmt(c.momo.net) + '</td></tr>';
+          h += '</tbody></table>' + (state.chan ? '<a href="#" class="small" id="spChanAll">Show every bank and MoMo</a>' : '') + '</div>';
+
+          // The people.
+          h += '<div class="col-lg-8"><div class="d-flex flex-wrap gap-2 align-items-center mb-2"><ul class="nav nav-pills nav-sm">';
+          state.tabs.forEach(function (k) {
+              var n = d.people.filter(function (p) { return p.row === k && chanMatch(p, state.chan); }).length;
+              h += '<li class="nav-item"><a href="#" class="nav-link py-1 px-2' + (state.tab === k ? ' active' : '') + '" data-tab="' + k + '">' + rowNames[k] + ' <span class="badge bg-label-secondary">' + n + '</span></a></li>';
+          });
+          h += '</ul><input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
+          var list = d.people.filter(function (p) {
+              if (p.row !== state.tab || !chanMatch(p, state.chan)) { return false; }
+              if (!state.search) { return true; }
+              var s = state.search.toLowerCase();
+              return (p.name + ' ' + (p.employee_id || '') + ' ' + (p.client || '')).toLowerCase().indexOf(s) >= 0;
+          });
+          var tot = list.reduce(function (a, p) { return a + Number(p[money]); }, 0);
+          h += '<div class="table-responsive" style="max-height:28rem"><table class="table table-sm table-striped mb-0" id="spPeopleTable"><thead><tr>'
+              + '<th>ID</th><th>Name</th><th>Client</th><th>Shift</th><th>Bank / MoMo</th><th class="num">Net</th>'
+              + (state.filter ? '<th class="num">' + (state.filter === 'paid' ? 'Paid' : 'Outstanding') + '</th>' : '') + '</tr></thead><tbody>';
+          list.forEach(function (p) {
+              h += '<tr><td>' + esc(p.employee_id) + '</td><td>' + esc(p.name)
+                  + (p.row === 'hold' ? ' <span class="badge bg-label-warning">' + esc(p.status) + '</span>' : '') + '</td><td>' + esc(p.client || '–') + '</td><td>' + esc(p.shift || '–')
+                  + '</td><td>' + esc(p.bank) + '</td><td class="num">' + fmt(p.net) + '</td>'
+                  + (state.filter ? '<td class="num">' + fmt(p[money]) + '</td>' : '') + '</tr>';
+          });
+          if (!list.length) { h += '<tr><td colspan="7" class="text-muted">Nobody here.</td></tr>'; }
+          h += '</tbody><tfoot><tr class="fw-bold"><td colspan="' + (state.filter ? 6 : 5) + '">' + list.length + ' staff</td><td class="num">' + fmt(tot) + '</td></tr></tfoot></table></div></div></div>';
+          pBody.innerHTML = h;
+
+          pBody.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state.tab = a.dataset.tab; renderPeople(); }); });
+          pBody.querySelectorAll('tr.chan').forEach(function (tr) { tr.addEventListener('click', function () { state.chan = state.chan === tr.dataset.chan ? null : tr.dataset.chan; renderPeople(); }); });
+          var all = document.getElementById('spChanAll');
+          if (all) { all.addEventListener('click', function (e) { e.preventDefault(); state.chan = null; renderPeople(); }); }
+          var se = document.getElementById('spPeopleSearch');
+          se.addEventListener('input', function () { state.search = se.value; var pos = se.selectionStart; renderPeople(); var n = document.getElementById('spPeopleSearch'); n.focus(); n.setSelectionRange(pos, pos); });
+      }
+
+      document.querySelectorAll('.sp-open').forEach(function (a) {
+          a.addEventListener('click', function (e) { e.preventDefault(); openPeople(a.dataset.title, a.dataset.q); });
       });
 
       var start = document.getElementById('spStart');
