@@ -443,6 +443,14 @@ class SalaryFundingTest extends TestCase
             ->assertSee('Bank salaries')->assertSee('MoMo salaries')->assertSee('Total Bank')->assertSee('Total MoMo');
     }
 
+    public function test_salary_payments_links_to_the_salaries_page_of_the_same_month(): void
+    {
+        $this->actingAs($this->fm)->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
+            ->assertSee('id="salaryMonthNav"', false)
+            ->assertSee(route('salaries.salariesMonth', ['month' => '2026-12']), false)
+            ->assertSee('Salaries · December 2026');
+    }
+
     public function test_salary_payments_page_shows_hold_card_without_office_section(): void
     {
         $this->salary($this->tema, $this->gcb, 1500);

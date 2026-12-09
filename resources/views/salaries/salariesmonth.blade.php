@@ -23,6 +23,9 @@
   <!-- Content -->
     <div class="container-xxl flex-grow-1 container-p-y">
         <x-back-link :href="route('salaries.index')" label="Salaries" />
+        @isset($month)
+            @include('salaries._month_nav', ['navMonth' => \Carbon\Carbon::parse($month), 'navActive' => 'salaries'])
+        @endisset
 
         <div class="row">
             <div class="col-12">

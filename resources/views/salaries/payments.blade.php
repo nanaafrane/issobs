@@ -69,6 +69,8 @@
           <div class="alert alert-danger" role="alert">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
       @endif
 
+      @include('salaries._month_nav', ['navMonth' => $month, 'navActive' => 'payments'])
+
       <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
           <div>
               <h3 class="mb-1"><i class="bx bx-list-check"></i> Salary payments · {{ $month->format('F Y') }}</h3>
