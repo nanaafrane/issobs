@@ -22,6 +22,7 @@
       .pos-owed { color: #b45309; }
       .sticky-col { position: sticky; left: 0; background: #fff; z-index: 1; }
       tfoot .sticky-col { background: #f9fafb; }
+      .sp-table tbody.sp-gap td { height: 1.75rem; padding: 0; border-left: 0; border-right: 0; background: #fff; }
       .sp-table tr.sec td { background: #eef2ff; color: #3730a3; font-weight: 700; text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; }
       .sp-table tr.sec td .small { text-transform: none; letter-spacing: 0; font-weight: 400; color: #6366f1; }
       .sp-table tr.sub td { background: #f8fafc; font-weight: 700; border-top: 2px solid #c7d2fe; }
@@ -191,7 +192,7 @@
               <a class="sp-metric sp-open" data-title="Outstanding · {{ $month->format('F Y') }}" data-q="filter=outstanding">
                   <span class="go"><i class="bx bx-list-ul"></i></span>
                   <div class="label">Outstanding</div><div class="v {{ $t['outstanding'] < 0 ? 'neg' : '' }}">{{ $money($t['outstanding']) }}</div>
-                  <div class="small text-muted">breakdown below</div>
+                  <div class="small text-muted">not yet paid {{ $money($b['not_paid']) }}</div>
                   <div class="split"><span>Main <strong>{{ $money($sp['main']['outstanding']) }}</strong></span> · <span>Hold <strong>{{ $money($sp['hold']['outstanding']) }}</strong></span> · <span>Top-ups <strong>{{ $money($sp['topup']['outstanding']) }}</strong></span></div>
               </a>
           </div>
@@ -439,9 +440,14 @@
                   @if(! $r['rows'])
                       <tbody><tr><td colspan="{{ $nCols }}" class="text-muted">No salaries for {{ $month->format('F Y') }}.</td></tr></tbody>
                   @endif
+                  @php $secShown = 0; @endphp
                   @foreach($sections as $ch => [$secName, $secBy])
                       @php $secRows = collect($r['rows'])->where('channel', $ch); $ct = $t['channels'][$ch]; @endphp
                       @continue($secRows->isEmpty())
+                      @if($secShown++ > 0)
+                          {{-- Space between Bank salaries and MoMo salaries --}}
+                          <tbody class="sp-gap" aria-hidden="true"><tr><td colspan="{{ $nCols }}"></td></tr></tbody>
+                      @endif
                       <tbody>
                           <tr class="sec"><td class="sticky-col" colspan="3">{{ $secName }} <span class="small">· {{ $secBy }}</span></td><td colspan="{{ $nCols - 3 }}"></td></tr>
                           @foreach($secRows as $row)
@@ -513,27 +519,6 @@
       </div>
 
       <div class="row g-3 mb-3">
-          <div class="col-12">
-              <div class="card sp-card">
-                  <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldOutstanding" aria-expanded="false">
-                      <i class="bx bx-chevron-right pc-chev"></i> Where the outstanding is
-                      <span class="sp-fold-figs">Outstanding <strong>{{ $money($t['outstanding']) }}</strong> · not yet paid {{ $money($b['not_paid']) }} · on hold {{ $money($b['held']) }} · top-ups {{ $money($b['topups']) }}</span>
-                  </button>
-                  <div class="collapse sp-fold" id="foldOutstanding">
-                  <table class="table table-sm mb-0 sp-table" id="spBreakdown">
-                      <tr><td>Not yet paid (pending)</td><td class="num">{{ $money($b['not_paid']) }}</td></tr>
-                      <tr><td>On hold</td><td class="num">{{ $money($b['held']) }}</td></tr>
-                      <tr><td>Top-ups not yet paid</td><td class="num">{{ $money($b['topups']) }}</td></tr>
-                      <tr><td>Owed: net went up after payment</td><td class="num">{{ $money($b['owed_after_change']) }}</td></tr>
-                      <tr><td>Overpaid: net went down after payment</td><td class="num {{ $b['overpaid_after_change'] < 0 ? 'neg' : '' }}">{{ $money($b['overpaid_after_change']) }}</td></tr>
-                      @if(abs($b['other']) >= 0.01)
-                          <tr><td>Other</td><td class="num">{{ $money($b['other']) }}</td></tr>
-                      @endif
-                      <tr class="fw-bold"><td>Outstanding</td><td class="num">{{ $money($t['outstanding']) }}</td></tr>
-                  </table>
-                  </div>
-              </div>
-          </div>
           <div class="col-12">
               <div class="card sp-card">
                   <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldChanged" aria-expanded="false">

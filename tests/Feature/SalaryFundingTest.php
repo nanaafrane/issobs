@@ -474,7 +474,8 @@ class SalaryFundingTest extends TestCase
         $this->assertStringContainsString('id="pcBody' . $open->id . '" data-bs-parent="#pcList"', $html);
         $this->assertSame(1, substr_count($html, 'class="collapse show" id="pcBody'));
         $this->assertStringContainsString('class="collapse show" id="pcBody' . $open->id . '"', $html);
-        foreach (['foldReport', 'foldOutstanding', 'foldChanged'] as $fold) {
+        $this->assertStringNotContainsString('foldOutstanding', $html);
+        foreach (['foldReport', 'foldChanged'] as $fold) {
             $this->assertStringContainsString('class="collapse sp-fold" id="' . $fold . '"', $html);
         }
     }
