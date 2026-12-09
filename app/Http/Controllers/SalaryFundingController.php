@@ -71,21 +71,54 @@ class SalaryFundingController extends Controller
             'channel' => ['required', Rule::in(array_keys(SalaryFunding::CHANNELS))],
             'payment_date' => ['required', 'date', 'before_or_equal:today'],
             'notes' => ['nullable', 'string', 'max:200'],
-            'lines' => ['required', 'array', 'min:1'],
+            'lines' => ['nullable', 'array'],
             'lines.*.bank_id' => ['nullable', 'integer'],
-            'wallet_id' => ['nullable', 'integer'],
-            'join_run_id' => ['nullable', 'integer'],
             'lines.*.reference' => ['nullable', 'string', 'max:60'],
             'lines.*.amount' => ['nullable', 'numeric', 'min:0'],
-        ], ['lines.required' => 'Add the bank(s) the money comes from.']);
+            'wallet_id' => ['nullable', 'integer'],
+            // MoMo: money already in the wallet, used as it is (no transfer).
+            'wallet_amount' => ['nullable', 'numeric', 'min:0'],
+            'join_run_id' => ['nullable', 'integer'],
+        ]);
 
-        return $guard->once($request, 'salary_funding', function () use ($data) {
-            $run = SalaryFunding::fund($data['month'] . '-01', $data['channel'], $data['lines'], $data['payment_date'], $data['notes'] ?? null,
-                isset($data['wallet_id']) ? (int) $data['wallet_id'] : null, ! empty($data['join_run_id']) ? (int) $data['join_run_id'] : null);
-            $total = array_sum(array_map(fn ($l) => (float) ($l['amount'] ?? 0), $data['lines']));
+        // Blank lines (no bank, no amount) are just unused rows on the form.
+        $lines = array_values(array_filter($data['lines'] ?? [], fn ($l) => ! empty($l['bank_id']) || (float) ($l['amount'] ?? 0) > 0));
+        $fromWallet = $data['channel'] === 'momo' ? round((float) ($data['wallet_amount'] ?? 0), 2) : 0.0;
+        $walletId = isset($data['wallet_id']) ? (int) $data['wallet_id'] : null;
+        if ($data['channel'] === 'momo') {
+            $wallets = SalaryFunding::wallets();
+            $walletId ??= $wallets->count() === 1 ? $wallets->first()->id : null;
+            // The wallet itself is "money already in it"; on a bank line it is the same thing.
+            foreach ($lines as $i => $l) {
+                if ($walletId && (int) ($l['bank_id'] ?? 0) === $walletId) {
+                    $fromWallet = round($fromWallet + (float) ($l['amount'] ?? 0), 2);
+                    unset($lines[$i]);
+                }
+            }
+            $lines = array_values($lines);
+            if ($fromWallet > 0 && $walletId) {
+                array_unshift($lines, ['bank_id' => $walletId, 'amount' => $fromWallet, 'reference' => null]);
+            }
+        }
+        if (! $lines) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['lines' => $data['channel'] === 'momo'
+                ? 'Enter how much to use from the money already in the wallet, or add a bank to move money from (or both).'
+                : 'Add the bank(s) the salaries are paid from, with an amount.']);
+        }
+
+        return $guard->once($request, 'salary_funding', function () use ($data, $lines, $walletId, $fromWallet) {
+            $run = SalaryFunding::fund($data['month'] . '-01', $data['channel'], $lines, $data['payment_date'], $data['notes'] ?? null,
+                $walletId, ! empty($data['join_run_id']) ? (int) $data['join_run_id'] : null);
+            $total = array_sum(array_map(fn ($l) => (float) ($l['amount'] ?? 0), $lines));
+            $moved = round($total - $fromWallet, 2);
+            $how = $data['channel'] === 'bank' ? ' reserved in the bank'
+                : ' reserved in the MoMo wallet (' . implode(' + ', array_filter([
+                    $fromWallet > 0 ? 'GH₵ ' . number_format($fromWallet, 2) . ' already in it' : null,
+                    $moved > 0 ? 'GH₵ ' . number_format($moved, 2) . ' moved in from the bank' : null,
+                ])) . ')';
 
             return redirect()->route('salary-payments.index', ['month' => $data['month']])
-                ->with('success', 'GH₵ ' . number_format($total, 2) . ($data['channel'] === 'momo' ? ' moved into the MoMo wallet and reserved' : ' reserved in the bank') . ' for ' . SalaryFunding::CHANNELS[$data['channel']] . ' salaries: '
+                ->with('success', 'GH₵ ' . number_format($total, 2) . $how . ' for ' . SalaryFunding::CHANNELS[$data['channel']] . ' salaries: '
                     . PaymentRuns::label($run) . ' now has GH₵ ' . number_format(SalaryFunding::left($run, $data['channel']), 2) . ' to approve against for ' . SalaryFunding::CHANNELS[$data['channel']] . '. The money leaves the account as salaries are approved.');
         });
     }

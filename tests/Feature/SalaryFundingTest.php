@@ -281,6 +281,40 @@ class SalaryFundingTest extends TestCase
         $this->assertSame(20000.0, $this->balance($this->gcb));
     }
 
+    public function test_momo_can_use_money_already_in_the_wallet_with_no_bank(): void
+    {
+        $this->wallet->forceFill(['total' => 2500])->save();
+        // As the form sends it: the wallet amount, and an untouched blank bank row.
+        $this->fund('momo', [['bank_id' => '', 'amount' => '', 'reference' => '']], ['wallet_id' => $this->wallet->id, 'wallet_amount' => 2000])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', fn ($m) => str_contains($m, 'already in it') && ! str_contains($m, 'moved in'));
+
+        $this->assertSame(0, DB::table('account_transfers')->count());
+        $fund = DB::table('payment_run_funds')->first();
+        $this->assertSame($this->wallet->id, (int) $fund->bank_id);
+        $this->assertEqualsWithDelta(2000, (float) $fund->amount, 0.001);
+        $this->assertSame(2500.0, $this->balance($this->wallet));
+        $this->assertSame(500.0, \App\Support\SalaryFunding::free($this->wallet->fresh()));
+    }
+
+    public function test_momo_can_use_the_wallet_and_top_it_up_from_a_bank_together(): void
+    {
+        $this->wallet->forceFill(['total' => 800])->save();
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 1200]], ['wallet_id' => $this->wallet->id, 'wallet_amount' => 800])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', fn ($m) => str_contains($m, '800.00 already in it') && str_contains($m, '1,200.00 moved in'));
+
+        $this->assertSame(1, DB::table('account_transfers')->count());
+        $this->assertSame(2000.0, $this->balance($this->wallet));
+        $this->assertSame(18800.0, $this->balance($this->gcb));
+        $this->assertEqualsWithDelta(2000, \App\Support\SalaryFunding::left(DB::table('payment_runs')->first(), 'momo'), 0.001);
+    }
+
+    public function test_momo_with_no_wallet_amount_and_no_bank_says_what_to_enter(): void
+    {
+        $this->fund('momo', [['bank_id' => '', 'amount' => '']], ['wallet_id' => $this->wallet->id])
+            ->assertSessionHasErrors(['lines' => 'Enter how much to use from the money already in the wallet, or add a bank to move money from (or both).']);
+        $this->assertSame(0, DB::table('payment_runs')->count());
+    }
+
     public function test_momo_funding_cannot_send_from_a_bank_into_itself_or_skip_the_wallet(): void
     {
         $this->actingAs($this->fm)->post(route('salary-funding.store'), [

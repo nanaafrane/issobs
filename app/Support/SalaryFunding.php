@@ -224,7 +224,7 @@ class SalaryFunding
         }
         $lines = array_values(array_filter($lines, fn ($l) => ! empty($l['bank_id']) || (float) ($l['amount'] ?? 0) > 0));
         if (! $lines) {
-            throw ValidationException::withMessages(['lines' => $channel === 'momo' ? 'Add the bank account(s) the MoMo is sent from.' : 'Add the bank(s) the salaries are paid from.']);
+            throw ValidationException::withMessages(['lines' => $channel === 'momo' ? 'Enter how much to use from the wallet, or add a bank to move money from.' : 'Add the bank(s) the salaries are paid from.']);
         }
 
         $wallet = null;
@@ -246,7 +246,7 @@ class SalaryFunding
             $bank = $allowed->get((int) ($l['bank_id'] ?? 0));
             if (! $bank) {
                 throw ValidationException::withMessages(["lines.$i.bank_id" => $channel === 'momo'
-                    ? 'Choose the bank account the MoMo is sent from (or the wallet itself, for money already in it).'
+                    ? 'Choose the bank the money is moved from into the wallet (for money already in the wallet, use the "Use from the wallet" box).'
                     : 'Choose the bank the salaries are paid from.']);
             }
             if (isset($seen[$bank->id])) {

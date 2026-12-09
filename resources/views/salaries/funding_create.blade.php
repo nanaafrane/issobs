@@ -79,8 +79,8 @@
                                 it is taken out as salaries are approved on the pay list. Whatever is not used is released when the payment is closed.
                                 To put money into a salary bank, use <a href="{{ route('money.transfers.create') }}">Money › Transfers</a>.
                             @else
-                                Choose the bank account(s) the money is sent from. Each line is recorded as a transfer into the MoMo wallet
-                                (it shows under <a href="{{ route('money.transfers') }}">Money › Transfers</a>) and reserved in the wallet. Salaries are paid out of the wallet as they are approved.
+                                Either or both: <strong>use money already in the wallet</strong>, and/or <strong>top it up from a bank</strong> (each top-up is recorded as a transfer
+                                into the wallet, under <a href="{{ route('money.transfers') }}">Money › Transfers</a>). The total is reserved in the wallet, and salaries are paid out of it as they are approved.
                             @endif
                         </div>
                     </div>
@@ -127,12 +127,23 @@
                         </select>
                     </div>
                     <div class="col-sm-7 small text-muted" id="sfWalletBal"></div>
+                    <div class="col-12"><hr class="my-1"></div>
+                    <div class="col-sm-5">
+                        <label class="form-label small mb-1 fw-semibold" for="sfWalletAmt">1 · Use money already in the wallet</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text">GH₵</span>
+                            <input type="number" step="0.01" min="0" name="wallet_amount" id="sfWalletAmt" class="form-control sf-num" value="{{ old('wallet_amount') }}" placeholder="0.00">
+                            <button type="button" class="btn btn-outline-primary" id="sfWalletAll">Use all free</button>
+                        </div>
+                        <div class="small text-warning" id="sfWalletShort"></div>
+                    </div>
+                    <div class="col-sm-7 small text-muted">Nothing moves: this money is reserved in the wallet for these salaries. Leave it empty if the wallet has none.</div>
                 </div>
             </div>
 
             <div class="card mb-3">
-                <div class="card-header py-2"><strong class="sf-ch sf-ch-bank" @if($chSel !== 'bank') style="display:none" @endif>Paid from bank</strong><strong class="sf-ch sf-ch-momo" @if($chSel !== 'momo') style="display:none" @endif>Sent from bank into the wallet</strong>
-                    <span class="text-muted small">· one line per bank</span></div>
+                <div class="card-header py-2"><strong class="sf-ch sf-ch-bank" @if($chSel !== 'bank') style="display:none" @endif>Paid from bank</strong><strong class="sf-ch sf-ch-momo" @if($chSel !== 'momo') style="display:none" @endif>2 · Top up the wallet from a bank <span class="fw-normal text-muted">(optional)</span></strong>
+                    <span class="text-muted small">· one line per bank<span class="sf-ch sf-ch-momo" @if($chSel !== 'momo') style="display:none" @endif>; each line is recorded as a transfer into the wallet. Leave empty to use only the wallet.</span></span></div>
                 <div class="table-responsive">
                     <table class="table table-sm mb-0 align-middle" id="lines">
                         <thead><tr><th style="width:38%">Bank</th><th>Reference <span class="text-muted fw-normal">(optional)</span></th><th class="sf-num" style="width:20%">Amount (GH₵)</th><th></th></tr></thead>
@@ -172,11 +183,8 @@
         var channel = function () { return (form.querySelector('[name=channel]:checked') || {}).value || 'bank'; };
         var wallet = function () { return wallets.find(function (w) { return String(w.id) === String(walletSel.value); }); };
         // MoMo lines: the bank accounts, plus the chosen wallet itself (money already in it).
-        var list = function () {
-            if (channel() !== 'momo') { return sources.bank; }
-            var w = wallet();
-            return w ? sources.momo.concat([{ id: w.id, name: w.name + ' (already in the wallet)', balance: w.balance, free: w.free }]) : sources.momo;
-        };
+        var list = function () { return channel() === 'momo' ? sources.momo : sources.bank; };
+        var walletAmt = document.getElementById('sfWalletAmt');
         var find = function (id) { return list().find(function (x) { return String(x.id) === String(id); }); };
 
         function fill(tr) {
@@ -193,8 +201,13 @@
             tr.querySelector('.sf-short').textContent = b && amt - b.free > 0.004
                 ? 'More than the GH₵ ' + fmt(b.free) + ' the system shows free. You can still fund; please update the balance before the next salary payment.' : '';
         }
+        function walletUse() { return channel() === 'momo' && walletAmt ? parseFloat(walletAmt.value || 0) : 0; }
+        function checkWallet() {
+            var w = wallet(), amt = walletUse(), out = document.getElementById('sfWalletShort');
+            if (out) { out.textContent = w && amt - w.free > 0.004 ? 'More than the GH₵ ' + fmt(w.free) + ' the system shows free in the wallet. You can still fund; please update its balance before the next salary payment.' : ''; }
+        }
         function total() {
-            var t = 0; body.querySelectorAll('.sf-amt').forEach(function (i) { t += parseFloat(i.value || 0); });
+            var t = walletUse(); body.querySelectorAll('.sf-amt').forEach(function (i) { t += parseFloat(i.value || 0); });
             document.getElementById('sfTotal').textContent = fmt(t);
             return t;
         }
@@ -217,6 +230,7 @@
             walletBal();
         }
         function walletBal() {
+            checkWallet();
             var w = wallet();
             document.getElementById('sfWalletBal').textContent = w ? w.name + ' holds GH₵ ' + fmt(w.balance) + (w.free < w.balance - 0.004 ? ', of which GH₵ ' + fmt(w.free) + ' is free' : '') + '.' : '';
         }
@@ -230,6 +244,13 @@
             if (e.target.matches('.sf-del') && body.querySelectorAll('tr.sf-line').length > 1) { e.target.closest('tr').remove(); renumber(); total(); }
         });
         document.getElementById('sfAdd').addEventListener('click', addLine);
+        if (walletAmt) {
+            walletAmt.addEventListener('input', function () { checkWallet(); total(); });
+            document.getElementById('sfWalletAll').addEventListener('click', function () {
+                var w = wallet(); if (!w) { return; }
+                walletAmt.value = Math.max(0, w.free).toFixed(2); checkWallet(); total();
+            });
+        }
         // "Use" on a salary bank: put it on a line with what it can pay.
         document.querySelectorAll('.sf-use').forEach(function (a) {
             a.addEventListener('click', function (e) {
@@ -243,8 +264,16 @@
             });
         });
         form.addEventListener('submit', function (e) {
+            var moved = total() - walletUse();
+            if (total() <= 0) {
+                e.preventDefault();
+                alert(channel() === 'momo' ? 'Enter how much to use from the wallet, or add a bank to top it up from.' : 'Add a bank and an amount.');
+                return;
+            }
             var msg = channel() === 'momo'
-                ? 'Move GH₵ ' + fmt(total()) + ' into the MoMo wallet and reserve it for these salaries? Each bank line is recorded as a transfer into the wallet.'
+                ? 'Reserve GH₵ ' + fmt(total()) + ' in the MoMo wallet for these salaries?'
+                    + (walletUse() > 0 ? '\n· GH₵ ' + fmt(walletUse()) + ' already in the wallet' : '')
+                    + (moved > 0 ? '\n· GH₵ ' + fmt(moved) + ' moved in from the bank (recorded as a transfer)' : '')
                 : 'Reserve GH₵ ' + fmt(total()) + ' in the salary bank(s) for this payment? Nothing leaves the bank until salaries are approved.';
             if (!confirm(msg)) { e.preventDefault(); }
         });
