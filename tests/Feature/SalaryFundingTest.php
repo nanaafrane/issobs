@@ -149,7 +149,10 @@ class SalaryFundingTest extends TestCase
 
         $alerts = collect(\App\Support\SalaryFunding::balanceAlerts())->keyBy('bank');
         $this->assertEqualsWithDelta(4000, $alerts['Ecobank']['short'], 0.001);
-        $this->actingAs($this->fm)->get(route('salary-payments.index', ['month' => '2026-12']))->assertSee('Update these balances before the next salary payment');
+        // The reminder is on Fund salaries, not on the salary payments page.
+        $this->actingAs($this->fm)->get(route('salary-funding.create', ['month' => '2026-12', 'channel' => 'bank']))->assertSee('Update these balances before the next salary payment');
+        $this->get(route('salary-payments.index', ['month' => '2026-12']))->assertDontSee('Update these balances before the next salary payment')
+            ->assertDontSee('What each payment paid, per office');
     }
 
     public function test_approving_goes_ahead_when_the_wallet_shows_too_little(): void

@@ -126,10 +126,6 @@
       <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
           <div>
               <h3 class="mb-1"><i class="bx bx-list-check"></i> Salary payments · {{ $month->format('F Y') }}</h3>
-              <div class="text-muted small" style="max-width:56rem">
-                  What each payment paid, per office, and what is still owed. Paid amounts are fixed when paid;
-                  total salaries are always the <strong>current</strong> nets (top-ups included), so a salary changed after it was paid shows below as a difference.
-              </div>
           </div>
           <form method="GET" action="{{ route('salary-payments.index') }}" class="d-flex gap-2 align-items-end">
               <div>
@@ -147,7 +143,6 @@
           </form>
       </div>
 
-      @include('salaries._balance_alerts')
 
       {{-- Where approvals go right now: one open payment per channel --}}
       <div class="d-flex flex-wrap gap-2 mb-3" id="spOpenBanner">
