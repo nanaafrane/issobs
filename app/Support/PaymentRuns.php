@@ -619,35 +619,60 @@ class PaymentRuns
     }
 
     /**
-     * How a list of people is paid: per bank (staff, net, main / hold) and MoMo, for the
-     * people modal. Bank names are the staff's own banks. For a payment (cumulative rows)
-     * also brought forward, paid in it and outstanding after.
+     * The three figures every list on the salary payments page shows, the same way everywhere:
+     * base (net, or brought forward for one payment), paid (so far, or in that payment) and
+     * left (outstanding, or outstanding after it) - each with how many staff - and split by
+     * main / hold / top-ups. Rows from people() carry base / paid_amt / left (see measure()).
      */
-    public static function channels($people): array
+    public static function tally($rows): array
     {
-        $sum = fn ($rows) => ['staff' => $rows->count(), 'net' => round($rows->sum('net'), 2),
-            'main' => round($rows->where('row', self::ROW_MAIN)->sum('net'), 2), 'hold' => round($rows->where('row', self::ROW_HOLD)->sum('net'), 2),
-            'topup' => round($rows->where('row', self::ROW_TOPUP)->sum('net'), 2),
-            'brought_forward' => round($rows->sum('brought_forward'), 2), 'paid_in' => round($rows->sum('paid_in'), 2),
-            'paid_staff' => $rows->filter(fn ($r) => abs((float) ($r->paid_in ?? 0)) >= 0.005)->count(),
-            'outstanding_after' => round($rows->sum('outstanding_after'), 2)];
-        $banks = collect($people)->where('channel', 'bank')->groupBy(fn ($r) => (int) $r->bank_id)
-            ->map(fn ($rows, $id) => ['bank_id' => $id ?: null, 'name' => $rows->first()->bank_name ?: 'Bank not set'] + $sum($rows))
-            ->sortByDesc('net')->values()->all();
+        $rows = collect($rows);
+        $one = fn ($in) => [
+            'staff' => $in->count(),
+            'base' => round($in->sum('base'), 2),
+            'paid_staff' => $in->filter(fn ($r) => abs((float) $r->paid_amt) >= 0.005)->count(),
+            'paid' => round($in->sum('paid_amt'), 2),
+            'left_staff' => $in->filter(fn ($r) => abs((float) $r->left) >= 0.005)->count(),
+            'left' => round($in->sum('left'), 2),
+        ];
+        $out = $one($rows);
+        foreach ([self::ROW_MAIN, self::ROW_HOLD, self::ROW_TOPUP] as $rk) {
+            $out['rows'][$rk] = $one($rows->where('row', $rk));
+        }
 
-        return ['banks' => $banks, 'momo' => $sum(collect($people)->where('channel', 'momo')), 'bank_total' => $sum(collect($people)->where('channel', 'bank'))];
+        return $out;
     }
 
-    /** A list of people per field office (staff, net, and for a payment brought forward / paid / outstanding). */
-    public static function offices($people): array
+    /** One measure for every row: base / paid_amt / left - month view, or one payment cumulatively. */
+    public static function measure($people, bool $payment)
     {
-        return collect($people)->groupBy(fn ($r) => (int) $r->field_id)->map(fn ($rows, $id) => [
-            'field_id' => $id ?: null, 'name' => $rows->first()->office, 'staff' => $rows->count(), 'net' => round($rows->sum('net'), 2),
-            'main' => round($rows->where('row', self::ROW_MAIN)->sum('net'), 2), 'hold' => round($rows->where('row', self::ROW_HOLD)->sum('net'), 2),
-            'topup' => round($rows->where('row', self::ROW_TOPUP)->sum('net'), 2),
-            'brought_forward' => round($rows->sum('brought_forward'), 2), 'paid_in' => round($rows->sum('paid_in'), 2),
-            'outstanding_after' => round($rows->sum('outstanding_after'), 2),
-        ])->sortByDesc('net')->values()->all();
+        return collect($people)->map(function ($r) use ($payment) {
+            $r->base = $payment ? (float) $r->brought_forward : (float) $r->net;
+            $r->paid_amt = $payment ? (float) $r->paid_in : (float) $r->paid;
+            $r->left = $payment ? (float) $r->outstanding_after : (float) $r->outstanding;
+
+            return $r;
+        });
+    }
+
+    /** A list grouped by field office, each with tally(). */
+    public static function byOffice($people): array
+    {
+        return collect($people)->groupBy(fn ($r) => (int) $r->field_id)
+            ->map(fn ($rows, $id) => ['key' => 'f' . ($id ?: 0), 'field_id' => $id ?: null, 'name' => $rows->first()->office] + self::tally($rows))
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+    }
+
+    /** A list grouped by how staff are paid: each bank (the staff's bank), then MoMo, each with tally(). */
+    public static function byChannel($people): array
+    {
+        $people = collect($people);
+        $banks = $people->where('channel', 'bank')->groupBy(fn ($r) => (int) $r->bank_id)
+            ->map(fn ($rows, $id) => ['key' => 'b' . ($id ?: 0), 'channel' => 'bank', 'bank_id' => $id ?: null, 'name' => $rows->first()->bank_name ?: 'Bank not set'] + self::tally($rows))
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+        $momo = $people->where('channel', 'momo');
+
+        return array_merge($banks, $momo->isNotEmpty() ? [['key' => 'momo', 'channel' => 'momo', 'bank_id' => null, 'name' => 'MoMo'] + self::tally($momo)] : []);
     }
 
     /** Who was paid in one cell of the report (run x office x row). */

@@ -182,22 +182,15 @@ class PaymentRunController extends Controller
         $b = $request->input('bank');
         $bank = $b === 'none' ? 'none' : (is_numeric($b) ? (int) $b : null);
 
-        $people = PaymentRuns::people($month, $field, $row, $filter, null, $runKey, $channel, $bank);
-        $sums = function ($in) {
-            return ['staff' => $in->count(), 'net' => round($in->sum('net'), 2), 'paid' => round($in->sum('paid'), 2), 'outstanding' => round($in->sum('outstanding'), 2),
-                'brought_forward' => round($in->sum('brought_forward'), 2), 'paid_in' => round($in->sum('paid_in'), 2),
-                'paid_staff' => $in->filter(fn ($p) => abs((float) ($p->paid_in ?? 0)) >= 0.005)->count(),
-                'outstanding_after' => round($in->sum('outstanding_after'), 2)];
-        };
-        $rows = [];
-        foreach ([PaymentRuns::ROW_MAIN, PaymentRuns::ROW_HOLD, PaymentRuns::ROW_TOPUP] as $rk) {
-            $rows[$rk] = $sums($people->where('row', $rk));
-        }
+        $payment = $runKey !== null;
+        $people = PaymentRuns::measure(PaymentRuns::people($month, $field, $row, $filter, null, $runKey, $channel, $bank), $payment);
         // For one office: each bank / MoMo across all offices too, to see the office's share.
-        $all = $field !== null ? PaymentRuns::channels(PaymentRuns::people($month, null, $row, $filter, null, $runKey, $channel)) : null;
+        $all = $field !== null
+            ? collect(PaymentRuns::byChannel(PaymentRuns::measure(PaymentRuns::people($month, null, $row, $filter, null, $runKey, $channel), $payment)))->keyBy('key')
+            : null;
 
         $runInfo = null;
-        if ($runKey !== null) {
+        if ($payment) {
             $r = $runKey === 'before' ? null : DB::table('payment_runs')->find((int) $runKey);
             $runInfo = ['key' => $runKey, 'label' => $r ? PaymentRuns::label($r) : 'Approved before payment runs', 'number' => $r?->number ?? 0,
                 'status' => $r?->status, 'channel' => $r?->channel];
@@ -205,23 +198,19 @@ class PaymentRunController extends Controller
 
         return response()->json([
             'run' => $runInfo,
-            'field' => $field,
-            'count' => $people->count(),
-            'totals' => $sums($people),
-            'net' => round($people->sum('net'), 2),
-            'paid' => round($people->sum('paid'), 2),
-            'outstanding' => round($people->sum('outstanding'), 2),
-            'rows' => $rows,
-            'channels' => PaymentRuns::channels($people),
-            'channels_all' => $all,
-            // For one bank: which field offices its staff are in.
-            'offices' => $bank !== null ? PaymentRuns::offices($people) : null,
-            'scope' => ['channel' => $channel, 'bank' => $bank, 'field' => $field],
+            // The same three figures everywhere: base, paid, left (with staff counts).
+            'labels' => $payment
+                ? ['base' => $runInfo['number'] > 0 ? 'Brought forward' : 'Owed', 'paid' => 'Paid in this payment', 'left' => 'Outstanding after']
+                : ['base' => 'Total salaries', 'paid' => 'Paid', 'left' => 'Outstanding'],
+            'totals' => PaymentRuns::tally($people),
+            'by_office' => PaymentRuns::byOffice($people),
+            'by_channel' => PaymentRuns::byChannel($people),
+            'by_channel_all' => $all,
+            'scope' => ['channel' => $channel, 'bank' => $bank, 'field' => $field, 'row' => $row, 'filter' => $filter],
             'people' => $people->map(fn ($p) => [
                 'id' => $p->id, 'employee_id' => $p->employee_id, 'name' => $p->name ?? 'Unknown', 'row' => $p->row, 'kind' => $p->kind,
-                'status' => $p->status, 'net' => $p->net, 'paid' => $p->paid, 'outstanding' => $p->outstanding,
-                'brought_forward' => $p->brought_forward ?? null, 'paid_in' => $p->paid_in ?? null, 'outstanding_after' => $p->outstanding_after ?? null,
-                'client' => $p->client, 'shift' => $p->shift, 'office' => $p->office,
+                'status' => $p->status, 'net' => $p->net, 'base' => round($p->base, 2), 'paid' => round($p->paid_amt, 2), 'left' => round($p->left, 2),
+                'client' => $p->client, 'shift' => $p->shift, 'office' => $p->office, 'field_id' => $p->field_id ? (int) $p->field_id : null,
                 'channel' => $p->channel, 'bank_id' => $p->bank_id ? (int) $p->bank_id : null, 'bank' => $p->channel === 'bank' ? ($p->bank_name ?: 'Bank not set') : 'MoMo',
             ])->values(),
         ]);

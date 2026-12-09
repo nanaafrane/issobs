@@ -335,19 +335,22 @@ class SalaryFundingTest extends TestCase
         $this->salary($this->tdi, $this->gcb, 2000);   // another office: not in the Tema list
 
         $d = $this->actingAs($this->fm)->getJson(route('salary-payments.people', ['month' => '2026-12', 'field' => $this->tema->id]))->assertOk()->json();
-        $this->assertSame(3, $d['count']);
-        $this->assertSame(2, $d['rows']['main']['staff']);
-        $this->assertEqualsWithDelta(2400, $d['rows']['main']['net'], 0.001);
-        $this->assertSame(1, $d['rows']['hold']['staff']);
-        $banks = collect($d['channels']['banks'])->keyBy('name');
-        $this->assertEqualsWithDelta(1500, $banks['GCB']['net'], 0.001);   // only Tema's GCB staff
-        $this->assertEqualsWithDelta(1200, $banks['Ecobank']['hold'], 0.001);
-        $this->assertEqualsWithDelta(900, $d['channels']['momo']['net'], 0.001);
+        $this->assertSame(3, $d['totals']['staff']);
+        $this->assertSame(2, $d['totals']['rows']['main']['staff']);
+        $this->assertEqualsWithDelta(2400, $d['totals']['rows']['main']['base'], 0.001);
+        $this->assertSame(1, $d['totals']['rows']['hold']['staff']);
+        $banks = collect($d['by_channel'])->keyBy('name');
+        $this->assertEqualsWithDelta(1500, $banks['GCB']['base'], 0.001);   // only Tema's GCB staff
+        $this->assertEqualsWithDelta(1200, $banks['Ecobank']['rows']['hold']['base'], 0.001);
+        $this->assertEqualsWithDelta(900, $banks['MoMo']['base'], 0.001);
+        // Every group has the same figures: staff, base, paid (staff · amount), left (staff · amount).
+        $this->assertSame(['staff', 'base', 'paid_staff', 'paid', 'left_staff', 'left'], array_slice(array_keys($banks['GCB']), 4, 6));
+        $this->assertSame(3, $d['totals']['left_staff']);
         $this->assertArrayHasKey('shift', $d['people'][0]);
         $this->assertArrayHasKey('client', $d['people'][0]);
 
         $hold = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'row' => 'hold']))->json();
-        $this->assertSame(1, $hold['count']);
+        $this->assertSame(1, $hold['totals']['staff']);
     }
 
     public function test_one_office_shows_each_bank_across_all_offices_too(): void
@@ -357,12 +360,13 @@ class SalaryFundingTest extends TestCase
         $this->salary($this->tdi, $this->gcb, 1000);
 
         $d = $this->actingAs($this->fm)->getJson(route('salary-payments.people', ['month' => '2026-12', 'field' => $this->tema->id, 'row' => 'main']))->json();
-        $this->assertEqualsWithDelta(1500, $d['channels']['banks'][0]['net'], 0.001);
-        $this->assertSame(1, $d['channels']['banks'][0]['staff']);
-        $this->assertEqualsWithDelta(4500, $d['channels_all']['banks'][0]['net'], 0.001);
-        $this->assertSame(3, $d['channels_all']['banks'][0]['staff']);
+        $gcbKey = 'b' . $this->gcb->id;
+        $this->assertEqualsWithDelta(1500, $d['by_channel'][0]['base'], 0.001);
+        $this->assertSame(1, $d['by_channel'][0]['staff']);
+        $this->assertEqualsWithDelta(4500, $d['by_channel_all'][$gcbKey]['base'], 0.001);
+        $this->assertSame(3, $d['by_channel_all'][$gcbKey]['staff']);
         // Every office at once: no comparison needed.
-        $this->assertNull($this->getJson(route('salary-payments.people', ['month' => '2026-12']))->json('channels_all'));
+        $this->assertNull($this->getJson(route('salary-payments.people', ['month' => '2026-12']))->json('by_channel_all'));
     }
 
     public function test_each_payment_carries_on_from_what_the_ones_before_left_outstanding(): void
@@ -379,24 +383,30 @@ class SalaryFundingTest extends TestCase
         $p2 = DB::table('payment_runs')->where('number', 2)->first();
 
         $one = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'run' => $p1->id]))->json();
-        $this->assertEqualsWithDelta(3700, $one['totals']['brought_forward'], 0.001);
-        $this->assertEqualsWithDelta(1500, $one['totals']['paid_in'], 0.001);
-        $this->assertEqualsWithDelta(2200, $one['totals']['outstanding_after'], 0.001);
+        $this->assertSame(['base' => 'Brought forward', 'paid' => 'Paid in this payment', 'left' => 'Outstanding after'], $one['labels']);
+        $this->assertEqualsWithDelta(3700, $one['totals']['base'], 0.001);
+        $this->assertEqualsWithDelta(1500, $one['totals']['paid'], 0.001);
+        $this->assertEqualsWithDelta(2200, $one['totals']['left'], 0.001);
         $this->assertSame(1, $one['totals']['paid_staff']);
+        $this->assertSame(2, $one['totals']['left_staff']);
 
         // Payment 2 starts from Payment 1's outstanding: A is no longer in it.
         $two = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'run' => $p2->id]))->json();
-        $this->assertEqualsWithDelta(2200, $two['totals']['brought_forward'], 0.001);
-        $this->assertEqualsWithDelta(1200, $two['totals']['paid_in'], 0.001);
-        $this->assertEqualsWithDelta(1000, $two['totals']['outstanding_after'], 0.001);
-        $this->assertSame(2, $two['count']);
+        $this->assertEqualsWithDelta(2200, $two['totals']['base'], 0.001);
+        $this->assertEqualsWithDelta(1200, $two['totals']['paid'], 0.001);
+        $this->assertEqualsWithDelta(1000, $two['totals']['left'], 0.001);
+        $this->assertSame(2, $two['totals']['staff']);
+        // By field office: paid and outstanding staff per office.
+        $offices = collect($two['by_office'])->keyBy('name');
+        $this->assertSame([1, 0], [$offices['Tema']['paid_staff'], $offices['Tema']['left_staff']]);
+        $this->assertSame([0, 1], [$offices['Takoradi']['paid_staff'], $offices['Takoradi']['left_staff']]);
         $this->assertNotContains($a, collect($two['people'])->pluck('id')->all());
-        $this->assertEqualsWithDelta(1200, $two['channels']['banks'][0]['paid_in'], 0.001);
+        $this->assertEqualsWithDelta(1200, $two['by_channel'][0]['paid'], 0.001);
 
         // One office of Payment 2: Takoradi's C still owed; GCB across all offices alongside.
         $tdi = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'run' => $p2->id, 'field' => $this->tdi->id, 'row' => 'main']))->json();
-        $this->assertEqualsWithDelta(1000, $tdi['totals']['outstanding_after'], 0.001);
-        $this->assertEqualsWithDelta(1200, $tdi['channels_all']['banks'][0]['paid_in'], 0.001);
+        $this->assertEqualsWithDelta(1000, $tdi['totals']['left'], 0.001);
+        $this->assertEqualsWithDelta(1200, $tdi['by_channel_all']['b' . $this->gcb->id]['paid'], 0.001);
     }
 
     public function test_report_has_bank_rows_by_bank_and_momo_rows_by_office_with_their_own_totals(): void
@@ -434,13 +444,17 @@ class SalaryFundingTest extends TestCase
 
         // A bank's list: only its staff, with the offices they are in.
         $d = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'channel' => 'bank', 'bank' => $this->gcb->id, 'row' => 'main', 'run' => $run]))->json();
-        $this->assertSame(2, $d['count']);
-        $this->assertEqualsWithDelta(1000, $d['totals']['outstanding_after'], 0.001);
-        $this->assertEqualsWithDelta(['Takoradi' => 1000, 'Tema' => 1500], collect($d['offices'])->pluck('net', 'name')->sortKeys()->all(), 0.001);
+        $this->assertSame(2, $d['totals']['staff']);
+        $this->assertEqualsWithDelta(1000, $d['totals']['left'], 0.001);
+        $this->assertEqualsWithDelta(['Takoradi' => 1000, 'Tema' => 1500], collect($d['by_office'])->pluck('base', 'name')->sortKeys()->all(), 0.001);
+        $this->assertSame(['Takoradi' => 0, 'Tema' => 1], collect($d['by_office'])->pluck('paid_staff', 'name')->sortKeys()->all());
         // An office's MoMo list: only its MoMo staff.
         $t = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'channel' => 'momo', 'field' => $this->tdi->id]))->json();
-        $this->assertSame(1, $t['count']);
-        $this->assertEqualsWithDelta(600, $t['net'], 0.001);
+        $this->assertSame(1, $t['totals']['staff']);
+        $this->assertEqualsWithDelta(600, $t['totals']['base'], 0.001);
+        // MoMo lists have the same field-office breakdown as bank lists.
+        $this->assertSame([['name' => 'Takoradi', 'staff' => 1, 'paid_staff' => 0, 'left_staff' => 1]],
+            collect($t['by_office'])->map(fn ($o) => array_intersect_key($o, array_flip(['name', 'staff', 'paid_staff', 'left_staff'])))->values()->all());
 
         $this->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
             ->assertSee('Bank salaries')->assertSee('MoMo salaries')->assertSee('Total Bank')->assertSee('Total MoMo');

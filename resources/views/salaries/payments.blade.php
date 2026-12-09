@@ -86,8 +86,11 @@
       .sp-metric .split span { white-space: nowrap; }
       .sp-metric.hold .v { color: #b45309; }
       .sp-table a.ppl { color: inherit; text-decoration: underline dotted; cursor: pointer; }
-      #spPeopleModal .chan { cursor: pointer; }
-      #spPeopleModal .chan.active td { background: #eef2ff; font-weight: 600; }
+      #spPeopleModal tr.sp-pick { cursor: pointer; }
+      #spPeopleModal tr.sp-pick:hover td { background: #f8fafc; }
+      #spPeopleModal tr.sp-pick.active td { background: #eef2ff; font-weight: 600; }
+      #spPeopleModal .sp-sub { font-size: .65rem; font-weight: 400; color: #9ca3af; text-transform: none; letter-spacing: 0; }
+      #spPeopleModal .sp-n { font-weight: 700; color: #374151; }
       #spPeopleModal td.num, #spPeopleModal th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
   @endsection
@@ -609,143 +612,115 @@
           fetch(peopleUrl + '?' + qs.toString(), {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
               .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
               .then(function (d) {
-                  var tabs = ['main', 'hold', 'topup'].filter(function (k) { return d.rows[k].staff > 0; });
-                  state = {d: d, filter: qs.get('filter'), tab: tabs[0] || 'main', tabs: tabs, chan: null, search: '', show: 'all'};
+                  var tabs = ['main', 'hold', 'topup'].filter(function (k) { return d.totals.rows[k].staff > 0; });
+                  state = {d: d, tab: tabs.length > 1 ? 'all' : (tabs[0] || 'all'), tabs: tabs, office: null, chan: null, search: '',
+                      show: d.scope.filter === 'paid' ? 'paid' : (d.scope.filter === 'outstanding' ? 'left' : 'all')};
                   renderPeople();
               })
               .catch(function () { pBody.textContent = 'Could not load the list.'; });
       }
 
-      function chanMatch(p, c) {
-          if (!c) { return true; }
-          return c === 'momo' ? p.channel === 'momo' : (p.channel === 'bank' && String(p.bank_id || 0) === c);
-      }
-      function showMatch(p) {
-          if (state.show === 'paid') { return Math.abs(p.paid_in) >= 0.005; }
-          if (state.show === 'left') { return Math.abs(p.outstanding_after) >= 0.005; }
+      // ---- One way to show every list: base / paid / outstanding, each with staff and amount.
+      function chanKey(p) { return p.channel === 'momo' ? 'momo' : 'b' + (p.bank_id || 0); }
+      function keep(p, ignore) {
+          if (ignore !== 'tab' && state.tab !== 'all' && p.row !== state.tab) { return false; }
+          if (ignore !== 'office' && state.office && 'f' + (p.field_id || 0) !== state.office) { return false; }
+          if (ignore !== 'chan' && state.chan && chanKey(p) !== state.chan) { return false; }
+          if (ignore !== 'show' && state.show === 'paid' && Math.abs(p.paid) < 0.005) { return false; }
+          if (ignore !== 'show' && state.show === 'left' && Math.abs(p.left) < 0.005) { return false; }
+          if (state.search) {
+              var s = state.search.toLowerCase();
+              if ((p.name + ' ' + (p.employee_id || '') + ' ' + (p.client || '')).toLowerCase().indexOf(s) < 0) { return false; }
+          }
           return true;
       }
-      function split(b) {
-          var parts = [];
-          if (b.main && b.hold) { parts.push('main ' + fmt(b.main)); }
-          if (b.hold && (b.main || b.topup)) { parts.push('hold ' + fmt(b.hold)); }
-          if (b.topup && (b.main || b.hold)) { parts.push('top-ups ' + fmt(b.topup)); }
-          return parts.length ? '<div class="small text-muted">' + parts.join(' · ') + '</div>' : '';
+      function staffAmt(n, amt) { return '<span class="sp-n">' + n + '</span> · ' + fmt(amt); }
+      function rowsLine(t, key) {
+          return ['main', 'hold', 'topup'].filter(function (k) { return t.rows[k].staff; })
+              .map(function (k) { return rowNames[k] + ' ' + fmt(t.rows[k][key]); }).join(' · ');
       }
-      function box(label, value, sub, cls) {
-          return '<div class="col"><div class="border rounded p-2 ' + (cls || '') + '"><div class="small text-muted">' + label + '</div><div class="fw-bold">' + value + '</div>'
-              + (sub ? '<div class="small text-muted">' + sub + '</div>' : '') + '</div></div>';
+      // A breakdown table, the same columns everywhere: Staff, base, Paid (staff · amount), Outstanding (staff · amount).
+      function breakdown(title, note, groups, filterKey, all) {
+          var L = state.d.labels, active = state[filterKey];
+          var h = '<div class="sp-bd"><div class="fw-semibold mb-1">' + title + ' <span class="small text-muted fw-normal">· ' + note + '</span></div>'
+              + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>' + (filterKey === 'office' ? 'Field office' : 'Bank / MoMo') + '</th>'
+              + '<th class="num">Staff</th><th class="num">' + L.base + '</th><th class="num">' + L.paid + '<div class="sp-sub">staff · amount</div></th>'
+              + '<th class="num">' + L.left + '<div class="sp-sub">staff · amount</div></th>'
+              + (all ? '<th class="num">All offices<div class="sp-sub">staff · ' + L.base.toLowerCase() + '</div></th>' : '') + '</tr></thead><tbody>';
+          groups.forEach(function (g) {
+              var a = all ? all[g.key] : null;
+              h += '<tr class="sp-pick' + (active === g.key ? ' active' : '') + '" data-pick="' + filterKey + '" data-key="' + g.key + '"><td>'
+                  + (g.key === 'momo' ? '<strong>MoMo</strong>' : esc(g.name)) + '</td>'
+                  + '<td class="num">' + g.staff + '</td><td class="num">' + fmt(g.base) + '</td>'
+                  + '<td class="num">' + staffAmt(g.paid_staff, g.paid) + '</td>'
+                  + '<td class="num ' + (g.left > 0.004 ? 'pos-owed' : '') + '">' + staffAmt(g.left_staff, g.left) + '</td>'
+                  + (all ? '<td class="num text-muted">' + (a ? a.staff + ' · ' + fmt(a.base) : '–') + '</td>' : '') + '</tr>';
+          });
+          if (groups.length > 1) {
+              var t = groups.reduce(function (x, g) {
+                  ['staff', 'base', 'paid_staff', 'paid', 'left_staff', 'left'].forEach(function (k) { x[k] = (x[k] || 0) + Number(g[k]); }); return x;
+              }, {});
+              h += '<tr class="table-light fw-semibold"><td>All</td><td class="num">' + t.staff + '</td><td class="num">' + fmt(t.base) + '</td>'
+                  + '<td class="num">' + staffAmt(t.paid_staff, t.paid) + '</td><td class="num">' + staffAmt(t.left_staff, t.left) + '</td>' + (all ? '<td></td>' : '') + '</tr>';
+          }
+          h += '</tbody></table></div>';
+          if (active) { h += '<a href="#" class="small d-inline-block mb-2 sp-clear" data-clear="' + filterKey + '">Show all ' + (filterKey === 'office' ? 'offices' : 'banks and MoMo') + '</a>'; }
+          return h + '</div>';
       }
 
       function renderPeople() {
-          var d = state.d, run = d.run, t = d.totals, money = state.filter === 'paid' ? 'paid' : (state.filter === 'outstanding' ? 'outstanding' : 'net');
-          var h = '';
+          var d = state.d, run = d.run, L = d.labels, t = d.totals;
+          var h = run ? '<div class="small text-muted mb-2">' + esc(run.label) + (run.number > 1 ? ' · carries on from what Payment ' + (run.number - 1) + ' and the ones before left outstanding' : '') + '</div>' : '';
 
-          // Summary
-          if (run) {
-              var rowsLine = function (key) {
-                  return ['main', 'hold', 'topup'].filter(function (k) { return d.rows[k].staff; })
-                      .map(function (k) { return rowNames[k] + ' ' + fmt(d.rows[k][key]); }).join(' · ');
-              };
-              h += '<div class="small text-muted mb-2">' + esc(run.label) + (run.number > 1 ? ' · carries on from what Payment ' + (run.number - 1) + ' and the ones before left outstanding' : '') + '</div>';
-              h += '<div class="row g-2 mb-3">'
-                  + box(run.number > 0 ? 'Brought forward' : 'Owed', 'GH₵ ' + fmt(t.brought_forward), t.staff + ' staff · ' + rowsLine('brought_forward'))
-                  + box('Paid in this payment', 'GH₵ ' + fmt(t.paid_in), t.paid_staff + ' staff · ' + rowsLine('paid_in'), 'border-success')
-                  + box('Outstanding after', 'GH₵ ' + fmt(t.outstanding_after), rowsLine('outstanding_after'), 'bg-light')
-                  + '</div>';
-          } else {
-              h += '<div class="row g-2 mb-3">';
-              ['main', 'hold', 'topup'].forEach(function (k) {
-                  var r = d.rows[k];
-                  if (!r.staff) { return; }
-                  h += box(rowNames[k], r.staff + ' · GH₵ ' + fmt(r.net), state.filter ? (state.filter === 'paid' ? 'paid ' + fmt(r.paid) : 'outstanding ' + fmt(r.outstanding)) : '');
-              });
-              h += box('All', d.count + ' · GH₵ ' + fmt(d.net), state.filter ? (state.filter === 'paid' ? 'paid ' + fmt(d.paid) : 'outstanding ' + fmt(d.outstanding)) : '', 'bg-light') + '</div>';
-          }
+          // Summary: the same three boxes in every list.
+          h += '<div class="row g-2 mb-3">'
+              + '<div class="col"><div class="border rounded p-2"><div class="small text-muted">' + L.base + '</div><div class="fw-bold">GH₵ ' + fmt(t.base) + '</div><div class="small text-muted"><span class="sp-n">' + t.staff + '</span> staff · ' + rowsLine(t, 'base') + '</div></div></div>'
+              + '<div class="col"><div class="border rounded p-2 border-success"><div class="small text-muted">' + L.paid + '</div><div class="fw-bold">GH₵ ' + fmt(t.paid) + '</div><div class="small text-muted"><span class="sp-n">' + t.paid_staff + '</span> staff · ' + rowsLine(t, 'paid') + '</div></div></div>'
+              + '<div class="col"><div class="border rounded p-2 bg-light"><div class="small text-muted">' + L.left + '</div><div class="fw-bold">GH₵ ' + fmt(t.left) + '</div><div class="small text-muted"><span class="sp-n">' + t.left_staff + '</span> staff · ' + rowsLine(t, 'left') + '</div></div></div>'
+              + '</div>';
 
-          // One bank: which field offices its staff are in.
-          if (d.offices) {
-              h += '<div class="fw-semibold mb-1">By field office <span class="small text-muted fw-normal">· this bank\'s staff in each office</span></div>'
-                  + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>Field office</th><th class="num">Staff</th>'
-                  + (run ? '<th class="num">' + (run.number > 0 ? 'Brought fwd' : 'Owed') + '</th><th class="num">Paid</th><th class="num">Outstanding</th>' : '<th class="num">Net</th>')
-                  + '</tr></thead><tbody>';
-              d.offices.forEach(function (o) {
-                  h += '<tr><td>' + esc(o.name) + (run ? '' : split(o)) + '</td><td class="num">' + o.staff + '</td>'
-                      + (run ? '<td class="num">' + fmt(o.brought_forward) + '</td><td class="num">' + fmt(o.paid_in) + '</td><td class="num">' + fmt(o.outstanding_after) + '</td>'
-                             : '<td class="num">' + fmt(o.net) + '</td>') + '</tr>';
-              });
-              h += '</tbody></table></div>';
-          }
+          // Breakdowns, side by side: by field office and by bank / MoMo (each shown when it has more than one line, or a comparison).
+          var bo = d.by_office, bc = d.by_channel, parts = [];
+          if (bo.length > 1) { parts.push(breakdown('By field office', 'click one to list only its staff', bo, 'office', null)); }
+          if (bc.length > 1 || d.by_channel_all) { parts.push(breakdown('By bank / MoMo', 'click one to list only its staff' + (d.by_channel_all ? '; last column: the same across all offices' : ''), bc, 'chan', d.by_channel_all)); }
+          if (parts.length) { h += '<div class="row g-3">' + parts.map(function (x) { return '<div class="col-xl-' + (parts.length > 1 ? 6 : 12) + '">' + x + '</div>'; }).join('') + '</div>'; }
 
-          // Banks and MoMo: this list, and (for one office) the same bank across all offices.
-          if (!d.offices) {
-          var c = d.channels, all = d.channels_all, allBank = {};
-          if (all) { all.banks.forEach(function (b) { allBank[String(b.bank_id || 0)] = b; }); }
-          var allCell = function (a) {
-              if (!all) { return ''; }
-              if (!a) { return '<td class="num text-muted">–</td>'; }
-              return '<td class="num text-muted">' + a.staff + ' · ' + fmt(run ? a.paid_in : a.net) + (run ? '<div class="small">of ' + fmt(a.brought_forward) + '</div>' : '') + '</td>';
-          };
-          var line = function (key, label, b, a, strong) {
-              var cells = run
-                  ? '<td class="num">' + b.staff + '</td><td class="num">' + fmt(b.brought_forward) + '</td><td class="num">' + fmt(b.paid_in) + '</td><td class="num">' + fmt(b.outstanding_after) + '</td>'
-                  : '<td class="num">' + b.staff + '</td><td class="num">' + fmt(b.net) + '</td>';
-              return '<tr class="' + (key !== null ? 'chan' : 'table-light') + (state.chan === key ? ' active' : '') + '"' + (key !== null ? ' data-chan="' + key + '"' : '') + '><td>'
-                  + (strong ? '<strong>' + esc(label) + '</strong>' : esc(label)) + (run ? '' : split(b)) + '</td>' + cells + (key === null && all ? '<td></td>' : allCell(a)) + '</tr>';
-          };
-          h += '<div class="fw-semibold mb-1">How they are paid <span class="small text-muted fw-normal">· click a bank or MoMo to list only its staff'
-              + (all ? '; the last column is that bank across all offices' : '') + '</span></div>'
-              + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>Bank / MoMo</th><th class="num">Staff</th>'
-              + (run ? '<th class="num">' + (run.number > 0 ? 'Brought fwd' : 'Owed') + '</th><th class="num">Paid</th><th class="num">Outstanding</th>' : '<th class="num">Net</th>')
-              + (all ? '<th class="num">All offices' + (run ? ' (staff · paid)' : ' (staff · net)') + '</th>' : '') + '</tr></thead><tbody>';
-          c.banks.forEach(function (b) { var k = String(b.bank_id || 0); h += line(k, b.name, b, allBank[k], false); });
-          if (c.banks.length) { h += line(null, 'All banks', c.bank_total, null, false); }
-          h += line('momo', 'MoMo', c.momo, all ? all.momo : null, true);
-          h += '</tbody></table></div>' + (state.chan ? '<a href="#" class="small d-inline-block mb-2" id="spChanAll">Show every bank and MoMo</a>' : '');
-          }
-
-          // The people
+          // Filters: main / hold / top-ups, paid / outstanding, search.
           h += '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><ul class="nav nav-pills nav-sm">';
-          state.tabs.forEach(function (k) {
-              var n = d.people.filter(function (p) { return p.row === k && chanMatch(p, state.chan) && (!run || showMatch(p)); }).length;
-              h += '<li class="nav-item"><a href="#" class="nav-link py-1 px-2' + (state.tab === k ? ' active' : '') + '" data-tab="' + k + '">' + rowNames[k] + ' <span class="badge bg-label-secondary">' + n + '</span></a></li>';
+          (state.tabs.length > 1 ? ['all'].concat(state.tabs) : state.tabs).forEach(function (k) {
+              var n = d.people.filter(function (p) { return (k === 'all' || p.row === k) && keep(p, 'tab'); }).length;
+              h += '<li class="nav-item"><a href="#" class="nav-link py-1 px-2' + (state.tab === k ? ' active' : '') + '" data-tab="' + k + '">' + (k === 'all' ? 'All' : rowNames[k]) + ' <span class="badge bg-label-secondary">' + n + '</span></a></li>';
           });
-          h += '</ul>';
-          if (run) {
-              h += '<div class="btn-group btn-group-sm" role="group">'
-                  + [['all', 'All'], ['paid', 'Paid in this payment'], ['left', 'Still outstanding']].map(function (o) {
-                      return '<button type="button" class="btn ' + (state.show === o[0] ? 'btn-primary' : 'btn-outline-primary') + '" data-show="' + o[0] + '">' + o[1] + '</button>';
-                  }).join('') + '</div>';
-          }
-          h += '<input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
-          var list = d.people.filter(function (p) {
-              if (p.row !== state.tab || !chanMatch(p, state.chan) || (run && !showMatch(p))) { return false; }
-              if (!state.search) { return true; }
-              var s = state.search.toLowerCase();
-              return (p.name + ' ' + (p.employee_id || '') + ' ' + (p.client || '')).toLowerCase().indexOf(s) >= 0;
-          });
+          h += '</ul><div class="btn-group btn-group-sm" role="group">'
+              + [['all', 'All'], ['paid', L.paid], ['left', L.left]].map(function (o) {
+                  return '<button type="button" class="btn ' + (state.show === o[0] ? 'btn-primary' : 'btn-outline-primary') + '" data-show="' + o[0] + '">' + o[1] + '</button>';
+              }).join('') + '</div>'
+              + '<input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
+
+          // The staff: the same columns in every list.
+          var list = d.people.filter(function (p) { return keep(p); });
           var sum = function (k) { return list.reduce(function (a, p) { return a + Number(p[k] || 0); }, 0); };
-          var extra = run ? [[run.number > 0 ? 'Brought fwd' : 'Owed', 'brought_forward'], ['Paid', 'paid_in'], ['Outstanding', 'outstanding_after']]
-              : (state.filter ? [[state.filter === 'paid' ? 'Paid' : 'Outstanding', money]] : []);
+          var cnt = function (k) { return list.filter(function (p) { return Math.abs(p[k]) >= 0.005; }).length; };
           h += '<div class="table-responsive" style="max-height:28rem"><table class="table table-sm table-striped mb-0" id="spPeopleTable"><thead><tr>'
-              + '<th>ID</th><th>Name</th><th>Client</th><th>Shift</th><th>Bank / MoMo</th><th class="num">Net</th>'
-              + extra.map(function (e) { return '<th class="num">' + e[0] + '</th>'; }).join('') + '</tr></thead><tbody>';
+              + '<th>ID</th><th>Name</th><th>Client</th><th>Shift</th><th>Office</th><th>Bank / MoMo</th>'
+              + '<th class="num">' + L.base + '</th><th class="num">' + L.paid + '</th><th class="num">' + L.left + '</th></tr></thead><tbody>';
           list.forEach(function (p) {
               h += '<tr><td>' + esc(p.employee_id) + '</td><td>' + esc(p.name)
-                  + (p.row === 'hold' ? ' <span class="badge bg-label-warning">' + esc(p.status) + '</span>' : '') + '</td><td>' + esc(p.client || '–') + '</td><td>' + esc(p.shift || '–')
-                  + '</td><td>' + esc(p.bank) + '</td><td class="num">' + fmt(p.net) + '</td>'
-                  + extra.map(function (e) { return '<td class="num">' + fmt(p[e[1]]) + '</td>'; }).join('') + '</tr>';
+                  + (p.row === 'hold' ? ' <span class="badge bg-label-warning">' + esc(p.status) + '</span>' : '') + (p.row === 'topup' ? ' <span class="badge bg-label-info">top-up</span>' : '')
+                  + '</td><td>' + esc(p.client || '–') + '</td><td>' + esc(p.shift || '–') + '</td><td>' + esc(p.office) + '</td><td>' + esc(p.bank) + '</td>'
+                  + '<td class="num">' + fmt(p.base) + '</td><td class="num">' + fmt(p.paid) + '</td><td class="num ' + (p.left > 0.004 ? 'pos-owed' : '') + '">' + fmt(p.left) + '</td></tr>';
           });
           if (!list.length) { h += '<tr><td colspan="9" class="text-muted">Nobody here.</td></tr>'; }
-          h += '</tbody><tfoot><tr class="fw-bold"><td colspan="5">' + list.length + ' staff</td><td class="num">' + fmt(sum('net')) + '</td>'
-              + extra.map(function (e) { return '<td class="num">' + fmt(sum(e[1])) + '</td>'; }).join('') + '</tr></tfoot></table></div>';
+          h += '</tbody><tfoot><tr class="fw-bold"><td colspan="6">' + list.length + ' staff</td><td class="num">' + fmt(sum('base')) + '</td>'
+              + '<td class="num">' + staffAmt(cnt('paid'), sum('paid')) + '</td><td class="num">' + staffAmt(cnt('left'), sum('left')) + '</td></tr></tfoot></table></div>';
           pBody.innerHTML = h;
 
           pBody.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state.tab = a.dataset.tab; renderPeople(); }); });
           pBody.querySelectorAll('[data-show]').forEach(function (a) { a.addEventListener('click', function () { state.show = a.dataset.show; renderPeople(); }); });
-          pBody.querySelectorAll('tr.chan').forEach(function (tr) { tr.addEventListener('click', function () { state.chan = state.chan === tr.dataset.chan ? null : tr.dataset.chan; renderPeople(); }); });
-          var allLink = document.getElementById('spChanAll');
-          if (allLink) { allLink.addEventListener('click', function (e) { e.preventDefault(); state.chan = null; renderPeople(); }); }
+          pBody.querySelectorAll('tr.sp-pick').forEach(function (tr) {
+              tr.addEventListener('click', function () { var f = tr.dataset.pick; state[f] = state[f] === tr.dataset.key ? null : tr.dataset.key; renderPeople(); });
+          });
+          pBody.querySelectorAll('.sp-clear').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state[a.dataset.clear] = null; renderPeople(); }); });
           var se = document.getElementById('spPeopleSearch');
           se.addEventListener('input', function () { state.search = se.value; var pos = se.selectionStart; renderPeople(); var n = document.getElementById('spPeopleSearch'); n.focus(); n.setSelectionRange(pos, pos); });
       }
