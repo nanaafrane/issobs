@@ -265,7 +265,56 @@ class SalaryFundingTest extends TestCase
         $this->assertSame(1, $hold['count']);
     }
 
-    public function test_salary_payments_page_shows_hold_card_and_offices(): void
+    public function test_one_office_shows_each_bank_across_all_offices_too(): void
+    {
+        $this->salary($this->tema, $this->gcb, 1500);
+        $this->salary($this->tdi, $this->gcb, 2000);
+        $this->salary($this->tdi, $this->gcb, 1000);
+
+        $d = $this->actingAs($this->fm)->getJson(route('salary-payments.people', ['month' => '2026-12', 'field' => $this->tema->id, 'row' => 'main']))->json();
+        $this->assertEqualsWithDelta(1500, $d['channels']['banks'][0]['net'], 0.001);
+        $this->assertSame(1, $d['channels']['banks'][0]['staff']);
+        $this->assertEqualsWithDelta(4500, $d['channels_all']['banks'][0]['net'], 0.001);
+        $this->assertSame(3, $d['channels_all']['banks'][0]['staff']);
+        // Every office at once: no comparison needed.
+        $this->assertNull($this->getJson(route('salary-payments.people', ['month' => '2026-12']))->json('channels_all'));
+    }
+
+    public function test_each_payment_carries_on_from_what_the_ones_before_left_outstanding(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $b = $this->salary($this->tema, $this->gcb, 1200);
+        $c = $this->salary($this->tdi, $this->gcb, 1000);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1500]]);
+        $this->approve([$a]);                                        // Payment 1 pays A
+        $p1 = DB::table('payment_runs')->first();
+        $this->post(route('salary-payments.close', $p1->id))->assertSessionHasNoErrors();
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1200]]);
+        $this->approve([$b]);                                        // Payment 2 pays B
+        $p2 = DB::table('payment_runs')->where('number', 2)->first();
+
+        $one = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'run' => $p1->id]))->json();
+        $this->assertEqualsWithDelta(3700, $one['totals']['brought_forward'], 0.001);
+        $this->assertEqualsWithDelta(1500, $one['totals']['paid_in'], 0.001);
+        $this->assertEqualsWithDelta(2200, $one['totals']['outstanding_after'], 0.001);
+        $this->assertSame(1, $one['totals']['paid_staff']);
+
+        // Payment 2 starts from Payment 1's outstanding: A is no longer in it.
+        $two = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'run' => $p2->id]))->json();
+        $this->assertEqualsWithDelta(2200, $two['totals']['brought_forward'], 0.001);
+        $this->assertEqualsWithDelta(1200, $two['totals']['paid_in'], 0.001);
+        $this->assertEqualsWithDelta(1000, $two['totals']['outstanding_after'], 0.001);
+        $this->assertSame(2, $two['count']);
+        $this->assertNotContains($a, collect($two['people'])->pluck('id')->all());
+        $this->assertEqualsWithDelta(1200, $two['channels']['banks'][0]['paid_in'], 0.001);
+
+        // One office of Payment 2: Takoradi's C still owed; GCB across all offices alongside.
+        $tdi = $this->getJson(route('salary-payments.people', ['month' => '2026-12', 'run' => $p2->id, 'field' => $this->tdi->id, 'row' => 'main']))->json();
+        $this->assertEqualsWithDelta(1000, $tdi['totals']['outstanding_after'], 0.001);
+        $this->assertEqualsWithDelta(1200, $tdi['channels_all']['banks'][0]['paid_in'], 0.001);
+    }
+
+    public function test_salary_payments_page_shows_hold_card_without_office_section(): void
     {
         $this->salary($this->tema, $this->gcb, 1500);
         $this->salary($this->tema, $this->gcb, 1100, 'hold');
@@ -274,6 +323,7 @@ class SalaryFundingTest extends TestCase
 
         $this->actingAs($this->fm)->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()
             ->assertSee('Total salaries')->assertSee('Salaries on hold')->assertSee('1,100.00')
-            ->assertSee('By field office')->assertSee('2,850.00');   // 1,500 + 1,100 + 250 top-up
+            ->assertSee('2,850.00')   // 1,500 + 1,100 + 250 top-up
+            ->assertDontSee('By field office');
     }
 }

@@ -400,23 +400,9 @@ class PaymentRuns
                 'paid' => round($in->sum('paid_total'), 2), 'outstanding' => round($in->sum('outstanding'), 2)];
         }
 
-        // Per field office: main and hold staff and nets, top-ups, and the total.
-        $offices = [];
-        foreach ($rows as $row) {
-            $k = (string) ($row['field_id'] ?? 'none');
-            $offices[$k] ??= ['field_id' => $row['field_id'], 'office' => $row['office'],
-                'main' => ['staff' => 0, 'owed' => 0.0], 'hold' => ['staff' => 0, 'owed' => 0.0], 'topup' => ['staff' => 0, 'owed' => 0.0],
-                'paid' => 0.0, 'outstanding' => 0.0];
-            $offices[$k][$row['row']]['staff'] += $row['staff'];
-            $offices[$k][$row['row']]['owed'] = round($offices[$k][$row['row']]['owed'] + $row['owed'], 2);
-            $offices[$k]['paid'] = round($offices[$k]['paid'] + $row['paid_total'], 2);
-            $offices[$k]['outstanding'] = round($offices[$k]['outstanding'] + $row['outstanding'], 2);
-        }
-
         return [
             'month' => $m,
             'split' => $split,
-            'offices' => array_values($offices),
             'runs' => $runs,
             'open' => $runs->firstWhere('status', 'open'),
             'columns' => $columns,
@@ -437,8 +423,12 @@ class PaymentRuns
      * @param  string|null      $row    main | hold | topup, or null for all
      * @param  string|null      $filter paid | outstanding, or null
      * @param  int[]|null       $fieldIds offices the user may see (null = all)
+     * @param  string|null      $run    a run id, or 'before': the payment seen cumulatively.
+     *                                  Each row then also has brought_forward (net less what
+     *                                  earlier payments paid), paid_in (this payment) and
+     *                                  outstanding_after; only rows this payment had to pay or paid.
      */
-    public static function people($month, int|string|null $field = null, ?string $row = null, ?string $filter = null, ?array $fieldIds = null)
+    public static function people($month, int|string|null $field = null, ?string $row = null, ?string $filter = null, ?array $fieldIds = null, ?string $run = null)
     {
         $m = self::month($month);
         [$from, $to] = [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()];
@@ -518,6 +508,9 @@ class PaymentRuns
 
             return $r;
         });
+        if ($run !== null) {
+            $out = self::cumulative($m, $out, $run);
+        }
         if ($filter === 'paid') {
             $out = $out->filter(fn ($r) => abs($r->paid) >= 0.005);
         } elseif ($filter === 'outstanding') {
@@ -528,14 +521,61 @@ class PaymentRuns
     }
 
     /**
+     * One payment seen cumulatively, like the report's columns: payments are taken in order
+     * (salaries approved before payment runs first, then Payment 1, 2, ...). For each row:
+     * what earlier payments paid, what this one paid, and what was left.
+     */
+    private static function cumulative(Carbon $m, $rows, string $run)
+    {
+        $order = ['before' => 0];
+        foreach (self::runs($m) as $r) {
+            $order[(string) $r->id] = (int) $r->number;
+        }
+        if (! isset($order[$run])) {
+            return collect();
+        }
+        $pos = $order[$run];
+        $by = DB::table('salary_payments')->where('salary_month', $m->toDateString())
+            ->selectRaw('salary_id, salary_top_up_id, payment_run_id, SUM(amount) as paid')->groupBy('salary_id', 'salary_top_up_id', 'payment_run_id')->get();
+        $paid = [];
+        foreach ($by as $b) {
+            $key = $b->salary_top_up_id ? 'topup|' . $b->salary_top_up_id : 'salary|' . $b->salary_id;
+            $paid[$key][(string) $b->payment_run_id] = ($paid[$key][(string) $b->payment_run_id] ?? 0) + (float) $b->paid;
+        }
+
+        return $rows->map(function ($r) use ($paid, $order, $pos, $run) {
+            $mine = $paid[$r->kind . '|' . $r->id] ?? [];
+            if (! $mine && $r->paid > 0) {
+                $mine = ['before' => $r->paid];   // approved before payment runs
+            }
+            $before = 0.0;
+            foreach ($mine as $k => $v) {
+                if (($order[$k] ?? PHP_INT_MAX) < $pos) {
+                    $before += $v;
+                }
+            }
+            $r->paid_before = round($before, 2);
+            $r->paid_in = round((float) ($mine[$run] ?? 0), 2);
+            $r->brought_forward = round($r->net - $before, 2);
+            $r->outstanding_after = round($r->brought_forward - $r->paid_in, 2);
+
+            return $r;
+        })->filter(fn ($r) => abs($r->brought_forward) >= 0.005 || abs($r->paid_in) >= 0.005)->values();
+    }
+
+    /**
      * How a list of people is paid: per bank (staff, net, main / hold) and MoMo, for the
-     * people modal. Bank names are the staff's own banks.
+     * people modal. Bank names are the staff's own banks. For a payment (cumulative rows)
+     * also brought forward, paid in it and outstanding after.
      */
     public static function channels($people): array
     {
         $sum = fn ($rows) => ['staff' => $rows->count(), 'net' => round($rows->sum('net'), 2),
             'main' => round($rows->where('row', self::ROW_MAIN)->sum('net'), 2), 'hold' => round($rows->where('row', self::ROW_HOLD)->sum('net'), 2),
-            'topup' => round($rows->where('row', self::ROW_TOPUP)->sum('net'), 2)];
+            'topup' => round($rows->where('row', self::ROW_TOPUP)->sum('net'), 2),
+            'brought_forward' => round($rows->sum('brought_forward'), 2), 'paid_in' => round($rows->sum('paid_in'), 2),
+            'paid_staff' => $rows->filter(fn ($r) => abs((float) ($r->paid_in ?? 0)) >= 0.005)->count(),
+            'outstanding_after' => round($rows->sum('outstanding_after'), 2)];
         $banks = collect($people)->where('channel', 'bank')->groupBy(fn ($r) => (int) $r->bank_id)
             ->map(fn ($rows, $id) => ['bank_id' => $id ?: null, 'name' => $rows->first()->bank_name ?: 'Bank not set'] + $sum($rows))
             ->sortByDesc('net')->values()->all();

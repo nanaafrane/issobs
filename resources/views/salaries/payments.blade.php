@@ -29,7 +29,6 @@
       .sp-metric .split span { white-space: nowrap; }
       .sp-metric.hold .v { color: #b45309; }
       .sp-table a.ppl { color: inherit; text-decoration: underline dotted; cursor: pointer; }
-      #spOffices a.office { font-weight: 600; cursor: pointer; }
       #spPeopleModal .chan { cursor: pointer; }
       #spPeopleModal .chan.active td { background: #eef2ff; font-weight: 600; }
       #spPeopleModal td.num, #spPeopleModal th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -276,60 +275,9 @@
           </div>
       </div>
 
-      {{-- Every field office: people and nets, main and hold --}}
-      <div class="card sp-card mb-3">
-          <div class="card-header">By field office <span class="small text-muted fw-normal">· click an office to see its staff and how much goes through each bank and MoMo</span></div>
-          <div class="table-responsive">
-              <table class="table table-sm table-hover sp-table mb-0" id="spOffices">
-                  <thead>
-                      <tr>
-                          <th>Office</th>
-                          <th class="num">Main staff</th><th class="num">Main net</th>
-                          <th class="num">Hold staff</th><th class="num">Hold net</th>
-                          <th class="num">Top-ups</th>
-                          <th class="num">Total staff</th><th class="num">Total salaries</th>
-                          <th class="num">Paid</th><th class="num">Outstanding</th>
-                      </tr>
-                  </thead>
-                  <tbody>
-                      @forelse($r['offices'] as $o)
-                          @php $oq = 'field=' . ($o['field_id'] ?? 'none'); $oTotal = $o['main']['owed'] + $o['hold']['owed'] + $o['topup']['owed']; @endphp
-                          <tr>
-                              <td><a class="office sp-open" data-title="{{ $o['office'] }} · {{ $month->format('F Y') }}" data-q="{{ $oq }}">{{ $o['office'] }}</a></td>
-                              <td class="num"><a class="ppl sp-open" data-title="{{ $o['office'] }} · Main" data-q="{{ $oq }}&row=main">{{ number_format($o['main']['staff']) }}</a></td>
-                              <td class="num">{{ $money($o['main']['owed']) }}</td>
-                              <td class="num">@if($o['hold']['staff'])<a class="ppl sp-open" data-title="{{ $o['office'] }} · Hold" data-q="{{ $oq }}&row=hold">{{ number_format($o['hold']['staff']) }}</a>@else<span class="text-muted">0</span>@endif</td>
-                              <td class="num {{ $o['hold']['owed'] > 0 ? 'pos-owed' : '' }}">{{ $money($o['hold']['owed']) }}</td>
-                              <td class="num">{{ $o['topup']['owed'] > 0 ? $money($o['topup']['owed']) : '–' }}</td>
-                              <td class="num">{{ number_format($o['main']['staff'] + $o['hold']['staff']) }}</td>
-                              <td class="num fw-semibold">{{ $money($oTotal) }}</td>
-                              <td class="num">{{ $money($o['paid']) }}</td>
-                              <td class="num {{ $o['outstanding'] < 0 ? 'neg' : ($o['outstanding'] > 0 ? 'pos-owed' : '') }}">{{ $money($o['outstanding']) }}</td>
-                          </tr>
-                      @empty
-                          <tr><td colspan="10" class="text-muted">No salaries for {{ $month->format('F Y') }}.</td></tr>
-                      @endforelse
-                  </tbody>
-                  @if($r['offices'])
-                      <tfoot>
-                          <tr>
-                              <td>All offices</td>
-                              <td class="num">{{ number_format($sp['main']['staff']) }}</td><td class="num">{{ $money($sp['main']['owed']) }}</td>
-                              <td class="num">{{ number_format($sp['hold']['staff']) }}</td><td class="num">{{ $money($sp['hold']['owed']) }}</td>
-                              <td class="num">{{ $money($sp['topup']['owed']) }}</td>
-                              <td class="num">{{ number_format($sp['main']['staff'] + $sp['hold']['staff']) }}</td>
-                              <td class="num">{{ $money($t['owed']) }}</td>
-                              <td class="num">{{ $money($t['paid_total']) }}</td><td class="num">{{ $money($t['outstanding']) }}</td>
-                          </tr>
-                      </tfoot>
-                  @endif
-              </table>
-          </div>
-      </div>
-
       {{-- The report, in the layout of the old sheet --}}
       <div class="card sp-card mb-3">
-          <div class="card-header">Payment report <span class="small text-muted fw-normal">· click a paid amount to see who it was</span></div>
+          <div class="card-header">Payment report <span class="small text-muted fw-normal">· click a staff count for who is in it, a payment or paid amount for that payment carried on from the ones before (brought forward, paid, outstanding)</span></div>
           <div class="table-responsive">
               <table class="table table-sm table-bordered sp-table mb-0" id="spReport">
                   <thead>
@@ -338,7 +286,7 @@
                           <th class="num">Staff</th>
                           <th class="num">Total salaries</th>
                           @foreach($cols as $c)
-                              <th class="num paycol">{{ $c['label'] }}<div class="small fw-normal">{{ $c['date'] ?? '' }}</div></th>
+                              <th class="num paycol"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : 'Approved before payment runs' }} · all offices" data-q="run={{ $c['key'] }}">{{ $c['label'] }}{{ $c['run'] && ! empty($c['run']->channel) ? ' · ' . \App\Support\SalaryFunding::CHANNELS[$c['run']->channel] : '' }}</a><div class="small fw-normal">{{ $c['date'] ?? '' }}</div></th>
                               <th class="num bal">Balance</th>
                           @endforeach
                           <th class="num">Total paid</th>
@@ -355,7 +303,7 @@
                                   @php $p = $row['paid'][$c['key']] ?? 0; @endphp
                                   <td class="num">
                                       @if(abs($p) >= 0.005)
-                                          <a class="cell" data-run="{{ $c['key'] }}" data-field="{{ $row['field_id'] }}" data-row="{{ $row['row'] }}"
+                                          <a class="ppl sp-open" data-q="run={{ $c['key'] }}&field={{ $row['field_id'] ?? 'none' }}&row={{ $row['row'] }}"
                                              data-title="{{ $row['office'] }} · {{ $rowName($row) === $row['office'] ? 'Main' : $rowName($row) }} · {{ $c['label'] }}">{{ $money($p) }}</a>
                                       @else
                                           <span class="text-muted">–</span>
@@ -376,7 +324,7 @@
                           <td class="num">{{ number_format(collect($r['rows'])->sum('staff')) }}</td>
                           <td class="num">{{ $money($t['owed']) }}</td>
                           @foreach($cols as $c)
-                              <td class="num">{{ $money($t['paid'][$c['key']] ?? 0) }}</td>
+                              <td class="num"><a class="ppl sp-open" data-title="{{ $c['label'] }} · all offices" data-q="run={{ $c['key'] }}">{{ $money($t['paid'][$c['key']] ?? 0) }}</a></td>
                               <td class="num bal">{{ $money($t['balance'][$c['key']] ?? 0) }}</td>
                           @endforeach
                           <td class="num">{{ $money($t['paid_total']) }}</td>
@@ -474,15 +422,6 @@
       </div>
   </div>
 
-  <div class="modal fade" id="spCellModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-scrollable">
-          <div class="modal-content">
-              <div class="modal-header"><h5 class="modal-title" id="spCellTitle">Paid</h5>
-                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-              <div class="modal-body" id="spCellBody">Loading…</div>
-          </div>
-      </div>
-  </div>
   <div class="modal fade" id="spPeopleModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-xl modal-dialog-scrollable">
           <div class="modal-content">
@@ -497,33 +436,9 @@
   @section('scripts')
   <script>
   (function () {
-      var cellUrl = {!! json_encode(route('salary-payments.cell')) !!};
       var month = {!! json_encode($ym) !!};
-      var modalEl = document.getElementById('spCellModal');
       var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
       var fmt = function (n) { return Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
-      var kinds = {salary: '', topup: 'top-up', difference: 'difference'};
-
-      document.querySelectorAll('#spReport a.cell').forEach(function (a) {
-          a.addEventListener('click', function () {
-              document.getElementById('spCellTitle').textContent = a.dataset.title;
-              var body = document.getElementById('spCellBody');
-              body.textContent = 'Loading…';
-              if (window.bootstrap && bootstrap.Modal) { bootstrap.Modal.getOrCreateInstance(modalEl).show(); }
-              var qs = new URLSearchParams({month: month, run: a.dataset.run, field: a.dataset.field || '', row: a.dataset.row});
-              fetch(cellUrl + '?' + qs.toString(), {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
-                  .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
-                  .then(function (d) {
-                      var html = '<div class="small text-muted mb-2">' + d.count + ' paid · ' + fmt(d.total) + '</div><table class="table table-sm"><tbody>';
-                      d.people.forEach(function (p) {
-                          html += '<tr><td>' + esc(p.name) + (kinds[p.kind] ? ' <span class="badge bg-label-warning">' + esc(kinds[p.kind]) + '</span>' : '')
-                              + '</td><td class="text-end">' + fmt(p.amount) + '</td></tr>';
-                      });
-                      body.innerHTML = html + '</tbody></table>';
-                  })
-                  .catch(function () { body.textContent = 'Could not load the list.'; });
-          });
-      });
 
       // ---- People behind a number: cards, staff counts, field offices.
       var peopleUrl = {!! json_encode(route('salary-payments.people')) !!};
@@ -542,12 +457,21 @@
               .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
               .then(function (d) {
                   var tabs = ['main', 'hold', 'topup'].filter(function (k) { return d.rows[k].staff > 0; });
-                  state = {d: d, filter: qs.get('filter'), tab: tabs[0] || 'main', tabs: tabs, chan: null, search: ''};
+                  state = {d: d, filter: qs.get('filter'), tab: tabs[0] || 'main', tabs: tabs, chan: null, search: '', show: 'all'};
                   renderPeople();
               })
               .catch(function () { pBody.textContent = 'Could not load the list.'; });
       }
 
+      function chanMatch(p, c) {
+          if (!c) { return true; }
+          return c === 'momo' ? p.channel === 'momo' : (p.channel === 'bank' && String(p.bank_id || 0) === c);
+      }
+      function showMatch(p) {
+          if (state.show === 'paid') { return Math.abs(p.paid_in) >= 0.005; }
+          if (state.show === 'left') { return Math.abs(p.outstanding_after) >= 0.005; }
+          return true;
+      }
       function split(b) {
           var parts = [];
           if (b.main && b.hold) { parts.push('main ' + fmt(b.main)); }
@@ -555,75 +479,104 @@
           if (b.topup && (b.main || b.hold)) { parts.push('top-ups ' + fmt(b.topup)); }
           return parts.length ? '<div class="small text-muted">' + parts.join(' · ') + '</div>' : '';
       }
-
-      function chanMatch(p, c) {
-          if (!c) { return true; }
-          return c === 'momo' ? p.channel === 'momo' : (p.channel === 'bank' && String(p.bank_id || 0) === c);
+      function box(label, value, sub, cls) {
+          return '<div class="col"><div class="border rounded p-2 ' + (cls || '') + '"><div class="small text-muted">' + label + '</div><div class="fw-bold">' + value + '</div>'
+              + (sub ? '<div class="small text-muted">' + sub + '</div>' : '') + '</div></div>';
       }
 
       function renderPeople() {
-          var d = state.d, money = state.filter === 'paid' ? 'paid' : (state.filter === 'outstanding' ? 'outstanding' : 'net');
-          var h = '<div class="row g-2 mb-3">';
-          ['main', 'hold', 'topup'].forEach(function (k) {
-              var r = d.rows[k];
-              if (!r.staff) { return; }
-              h += '<div class="col"><div class="border rounded p-2"><div class="small text-muted">' + rowNames[k] + '</div><div class="fw-bold">'
-                  + r.staff + ' · GH₵ ' + fmt(r.net) + '</div>'
-                  + (state.filter ? '<div class="small text-muted">' + (state.filter === 'paid' ? 'paid ' + fmt(r.paid) : 'outstanding ' + fmt(r.outstanding)) + '</div>' : '')
-                  + '</div></div>';
-          });
-          h += '<div class="col"><div class="border rounded p-2 bg-light"><div class="small text-muted">All</div><div class="fw-bold">' + d.count + ' · GH₵ ' + fmt(d.net) + '</div>'
-              + (state.filter ? '<div class="small text-muted">' + (state.filter === 'paid' ? 'paid ' + fmt(d.paid) : 'outstanding ' + fmt(d.outstanding)) + '</div>' : '') + '</div></div></div>';
+          var d = state.d, run = d.run, t = d.totals, money = state.filter === 'paid' ? 'paid' : (state.filter === 'outstanding' ? 'outstanding' : 'net');
+          var h = '';
 
-          // Banks and MoMo for this list (only the people in it, e.g. one field office).
-          var c = d.channels;
-          h += '<div class="row g-3"><div class="col-lg-4"><div class="fw-semibold mb-1">How they are paid <span class="small text-muted fw-normal">· click to filter</span></div>'
-              + '<table class="table table-sm mb-3"><thead><tr><th>Bank / MoMo</th><th class="num">Staff</th><th class="num">Net</th></tr></thead><tbody>';
-          c.banks.forEach(function (b) {
-              var key = String(b.bank_id || 0);
-              h += '<tr class="chan' + (state.chan === key ? ' active' : '') + '" data-chan="' + key + '"><td>' + esc(b.name)
-                  + split(b)
-                  + '</td><td class="num">' + b.staff + '</td><td class="num">' + fmt(b.net) + '</td></tr>';
-          });
-          if (c.banks.length) {
-              h += '<tr class="table-light"><td>All banks</td><td class="num">' + c.bank_total.staff + '</td><td class="num">' + fmt(c.bank_total.net) + '</td></tr>';
+          // Summary
+          if (run) {
+              var rowsLine = function (key) {
+                  return ['main', 'hold', 'topup'].filter(function (k) { return d.rows[k].staff; })
+                      .map(function (k) { return rowNames[k] + ' ' + fmt(d.rows[k][key]); }).join(' · ');
+              };
+              h += '<div class="small text-muted mb-2">' + esc(run.label) + (run.number > 1 ? ' · carries on from what Payment ' + (run.number - 1) + ' and the ones before left outstanding' : '') + '</div>';
+              h += '<div class="row g-2 mb-3">'
+                  + box(run.number > 0 ? 'Brought forward' : 'Owed', 'GH₵ ' + fmt(t.brought_forward), t.staff + ' staff · ' + rowsLine('brought_forward'))
+                  + box('Paid in this payment', 'GH₵ ' + fmt(t.paid_in), t.paid_staff + ' staff · ' + rowsLine('paid_in'), 'border-success')
+                  + box('Outstanding after', 'GH₵ ' + fmt(t.outstanding_after), rowsLine('outstanding_after'), 'bg-light')
+                  + '</div>';
+          } else {
+              h += '<div class="row g-2 mb-3">';
+              ['main', 'hold', 'topup'].forEach(function (k) {
+                  var r = d.rows[k];
+                  if (!r.staff) { return; }
+                  h += box(rowNames[k], r.staff + ' · GH₵ ' + fmt(r.net), state.filter ? (state.filter === 'paid' ? 'paid ' + fmt(r.paid) : 'outstanding ' + fmt(r.outstanding)) : '');
+              });
+              h += box('All', d.count + ' · GH₵ ' + fmt(d.net), state.filter ? (state.filter === 'paid' ? 'paid ' + fmt(d.paid) : 'outstanding ' + fmt(d.outstanding)) : '', 'bg-light') + '</div>';
           }
-          h += '<tr class="chan' + (state.chan === 'momo' ? ' active' : '') + '" data-chan="momo"><td><strong>MoMo</strong>'
-              + split(c.momo)
-              + '</td><td class="num">' + c.momo.staff + '</td><td class="num">' + fmt(c.momo.net) + '</td></tr>';
-          h += '</tbody></table>' + (state.chan ? '<a href="#" class="small" id="spChanAll">Show every bank and MoMo</a>' : '') + '</div>';
 
-          // The people.
-          h += '<div class="col-lg-8"><div class="d-flex flex-wrap gap-2 align-items-center mb-2"><ul class="nav nav-pills nav-sm">';
+          // Banks and MoMo: this list, and (for one office) the same bank across all offices.
+          var c = d.channels, all = d.channels_all, allBank = {};
+          if (all) { all.banks.forEach(function (b) { allBank[String(b.bank_id || 0)] = b; }); }
+          var allCell = function (a) {
+              if (!all) { return ''; }
+              if (!a) { return '<td class="num text-muted">–</td>'; }
+              return '<td class="num text-muted">' + a.staff + ' · ' + fmt(run ? a.paid_in : a.net) + (run ? '<div class="small">of ' + fmt(a.brought_forward) + '</div>' : '') + '</td>';
+          };
+          var line = function (key, label, b, a, strong) {
+              var cells = run
+                  ? '<td class="num">' + b.staff + '</td><td class="num">' + fmt(b.brought_forward) + '</td><td class="num">' + fmt(b.paid_in) + '</td><td class="num">' + fmt(b.outstanding_after) + '</td>'
+                  : '<td class="num">' + b.staff + '</td><td class="num">' + fmt(b.net) + '</td>';
+              return '<tr class="' + (key !== null ? 'chan' : 'table-light') + (state.chan === key ? ' active' : '') + '"' + (key !== null ? ' data-chan="' + key + '"' : '') + '><td>'
+                  + (strong ? '<strong>' + esc(label) + '</strong>' : esc(label)) + (run ? '' : split(b)) + '</td>' + cells + (key === null && all ? '<td></td>' : allCell(a)) + '</tr>';
+          };
+          h += '<div class="fw-semibold mb-1">How they are paid <span class="small text-muted fw-normal">· click a bank or MoMo to list only its staff'
+              + (all ? '; the last column is that bank across all offices' : '') + '</span></div>'
+              + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>Bank / MoMo</th><th class="num">Staff</th>'
+              + (run ? '<th class="num">' + (run.number > 0 ? 'Brought fwd' : 'Owed') + '</th><th class="num">Paid</th><th class="num">Outstanding</th>' : '<th class="num">Net</th>')
+              + (all ? '<th class="num">All offices' + (run ? ' (staff · paid)' : ' (staff · net)') + '</th>' : '') + '</tr></thead><tbody>';
+          c.banks.forEach(function (b) { var k = String(b.bank_id || 0); h += line(k, b.name, b, allBank[k], false); });
+          if (c.banks.length) { h += line(null, 'All banks', c.bank_total, null, false); }
+          h += line('momo', 'MoMo', c.momo, all ? all.momo : null, true);
+          h += '</tbody></table></div>' + (state.chan ? '<a href="#" class="small d-inline-block mb-2" id="spChanAll">Show every bank and MoMo</a>' : '');
+
+          // The people
+          h += '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><ul class="nav nav-pills nav-sm">';
           state.tabs.forEach(function (k) {
-              var n = d.people.filter(function (p) { return p.row === k && chanMatch(p, state.chan); }).length;
+              var n = d.people.filter(function (p) { return p.row === k && chanMatch(p, state.chan) && (!run || showMatch(p)); }).length;
               h += '<li class="nav-item"><a href="#" class="nav-link py-1 px-2' + (state.tab === k ? ' active' : '') + '" data-tab="' + k + '">' + rowNames[k] + ' <span class="badge bg-label-secondary">' + n + '</span></a></li>';
           });
-          h += '</ul><input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
+          h += '</ul>';
+          if (run) {
+              h += '<div class="btn-group btn-group-sm" role="group">'
+                  + [['all', 'All'], ['paid', 'Paid in this payment'], ['left', 'Still outstanding']].map(function (o) {
+                      return '<button type="button" class="btn ' + (state.show === o[0] ? 'btn-primary' : 'btn-outline-primary') + '" data-show="' + o[0] + '">' + o[1] + '</button>';
+                  }).join('') + '</div>';
+          }
+          h += '<input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
           var list = d.people.filter(function (p) {
-              if (p.row !== state.tab || !chanMatch(p, state.chan)) { return false; }
+              if (p.row !== state.tab || !chanMatch(p, state.chan) || (run && !showMatch(p))) { return false; }
               if (!state.search) { return true; }
               var s = state.search.toLowerCase();
               return (p.name + ' ' + (p.employee_id || '') + ' ' + (p.client || '')).toLowerCase().indexOf(s) >= 0;
           });
-          var tot = list.reduce(function (a, p) { return a + Number(p[money]); }, 0);
+          var sum = function (k) { return list.reduce(function (a, p) { return a + Number(p[k] || 0); }, 0); };
+          var extra = run ? [[run.number > 0 ? 'Brought fwd' : 'Owed', 'brought_forward'], ['Paid', 'paid_in'], ['Outstanding', 'outstanding_after']]
+              : (state.filter ? [[state.filter === 'paid' ? 'Paid' : 'Outstanding', money]] : []);
           h += '<div class="table-responsive" style="max-height:28rem"><table class="table table-sm table-striped mb-0" id="spPeopleTable"><thead><tr>'
               + '<th>ID</th><th>Name</th><th>Client</th><th>Shift</th><th>Bank / MoMo</th><th class="num">Net</th>'
-              + (state.filter ? '<th class="num">' + (state.filter === 'paid' ? 'Paid' : 'Outstanding') + '</th>' : '') + '</tr></thead><tbody>';
+              + extra.map(function (e) { return '<th class="num">' + e[0] + '</th>'; }).join('') + '</tr></thead><tbody>';
           list.forEach(function (p) {
               h += '<tr><td>' + esc(p.employee_id) + '</td><td>' + esc(p.name)
                   + (p.row === 'hold' ? ' <span class="badge bg-label-warning">' + esc(p.status) + '</span>' : '') + '</td><td>' + esc(p.client || '–') + '</td><td>' + esc(p.shift || '–')
                   + '</td><td>' + esc(p.bank) + '</td><td class="num">' + fmt(p.net) + '</td>'
-                  + (state.filter ? '<td class="num">' + fmt(p[money]) + '</td>' : '') + '</tr>';
+                  + extra.map(function (e) { return '<td class="num">' + fmt(p[e[1]]) + '</td>'; }).join('') + '</tr>';
           });
-          if (!list.length) { h += '<tr><td colspan="7" class="text-muted">Nobody here.</td></tr>'; }
-          h += '</tbody><tfoot><tr class="fw-bold"><td colspan="' + (state.filter ? 6 : 5) + '">' + list.length + ' staff</td><td class="num">' + fmt(tot) + '</td></tr></tfoot></table></div></div></div>';
+          if (!list.length) { h += '<tr><td colspan="9" class="text-muted">Nobody here.</td></tr>'; }
+          h += '</tbody><tfoot><tr class="fw-bold"><td colspan="5">' + list.length + ' staff</td><td class="num">' + fmt(sum('net')) + '</td>'
+              + extra.map(function (e) { return '<td class="num">' + fmt(sum(e[1])) + '</td>'; }).join('') + '</tr></tfoot></table></div>';
           pBody.innerHTML = h;
 
           pBody.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state.tab = a.dataset.tab; renderPeople(); }); });
+          pBody.querySelectorAll('[data-show]').forEach(function (a) { a.addEventListener('click', function () { state.show = a.dataset.show; renderPeople(); }); });
           pBody.querySelectorAll('tr.chan').forEach(function (tr) { tr.addEventListener('click', function () { state.chan = state.chan === tr.dataset.chan ? null : tr.dataset.chan; renderPeople(); }); });
-          var all = document.getElementById('spChanAll');
-          if (all) { all.addEventListener('click', function (e) { e.preventDefault(); state.chan = null; renderPeople(); }); }
+          var allLink = document.getElementById('spChanAll');
+          if (allLink) { allLink.addEventListener('click', function (e) { e.preventDefault(); state.chan = null; renderPeople(); }); }
           var se = document.getElementById('spPeopleSearch');
           se.addEventListener('input', function () { state.search = se.value; var pos = se.selectionStart; renderPeople(); var n = document.getElementById('spPeopleSearch'); n.focus(); n.setSelectionRange(pos, pos); });
       }
