@@ -133,7 +133,6 @@
                         <div class="input-group input-group-sm">
                             <span class="input-group-text">GH₵</span>
                             <input type="number" step="0.01" min="0" name="wallet_amount" id="sfWalletAmt" class="form-control sf-num" value="{{ old('wallet_amount') }}" placeholder="0.00">
-                            <button type="button" class="btn btn-outline-primary" id="sfWalletAll">Use all free</button>
                         </div>
                         <div class="small text-warning" id="sfWalletShort"></div>
                     </div>
@@ -246,10 +245,6 @@
         document.getElementById('sfAdd').addEventListener('click', addLine);
         if (walletAmt) {
             walletAmt.addEventListener('input', function () { checkWallet(); total(); });
-            document.getElementById('sfWalletAll').addEventListener('click', function () {
-                var w = wallet(); if (!w) { return; }
-                walletAmt.value = Math.max(0, w.free).toFixed(2); checkWallet(); total();
-            });
         }
         // "Use" on a salary bank: put it on a line with what it can pay.
         document.querySelectorAll('.sf-use').forEach(function (a) {
