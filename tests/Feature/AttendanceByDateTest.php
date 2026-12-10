@@ -165,4 +165,32 @@ class AttendanceByDateTest extends TestCase
         $this->assertSame(0, Attendance::where('client_id', $b->id)->where('employee_id', $g->id)->where('work_date', '<', '2026-12-15')->count());
         $this->assertSame(6, Attendance::where('client_id', $b->id)->where('employee_id', $g->id)->count());
     }
+    /** Fill: only the ticked guards, only the chosen days, never past today, never over a mark. */
+    public function test_fill_marks_ticked_guards_for_the_chosen_days_only(): void
+    {
+        $c = $this->client('Mall');
+        [$a, $b, $other] = [$this->guard($c), $this->guard($c), $this->guard($c)];
+        $this->mark($c, $a, '2026-12-05', Attendance::ABSENT);
+        Employment::flush();
+
+        $this->actingAs($this->ops)->post(route('attendance.fill', $c), [
+            'month' => '2026-12', 'employee_ids' => [$a->id, $b->id], 'from' => '2026-12-03', 'to' => '2026-12-31',
+        ])->assertSessionHas('success');
+
+        // 3rd to today (20th) = 18 days; A's 5th stays absent.
+        $this->assertSame(17, Attendance::where('employee_id', $a->id)->where('status', Attendance::PRESENT)->count());
+        $this->assertSame(Attendance::ABSENT, Attendance::where('employee_id', $a->id)->whereDate('work_date', '2026-12-05')->value('status'));
+        $this->assertSame(18, Attendance::where('employee_id', $b->id)->count());
+        $this->assertSame(0, Attendance::where('employee_id', $b->id)->where('work_date', '<', '2026-12-03')->count());
+        $this->assertSame(0, Attendance::where('employee_id', $b->id)->where('work_date', '>', '2026-12-20')->count());
+        $this->assertSame(0, Attendance::where('employee_id', $other->id)->count(), 'Not ticked: left alone');
+
+        // A guard of another client cannot be filled from this sheet; dates must be in order.
+        $elsewhere = $this->guard($this->client('Port'));
+        $this->actingAs($this->ops)->post(route('attendance.fill', $c), ['month' => '2026-12', 'employee_ids' => [$elsewhere->id]])
+            ->assertSessionHas('error');
+        $this->actingAs($this->ops)->post(route('attendance.fill', $c), ['month' => '2026-12', 'employee_ids' => [$other->id], 'from' => '2026-12-10', 'to' => '2026-12-04'])
+            ->assertSessionHas('error');
+        $this->assertSame(0, Attendance::where('employee_id', $elsewhere->id)->count() + Attendance::where('employee_id', $other->id)->count());
+    }
 }

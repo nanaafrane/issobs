@@ -92,9 +92,21 @@ and the guards posted there. The supervisor taps **P** / **A**, types an FWSS nu
 ### 3c. Operations by hand
 
 The monthly sheet (*Attendance › client*) is laid out like the Excel sheet. Click a day to set P / A / OFF / Sick / Pass or
-clear it, for the day or night shift. *Fill blanks as present* marks every unmarked day so far as present for guards with a
-Day or Night shift, which is the old "type 1s then change the 0s" routine. Rotating guards are skipped. **Excel** exports the
-month in the old sheet's layout.
+clear it, for the day or night shift. **Excel** exports the month in the old sheet's layout.
+
+*Fill blanks as present* is the old "type 1s then change the 0s" routine, for the guards you tick:
+
+* **Find** guards in the box above the sheet by name, employee number or phone. `kofi mensah` needs both words;
+  `kofi, ama, 1042` shows any of them (a list pasted from a message works). *Enter* ticks the first match and clears the box
+  for the next name; *Esc* clears it; */* jumps to the box. *Day*, *Night*, *With blanks* and *Ticked* narrow the list.
+* **Tick** a guard's box, Shift+click for a run of rows, or the header box for every guard shown. Ticks stay when the search
+  changes; the bar says how many ticked guards are not shown.
+* **Dates**: from the 1st to today by default (*Yesterday* leaves today open, e.g. before the night shift). Never past
+  today, never outside the month.
+* The button says how many blank days it will fill. Only blanks are filled: A, Off, Sick, Pass, scans, moves and days the
+  guard was not posted here are left alone. Rotating guards and guards with no shift are skipped (the bar names them).
+
+`POST attendance/{client}/fill` takes `month`, `employee_ids[]` (none = every guard posted here), `from`, `to`.
 
 ---
 

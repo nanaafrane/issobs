@@ -108,19 +108,61 @@
                           <option value="missing">Guards without a PIN</option>
                           <option value="all">All guards (replace PINs)</option>
                       </select>
-                      <a class="btn btn-sm btn-warning text-white" onclick="return this.form.mode.value !== 'all' || confirm('Replace the PIN of every guard at this client? Their old PINs stop working.');"><i class="bx bx-key"></i> Issue PINs &amp; print slips</a>
-                  </form>
-                  <form method="post" action="{{ route('attendance.fill', $client->id) }}" onsubmit="return confirm('Mark every unmarked day up to today as Present for every guard with a Day or Night shift?');">
-                      @csrf <input type="hidden" name="month" value="{{ $m }}">
-                      <a class="btn btn-sm btn-outline-secondary" @disabled($month->isFuture())><i class="bx bx-check-double"></i> Fill blanks as present</a>
+                      <button type="submit" class="btn btn-sm btn-warning text-white" onclick="return this.form.mode.value !== 'all' || confirm('Replace the PIN of every guard at this client? Their old PINs stop working.');"><i class="bx bx-key"></i> Issue PINs &amp; print slips</button>
                   </form>
               </div>
+          </div>
+
+          {{-- Find guards, tick them, fill their blanks as present for a range of days (never past today). --}}
+          @php
+              $fillFrom = $month->copy()->startOfMonth()->toDateString();
+              $fillMax = $month->copy()->endOfMonth()->min(now()->startOfDay())->toDateString();
+          @endphp
+          <div class="att-tools border-bottom px-3 py-2" id="att-tools">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                  <div class="input-group input-group-sm att-search">
+                      <span class="input-group-text"><i class="bx bx-search"></i></span>
+                      <input type="search" id="att-q" class="form-control" placeholder="Find guard: name, number or phone" autocomplete="off"
+                             aria-label="Find guard by name, employee number or phone" title="Press / to search. Enter ticks the first match and clears the box for the next name.">
+                  </div>
+                  <div class="btn-group btn-group-sm" role="group" aria-label="Show guards">
+                      <input type="radio" class="btn-check" name="att-f" id="att-f-all" value="all" checked><label class="btn btn-outline-secondary" for="att-f-all">All</label>
+                      <input type="radio" class="btn-check" name="att-f" id="att-f-day" value="day"><label class="btn btn-outline-secondary" for="att-f-day">Day</label>
+                      <input type="radio" class="btn-check" name="att-f" id="att-f-night" value="night"><label class="btn btn-outline-secondary" for="att-f-night">Night</label>
+                      <input type="radio" class="btn-check" name="att-f" id="att-f-blank" value="blank"><label class="btn btn-outline-secondary" for="att-f-blank" title="Guards with blank days in the dates below">With blanks</label>
+                      <input type="radio" class="btn-check" name="att-f" id="att-f-ticked" value="ticked"><label class="btn btn-outline-secondary" for="att-f-ticked">Ticked</label>
+                  </div>
+                  <span class="small text-muted" id="att-shown"></span>
+                  <span class="small text-muted d-none d-xl-inline ms-auto">Tip: type a name, press <kbd>Enter</kbd> to tick it, type the next.</span>
+              </div>
+
+              @unless($month->isFuture())
+              <form method="post" action="{{ route('attendance.fill', $client->id) }}" id="att-fill" class="att-fill d-flex flex-wrap align-items-center gap-2 mt-2">
+                  @csrf <input type="hidden" name="month" value="{{ $m }}">
+                  <span class="att-sel-count" id="att-sel-count">No guards ticked</span>
+                  <button type="button" class="btn btn-sm btn-link p-0 d-none" id="att-sel-clear">Untick all</button>
+                  <span class="text-muted small ms-1">Fill blanks as present from</span>
+                  <input type="date" name="from" id="att-from" class="form-control form-control-sm" style="width:auto" value="{{ $fillFrom }}" min="{{ $fillFrom }}" max="{{ $fillMax }}" required>
+                  <span class="text-muted small">to</span>
+                  <input type="date" name="to" id="att-to" class="form-control form-control-sm" style="width:auto" value="{{ $fillMax }}" min="{{ $fillFrom }}" max="{{ $fillMax }}" required>
+                  @if($month->isSameMonth(now()))
+                      <div class="btn-group btn-group-sm" role="group" aria-label="Fill up to">
+                          <button type="button" class="btn btn-outline-secondary" data-to="{{ now()->toDateString() }}">Today</button>
+                          @unless(now()->day === 1)<button type="button" class="btn btn-outline-secondary" data-to="{{ now()->subDay()->toDateString() }}" title="Leave today open, e.g. the night shift has not started">Yesterday</button>@endunless
+                      </div>
+                  @endif
+                  <button type="submit" class="btn btn-sm btn-success" id="att-fill-go" disabled><i class="bx bx-check-double"></i> <span>Fill</span></button>
+                  <span class="small text-warning" id="att-fill-warn"></span>
+              </form>
+              @endunless
           </div>
           <div class="table-responsive" style="max-height: 70vh;">
               <table class="att-grid" id="att-grid">
                   <thead>
                       <tr>
-                          <th class="sticky-col text-start">Guard <span class="fw-normal text-muted ms-1">{{ $month->format('F Y') }}</span></th>
+                          <th class="sticky-col text-start">
+                              @unless($month->isFuture())<input type="checkbox" class="form-check-input att-tick me-1" id="att-tick-all" title="Tick every guard shown" aria-label="Tick every guard shown">@endunless
+                              Guard <span class="fw-normal text-muted ms-1">{{ $month->format('F Y') }}</span></th>
                           <th>Shift</th>
                           <th title="Attendance PIN the guard types with their employee number">PIN</th>
                           <th class="tot" title="Present shifts">Wkd</th>
@@ -137,10 +179,13 @@
                   <tbody>
                   @forelse($sheet->rows as $i => $row)
                       @php($e = $row['employee'])
-                      <tr class="{{ $row['former'] ? 'former' : '' }}" data-employee="{{ $e->id }}" data-name="{{ $e->name }}" data-phone="{{ $e->phone_number }}" data-shift="{{ $row['shift'] }}">
+                      <tr class="{{ $row['former'] ? 'former' : '' }}" data-employee="{{ $e->id }}" data-name="{{ $e->name }}" data-phone="{{ $e->phone_number }}" data-shift="{{ $row['shift'] }}" data-no="{{ employee_no($e->id) }}">
                           <td class="sticky-col">
                             <div class="d-flex align-items-start justify-content-between gap-1">
-                            <div class="overflow-hidden">
+                            @if(! $row['former'] && ! $month->isFuture())
+                                <input type="checkbox" class="form-check-input att-tick att-pick mt-1 flex-shrink-0" value="{{ $e->id }}" aria-label="Tick {{ $e->name }}">
+                            @endif
+                            <div class="overflow-hidden flex-grow-1">
                               <div class="fw-semibold text-truncate" title="{{ $e->name }}">{{ sprintf('%02d', $i + 1) }}. {{ $e->name }}</div>
                               <div class="text-muted" style="font-size:.7rem">{{ employee_no($e->id) }} @include('partials.guard_contact', ['emp' => $e])
                                   @if($row['ot_cover'])<span class="badge bg-label-info" title="Posted elsewhere; covered shifts here on overtime">O.T cover</span>@elseif($row['relief'])<span class="badge bg-label-info" title="Posted at {{ $e->client?->business_name ?: $e->client?->name }}; moved here for some shifts">Relief</span>@elseif($row['former'])<span class="badge bg-label-secondary">moved</span>@endif
@@ -427,6 +472,7 @@
           else if (st.includes('present')) td.classList.add('att-present');
           else if (st.length) td.classList.add('att-leave');
           document.getElementById('att-refresh').classList.remove('d-none');
+          document.dispatchEvent(new Event('att:changed'));
       }
 
       function showInfo() {
@@ -520,7 +566,7 @@
       document.querySelectorAll('.att-shift').forEach(sel => sel.addEventListener('change', function () {
           const tr = this.closest('tr');
           post(shiftUrl, { employee_id: this.dataset.employee, shift: this.value || null })
-              .then(() => { tr.dataset.shift = this.value; this.classList.add('is-valid'); setTimeout(() => this.classList.remove('is-valid'), 1200); })
+              .then(() => { tr.dataset.shift = this.value; document.dispatchEvent(new Event('att:changed')); this.classList.add('is-valid'); setTimeout(() => this.classList.remove('is-valid'), 1200); })
               .catch(err => { alert(err.message); });
       }));
 
@@ -535,6 +581,170 @@
               msg.textContent = 'Location filled in (accuracy about ' + Math.round(p.coords.accuracy) + ' m). Press Save site.';
           }, e => { msg.textContent = 'Could not get location: ' + e.message; }, { enableHighAccuracy: true, timeout: 20000 });
       });
+  })();
+  </script>
+  <script>
+  // Find guards, tick them, fill their blanks as present for the chosen days (docs/guard-attendance.md, 3c).
+  (function () {
+      const grid = document.getElementById('att-grid');
+      const q = document.getElementById('att-q');
+      if (!grid || !q) return;
+      const form = document.getElementById('att-fill');
+      const today = @json($today);
+      const store = 'att-sheet:' + @json($client->id);
+      const rows = Array.from(grid.querySelectorAll('tbody tr[data-employee]'));
+      const pick = tr => tr.querySelector('.att-pick');
+      const all = document.getElementById('att-tick-all');
+      const from = document.getElementById('att-from'), to = document.getElementById('att-to');
+      const go = document.getElementById('att-fill-go');
+      const FILLABLE = ['day', 'night'];   // Rotate / no shift: Fill does not know which shift, so it skips them.
+
+      const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const digits = s => String(s || '').replace(/\D+/g, '');
+      rows.forEach(tr => {
+          tr._hay = norm(tr.dataset.name + ' ' + tr.dataset.no);
+          tr._num = ' ' + digits(tr.dataset.no) + ' ' + digits(tr.dataset.phone);
+      });
+
+      // "kofi mensah" = both words; "kofi, ama, 1042" = any of them (paste a list of names).
+      function parse(text) {
+          return text.split(/[,;\n]+/).map(g => norm(g).trim().split(/\s+/).filter(Boolean)).filter(g => g.length);
+      }
+      function matches(tr, groups) {
+          if (!groups.length) return true;
+          return groups.some(terms => terms.every(t => tr._hay.includes(t) || (/^\d{2,}$/.test(t) && tr._num.includes(t))));
+      }
+      function emptyCell(td) {
+          if (td.classList.contains('off-post') || td.dataset.away) return false;
+          try { return Object.keys(JSON.parse(td.dataset.recs || '{}')).length === 0; } catch (e) { return false; }
+      }
+      function blanks(tr) {
+          const a = from ? from.value : '', b = to ? to.value : today;
+          let n = 0;
+          tr.querySelectorAll('td.cell[data-date]').forEach(td => {
+              const d = td.dataset.date;
+              if (d <= today && (!a || d >= a) && (!b || d <= b) && emptyCell(td)) n++;
+          });
+          return n;
+      }
+      const filter = () => (document.querySelector('input[name=att-f]:checked') || {}).value || 'all';
+
+      function update() {
+          const groups = parse(q.value), f = filter();
+          let shown = 0, ticked = 0, hiddenTicked = 0, days = 0, skipped = [];
+          rows.forEach(tr => {
+              const cb = pick(tr), on = !!(cb && cb.checked), shift = tr.dataset.shift;
+              const n = (f === 'blank' || on) ? blanks(tr) : 0;
+              const ok = matches(tr, groups) && (f === 'all' || (f === 'day' && shift === 'day') || (f === 'night' && shift === 'night')
+                  || (f === 'blank' && n > 0) || (f === 'ticked' && on));
+              tr.classList.toggle('d-none', !ok);
+              tr.classList.toggle('ticked', on);
+              if (ok) shown++;
+              if (on) {
+                  ticked++;
+                  if (!ok) hiddenTicked++;
+                  if (FILLABLE.includes(shift)) days += n; else skipped.push(tr.dataset.name);
+              }
+          });
+          document.getElementById('att-shown').textContent = (groups.length || f !== 'all') ? 'Showing ' + shown + ' of ' + rows.length + ' guards' : rows.length + ' guards';
+
+          const visible = rows.filter(tr => !tr.classList.contains('d-none') && pick(tr)).map(pick);
+          if (all) {
+              const c = visible.filter(cb => cb.checked).length;
+              all.checked = visible.length > 0 && c === visible.length;
+              all.indeterminate = c > 0 && c < visible.length;
+          }
+          if (!form) return;
+          document.getElementById('att-sel-count').innerHTML = ticked
+              ? '<strong>' + ticked + '</strong> guard' + (ticked === 1 ? '' : 's') + ' ticked' + (hiddenTicked ? ' <span class="text-muted">(' + hiddenTicked + ' not shown)</span>' : '')
+              : 'No guards ticked';
+          document.getElementById('att-sel-clear').classList.toggle('d-none', !ticked);
+          go.disabled = days === 0;
+          go.querySelector('span').textContent = ticked ? 'Fill ' + days + ' blank day' + (days === 1 ? '' : 's') : 'Fill';
+          go.dataset.days = days;
+          go.dataset.guards = ticked - skipped.length;
+          document.getElementById('att-fill-warn').textContent = skipped.length
+              ? skipped.length + ' ticked guard' + (skipped.length === 1 ? ' has' : 's have') + ' no Day or Night shift and will be skipped (set it in the Shift column): '
+                  + skipped.slice(0, 3).join(', ') + (skipped.length > 3 ? '…' : '')
+              : (ticked && !days ? 'No blank days for the ticked guards in these dates.' : '');
+      }
+
+      // Ticking: one box, Shift+click for a run of rows, the header box for every guard shown.
+      let last = null;
+      grid.addEventListener('click', ev => {
+          const cb = ev.target.closest('.att-pick');
+          if (!cb) return;
+          if (ev.shiftKey && last && last !== cb) {
+              const vis = rows.filter(tr => !tr.classList.contains('d-none') && pick(tr)).map(pick);
+              const i = vis.indexOf(last), j = vis.indexOf(cb);
+              if (i > -1 && j > -1) vis.slice(Math.min(i, j), Math.max(i, j) + 1).forEach(x => { x.checked = cb.checked; });
+          }
+          last = cb;
+          update();
+      });
+      all && all.addEventListener('change', () => {
+          rows.forEach(tr => { const cb = pick(tr); if (cb && !tr.classList.contains('d-none')) cb.checked = all.checked; });
+          update();
+      });
+      const clear = document.getElementById('att-sel-clear');
+      clear && clear.addEventListener('click', () => { rows.forEach(tr => { const cb = pick(tr); if (cb) cb.checked = false; }); update(); });
+
+      // Search: Enter ticks the first unticked match and clears the box for the next name; Esc clears.
+      q.addEventListener('input', update);
+      q.addEventListener('keydown', ev => {
+          if (ev.key === 'Escape') { q.value = ''; update(); return; }
+          if (ev.key !== 'Enter') return;
+          ev.preventDefault();
+          const hit = rows.find(tr => !tr.classList.contains('d-none') && pick(tr) && !pick(tr).checked);
+          if (!hit) { q.classList.add('is-invalid'); setTimeout(() => q.classList.remove('is-invalid'), 900); return; }
+          pick(hit).checked = true;
+          last = pick(hit);
+          q.value = '';
+          update();
+          hit.animate([{ backgroundColor: '#d9f2e1' }, { backgroundColor: 'transparent' }], { duration: 900 });
+      });
+      document.addEventListener('keydown', ev => {
+          if (ev.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { ev.preventDefault(); q.focus(); }
+      });
+      document.querySelectorAll('input[name=att-f]').forEach(r => r.addEventListener('change', update));
+
+      // Dates and the up-to buttons.
+      function dates(changed) {
+          if (from.value && to.value && from.value > to.value) { (changed === from ? to : from).value = changed.value; }
+          update();
+      }
+      from && from.addEventListener('change', () => dates(from));
+      to && to.addEventListener('change', () => dates(to));
+      form && form.querySelectorAll('[data-to]').forEach(b => b.addEventListener('click', () => { to.value = b.dataset.to; dates(to); }));
+
+      // A mark or shift change on the sheet changes the counts.
+      document.addEventListener('att:changed', update);
+
+      form && form.addEventListener('submit', ev => {
+          const ids = rows.filter(tr => pick(tr) && pick(tr).checked && FILLABLE.includes(tr.dataset.shift)).map(tr => pick(tr).value);
+          const fmt = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+          const span = from.value === to.value ? fmt(from.value) : fmt(from.value) + ' to ' + fmt(to.value);
+          if (!ids.length || !confirm('Mark ' + go.dataset.days + ' blank day(s) as Present for ' + ids.length + ' guard(s), ' + span + '?\n\nDays already marked (A, Off, Sick, scans…) are left as they are.')) {
+              ev.preventDefault();
+              return;
+          }
+          form.querySelectorAll('input[name="employee_ids[]"]').forEach(i => i.remove());
+          ids.forEach(id => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'employee_ids[]'; i.value = id; form.appendChild(i); });
+          try { sessionStorage.setItem(store, JSON.stringify({ q: q.value, f: filter() })); } catch (e) {}
+          go.disabled = true;
+      });
+
+      // Back from a fill: keep the search and filter that were on.
+      try {
+          const s = JSON.parse(sessionStorage.getItem(store) || 'null');
+          sessionStorage.removeItem(store);
+          if (s) {
+              q.value = s.q || '';
+              const r = document.getElementById('att-f-' + (s.f === 'ticked' ? 'all' : s.f));
+              if (r) r.checked = true;
+          }
+      } catch (e) {}
+      update();
   })();
   </script>
   @include('partials.staffing_panel')

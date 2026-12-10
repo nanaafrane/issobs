@@ -390,16 +390,39 @@ class AttendanceController extends Controller
         $data = $request->validate([
             'month' => ['required', 'date_format:Y-m'],
             'employee_id' => ['nullable', 'integer'],
+            // The guards ticked on the sheet; none = every guard posted here.
+            'employee_ids' => ['nullable', 'array', 'max:2000'],
+            'employee_ids.*' => ['integer'],
+            // Optional range inside the month; never past today.
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        $start = ShiftPlans::monthStart($data['month']);
-        $last = $start->copy()->endOfMonth()->startOfDay();
+        $monthStart = ShiftPlans::monthStart($data['month']);
+        $start = $monthStart->copy();
+        $last = $monthStart->copy()->endOfMonth()->startOfDay();
+        if (! empty($data['from']) && Carbon::parse($data['from'])->isAfter($start)) {
+            $start = Carbon::parse($data['from'])->startOfDay();
+        }
+        if (! empty($data['to']) && Carbon::parse($data['to'])->isBefore($last)) {
+            $last = Carbon::parse($data['to'])->startOfDay();
+        }
         if ($last->isAfter(Carbon::today())) {
             $last = Carbon::today();
         }
+        if ($start->isAfter($last) || ! $start->isSameMonth($monthStart)) {
+            return back()->with('error', 'Choose dates in ' . $monthStart->format('F Y') . ', up to today, with "From" on or before "To".');
+        }
 
         $guards = Roster::guards($client);
+        $ids = array_map('intval', $data['employee_ids'] ?? []);
         if (! empty($data['employee_id'])) {
-            $guards = $guards->where('id', (int) $data['employee_id']);
+            $ids[] = (int) $data['employee_id'];
+        }
+        if ($ids) {
+            $guards = $guards->whereIn('id', $ids);
+            if ($guards->isEmpty()) {
+                return back()->with('error', 'None of the ticked guards is posted to this client.');
+            }
         }
 
         $added = 0;
@@ -429,7 +452,9 @@ class AttendanceController extends Controller
             }
         });
 
-        $msg = "Marked {$added} unmarked day(s) present.";
+        $range = $start->isSameDay($last) ? $start->format('j M') : $start->format('j') . '–' . $last->format('j M');
+        $filled = $guards->count() - count($skipped);
+        $msg = "Marked {$added} blank day(s) present for {$filled} guard(s), {$range}. Days already marked were left as they were.";
         if ($skipped) {
             $msg .= ' Skipped (set Day or Night first): ' . implode(', ', $skipped) . '.';
         }

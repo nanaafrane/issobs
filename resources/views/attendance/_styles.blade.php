@@ -82,4 +82,11 @@
     #att-pop { position: absolute; z-index: 1080; display: none; background: #fff; border: 1px solid #d9dee3; border-radius: .5rem; box-shadow: 0 .4rem 1.2rem rgba(0,0,0,.15); padding: .6rem; width: 240px; }
     #att-pop .btn { padding: .2rem .45rem; font-size: .78rem; }
     .att-side .card-body { font-size: .85rem; }
+    /* Sheet: find, tick and fill. */
+    .att-tools { background: #fbfbfd; }
+    .att-tools .att-search { width: 20rem; max-width: 100%; }
+    .att-tools kbd { font-size: .7rem; padding: .05rem .3rem; }
+    .att-fill .att-sel-count { font-size: .85rem; min-width: 7.5rem; }
+    .att-grid .att-tick { cursor: pointer; width: 1rem; height: 1rem; }
+    .att-grid tr.ticked > td.sticky-col { background: #ebf7ef; box-shadow: inset 3px 0 0 #28a745; }
 </style>
