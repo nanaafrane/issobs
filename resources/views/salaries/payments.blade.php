@@ -107,6 +107,7 @@
       #spPeopleModal .sp-bd th, #spPeopleModal .sp-bd td { padding: .3rem .45rem; white-space: nowrap; }
       #spPeopleModal .sp-bd-bank { border-color: #6366f1; }
       #spPeopleModal .sp-bd-momo { border-color: #f59e0b; }
+      #spPeopleModal .sp-bd-all { border-color: #10b981; }
       #spPeopleModal td.num, #spPeopleModal th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
   @endsection
@@ -725,6 +726,12 @@
           if (d.by_office_momo.length) {
               parts.push(breakdown('momo', 'MoMo · by field office', 'MoMo staff only; click one to list only its staff'
                   + (momoAll ? '; last column: MoMo across all offices' : ''), d.by_office_momo, 'momoOffice', momoAll));
+          }
+          // The overall view first: every member of staff in the list by field office (Bank and MoMo together).
+          // Skipped where it would repeat a table below: a MoMo-only list, or one bank's own offices.
+          var oneBank = sc.bank !== null && sc.bank !== undefined, momoOnly = !d.by_bank.length;
+          if (d.by_office.length && !momoOnly && !oneBank) {
+              h += breakdown('all', 'By field office', 'everyone, Bank and MoMo; click one to list only its staff', d.by_office, 'office', null);
           }
           if (parts.length) { h += '<div class="row g-3">' + parts.map(function (x) { return '<div class="col-xl-' + (parts.length > 1 ? 6 : 12) + '">' + x + '</div>'; }).join('') + '</div>'; }
 
