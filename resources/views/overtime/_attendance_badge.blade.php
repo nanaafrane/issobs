@@ -2,9 +2,11 @@
 @foreach($row->attendanceLinks as $link)
     @php
         $moved = $link->role === 'cover' && str_starts_with((string) $link->message, 'Moved off');
-        $who = $link->role === 'cover' ? ($moved ? 'O.T (moved)' : 'O.T') : 'Absent';
+        $selfOff = $link->role === 'absent' && (int) $link->employee_id === (int) $row->ot_employee_id;
+        $who = $link->role === 'cover' ? ($moved ? 'O.T (moved)' : 'O.T') : ($selfOff ? 'Off duty' : 'Absent');
         [$css, $text] = match (true) {
             $link->state === 'conflict' => ['bg-label-danger', $who . ': not on sheet'],
+            $link->state === 'offduty' => [$row->isFullyApproved() ? 'bg-label-success' : 'bg-label-warning', 'O.T: cover row' . ($row->isFullyApproved() ? '' : ' pending') . ' (off duty)'],
             $link->state === 'skipped' => ['bg-label-secondary', $who . ': no client'],
             $link->state === 'matched' => ['bg-label-success', $who . ': already present'],
             $row->isFullyApproved() => ['bg-label-success', $who . ': on sheet'],

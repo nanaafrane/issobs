@@ -73,6 +73,9 @@ class StoreOvertimeRequest extends FormRequest
             'reason.required_with' => 'Pick a reason for the absent guard (it goes on their attendance).',
             'pay_by.required' => 'Choose how this overtime is paid: cash today, or with the salary.',
             'client_site_note.required_without' => 'Select a client, or type the guard post / site name.',
+            'ot_employee_id.required' => 'Choose the guard who covered (step 3).',
+            'amount.required' => 'Enter the amount.',
+            'entry_date.before_or_equal' => 'The date can\'t be in the future.',
         ];
     }
 }

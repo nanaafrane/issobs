@@ -76,6 +76,8 @@
     .att-grid tfoot td.slot-double { background: #fff4d6; color: #8a5a00; }
     .att-grid tfoot td.slot-vacant { background: #fdecec; color: #c62828; }
     .att-grid tr.former td { opacity: .6; }
+    .att-grid tr.ot-cover-row td { opacity: 1; }
+    .att-grid tr.ot-cover-row td.sticky-col { background: #f0f9ff; }
     .att-grid .tot { text-align: right; min-width: 2.6rem; }
     .att-legend span { display: inline-block; border-radius: .25rem; padding: 0 .4rem; margin-right: .35rem; font-weight: 600; font-size: .78rem; }
 

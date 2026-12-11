@@ -273,6 +273,8 @@ Route::get('overtime/shortages', [\App\Http\Controllers\OvertimeShortageControll
 Route::post('overtime/shortages', [\App\Http\Controllers\OvertimeShortageController::class, 'store'])->name('overtime.shortages.store');
 Route::post('overtime/{overtime}/approve', [OvertimeController::class, 'approve'])->name('overtime.approve');
 Route::post('overtime/{overtime}/reject', [OvertimeController::class, 'reject'])->name('overtime.reject');
+// Approved by Finance: voided (kept, struck through, not counted) instead of edited or deleted.
+Route::post('overtime/{overtime}/void', [OvertimeController::class, 'void'])->name('overtime.void');
 Route::get('overtime-report', [OvertimeController::class, 'report'])->name('overtime.report');
 // Paying overtime: one pay-out per office and period (one expense, one payment); the office ticks each guard paid.
 Route::get('overtime-payouts', [\App\Http\Controllers\OvertimePayoutController::class, 'index'])->name('overtime.payouts');

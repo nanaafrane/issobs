@@ -90,6 +90,15 @@ class StaffingMonth
             ->whereBetween('work_date', [$start->toDateString(), $lastDay->toDateString()])
             ->get(['id', 'client_id', 'employee_id', 'work_date', 'shift', 'overtime_id', 'moved_from_client_id'])
             ->each(fn ($r) => $r->work_date = substr((string) $r->work_date, 0, 10)) : collect();
+        // Approved covers by off-duty guards (their OFF stays on their own row): relief at the post covered.
+        if ($ids && $days) {
+            foreach (OvertimeAttendanceSync::offDutyCovers($ids, $start->toDateString(), $lastDay->toDateString()) as $l) {
+                if ($l->status_3 === 'approved') {
+                    $here->push((object) ['id' => 0, 'client_id' => (int) $l->client_id, 'employee_id' => (int) $l->employee_id,
+                        'work_date' => $l->work_date->toDateString(), 'shift' => $l->shift, 'overtime_id' => (int) $l->overtime_id, 'moved_from_client_id' => null]);
+                }
+            }
+        }
         $guardIds = $here->pluck('employee_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
         $extra = self::doubleDuties($guardIds, $start, $lastDay);
         $paid = self::overtimeFor($here, $extra);

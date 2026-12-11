@@ -17,6 +17,10 @@ use Illuminate\Support\Facades\DB;
  *          (Absent, Sick, Off Duty, Pass), at the entry's client (or the guard's own client).
  *  cover   The O.T guard, Present at the entry's client: the post was covered, so the
  *          client's sheet doesn't count the shift as uncovered.
+ *  off duty  An O.T guard who was off duty that shift (marked OFF, named Off Duty on an entry,
+ *          covering himself as Off Duty, or off-day work) stays OFF on his own row, and the cover
+ *          is shown on an "O.T cover" row of the client he covered (link state "offduty", no
+ *          second attendance row: one row per guard, date and shift).
  *
  *  - Entry submitted / in review   both cells show "?" (awaiting review) with the reason, and count for nothing yet.
  *  - Entry fully approved          absent cell becomes Absent / Sick / Off Duty / Pass; cover cell becomes Present.
@@ -74,8 +78,20 @@ class OvertimeAttendanceSync
         $reason = ShiftReasons::normalise($o->reason);
         $out = [];
 
+        // The O.T guard was off duty and worked anyway (named as off duty and covering himself, or
+        // off-day work): he is marked OFF, and his cover shows on its own row below the sheet.
+        $selfOff = $o->ot_employee_id && ($o->type === 'off_day'
+            || ($o->absent_employee_id && (int) $o->absent_employee_id === (int) $o->ot_employee_id && $reason === 'Off Duty'));
+
         $guardStatus = ShiftReasons::guardStatus($reason);
-        if ($o->absent_employee_id && $guardStatus) {
+        if ($selfOff) {
+            $clientId = employee::whereKey($o->ot_employee_id)->value('client_id') ?: $o->client_id;
+            $out['absent'] = [
+                'employee_id' => (int) $o->ot_employee_id, 'client_id' => $clientId ? (int) $clientId : null,
+                'date' => $date, 'shift' => $o->shift,
+                'status' => $final ? Attendance::OFF : Attendance::PENDING, 'reason' => 'Off Duty',
+            ];
+        } elseif ($o->absent_employee_id && $guardStatus) {
             $clientId = $o->client_id ?: employee::whereKey($o->absent_employee_id)->value('client_id');
             $out['absent'] = [
                 'employee_id' => (int) $o->absent_employee_id, 'client_id' => $clientId ? (int) $clientId : null,
@@ -84,13 +100,17 @@ class OvertimeAttendanceSync
             ];
         }
 
-        if ($o->ot_employee_id && $o->client_id && (int) $o->ot_employee_id !== (int) $o->absent_employee_id) {
+        if ($o->ot_employee_id && $o->client_id && ($selfOff || (int) $o->ot_employee_id !== (int) $o->absent_employee_id)) {
+            // Off duty that shift (here or at his own post): his OFF stays on the sheet, and the
+            // cover is shown on an O.T cover row of the client he covered (no second attendance row).
+            $offDuty = $selfOff || self::wasOffDuty((int) $o->ot_employee_id, $date, $o->shift, (int) $o->id);
             $out['cover'] = [
                 'employee_id' => (int) $o->ot_employee_id, 'client_id' => (int) $o->client_id,
                 'date' => $date, 'shift' => $o->shift,
                 'status' => $final ? Attendance::PRESENT : Attendance::PENDING, 'reason' => 'Present',
+                'virtual' => $offDuty,
                 // Taken off his own active shift at another post: that post shows "M - moved", not absent.
-                'moved_from' => self::movedFrom((int) $o->ot_employee_id, (int) $o->client_id, $o->shift, $date),
+                'moved_from' => $offDuty ? null : self::movedFrom((int) $o->ot_employee_id, (int) $o->client_id, $o->shift, $date),
             ];
         }
 
@@ -118,16 +138,62 @@ class OvertimeAttendanceSync
         return Roster::shiftOf($guard, $home) === $shift || $onDutyAtPost ? (int) $home->id : null;
     }
 
+    /**
+     * Was the guard off duty that date and shift? Marked OFF on the sheet by operations, or
+     * named Off Duty on another overtime entry (OFF, or "OFF?" while it waits for approval).
+     */
+    public static function wasOffDuty(int $employeeId, string $date, string $shift, ?int $overtimeId = null): bool
+    {
+        $row = Attendance::where('employee_id', $employeeId)->where('work_date', $date)->where('shift', $shift)->first();
+        if (! $row || ($overtimeId && (int) $row->overtime_id === $overtimeId)) {
+            return false;
+        }
+
+        return $row->status === Attendance::OFF
+            || ($row->overtime_id && $row->status === Attendance::PENDING && ShiftReasons::normalise($row->reason) === 'Off Duty');
+    }
+
+    /**
+     * O.T covers worked by off-duty guards at these clients (their OFF stays on their own row):
+     * links of live overtime entries, with the entry's approval columns.
+     */
+    public static function offDutyCovers(array $clientIds, string $from, string $to): \Illuminate\Support\Collection
+    {
+        if (! $clientIds) {
+            return collect();
+        }
+
+        return OvertimeAttendanceLink::query()
+            ->join('overtimes', 'overtimes.id', '=', 'overtime_attendance_links.overtime_id')
+            ->whereNull('overtimes.deleted_at')
+            ->where('overtime_attendance_links.role', 'cover')->where('overtime_attendance_links.state', 'offduty')
+            ->whereIn('overtime_attendance_links.client_id', $clientIds)
+            ->whereBetween('overtime_attendance_links.work_date', [$from, $to])
+            ->orderBy('overtime_attendance_links.work_date')
+            ->get(['overtime_attendance_links.*', 'overtimes.status_3', 'overtimes.user_3', 'overtimes.date_3']);
+    }
+
     private static function sameSlot(OvertimeAttendanceLink $link, array $t): bool
     {
         return (int) $link->employee_id === $t['employee_id'] && (int) $link->client_id === (int) $t['client_id']
-            && $link->work_date->toDateString() === $t['date'] && $link->shift === $t['shift'];
+            && $link->work_date->toDateString() === $t['date'] && $link->shift === $t['shift']
+            && ($link->state === 'offduty') === ! empty($t['virtual']);
     }
 
     private static function apply(Overtime $o, string $role, array $t, ?OvertimeAttendanceLink $link): void
     {
         $base = ['overtime_id' => $o->id, 'role' => $role, 'employee_id' => $t['employee_id'], 'client_id' => $t['client_id'],
             'work_date' => $t['date'], 'shift' => $t['shift']];
+
+        if (! empty($t['virtual'])) {
+            // Off duty: nothing written to the sheet; MonthSheet shows it on an O.T cover row.
+            $here = \App\Models\Client::find($t['client_id']);
+            self::saveLink($link, $base + ['state' => 'offduty', 'attendance_id' => null, 'previous' => null,
+                'message' => 'Off duty that shift: stays OFF on the sheet, and shows as O.T cover at '
+                    . ($here?->business_name ?: $here?->name ?: 'the client') . '.']);
+
+            return;
+        }
 
         if (! $t['client_id']) {
             self::saveLink($link, $base + ['state' => 'skipped', 'attendance_id' => null, 'previous' => null,
@@ -184,9 +250,7 @@ class OvertimeAttendanceSync
             }
             // Moved off his own post: his mark there for this shift (even a sign-in) is replaced, and put back if the entry goes.
             $movedOffHomeMark = $role === 'cover' && ! empty($t['moved_from']) && (int) $existing->client_id === (int) $t['moved_from'];
-            // Working his own off day: his OFF mark becomes Present (and comes back if the entry goes).
-            $offDayWorked = $role === 'cover' && $o->type === 'off_day' && $existing->status === Attendance::OFF && ! $existing->overtime_id;
-            if (! $movedOffHomeMark && ! $offDayWorked && ($signedIn || $role === 'cover')) {
+            if (! $movedOffHomeMark && ($signedIn || $role === 'cover')) {
                 $where = $existing->client?->business_name ?: $existing->client?->name ?: 'another client';
                 self::saveLink($link, $base + ['state' => 'conflict', 'attendance_id' => $existing->id, 'previous' => null,
                     'message' => ($role === 'absent' ? 'The guard signed in for this shift' : 'The O.T guard is already on the sheet for this shift')

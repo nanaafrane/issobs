@@ -33,6 +33,7 @@ class Overtime extends Model
         'user_3', 'status_3', 'date_3',
         'expense_id',
         'type', 'pay_by', 'pay_note', 'checks',
+        'voided_at', 'voided_by', 'void_reason',
     ];
 
     public const DISBURSE_METHODS = [
@@ -49,6 +50,7 @@ class Overtime extends Model
         'date_2' => 'datetime',
         'date_3' => 'datetime',
         'disbursed_at' => 'date',
+        'voided_at' => 'datetime',
         'checks' => 'array',
     ];
 
@@ -219,16 +221,64 @@ class Overtime extends Model
         };
     }
 
+    /** Finance / H.O has approved it: from then on it is voided, not edited or deleted. */
+    public function isFinanceApproved(): bool
+    {
+        return $this->status_3 === 'approved';
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->voided_at !== null;
+    }
+
+    public function voidedBy()
+    {
+        return $this->belongsTo(User::class, 'voided_by');
+    }
+
+    /**
+     * Edited or deleted on the daily page until Finance approves it: by whoever entered it,
+     * whoever may edit (or review) overtime for its office, and head office.
+     * On a pay-out or paid: never (take it off the pay-out first).
+     */
     public function isEditableBy($user): bool
     {
-        if ($this->isLockedForPay()) {
-            return false;   // take it off its pay-out first (only before it is paid)
+        if (! $user || $this->trashed() || $this->isVoided() || $this->isLockedForPay() || $this->isFinanceApproved()) {
+            return false;
         }
-        if (\App\Support\Access\HeadOffice::isApprover($user)) {
+        if (\App\Support\Access\Access::approvesAtHeadOffice($user, static::APPROVAL_MODULE)) {
             return true;
         }
+        if ((int) $this->user_1 === (int) $user->id) {
+            return true;
+        }
+        $access = \App\Support\Access\Access::for($user);
+        $field = $this->field_id ? (int) $this->field_id : null;
 
-        return $this->user_1 === $user->id && is_null($this->status_2);
+        return $access->coversField(static::APPROVAL_MODULE . '.edit', $field)
+            || $access->coversField(static::APPROVAL_MODULE . '.approve_branch', $field);
+    }
+
+    /** Approved by Finance and not yet on a pay-out or paid: Finance / H.O can void it. */
+    public function isVoidableBy($user): bool
+    {
+        return $user && ! $this->trashed() && ! $this->isVoided() && $this->isFinanceApproved()
+            && ! $this->isLockedForPay()
+            && \App\Support\Access\Access::approvesAtHeadOffice($user, static::APPROVAL_MODULE);
+    }
+
+    /**
+     * Void a Finance-approved entry: kept with who, when and why, then soft deleted so totals,
+     * pay-outs and salaries leave it out and the attendance sheet is put back (OvertimeObserver).
+     */
+    public function voidBy($user, string $reason): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $reason) {
+            $this->forceFill(['voided_at' => now(), 'voided_by' => $user->id, 'void_reason' => $reason]);
+            $this->saveQuietly();
+            $this->delete();
+        });
     }
 
     // ---------------------------------------------------------------

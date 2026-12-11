@@ -26,7 +26,11 @@
     @endsection
 
     @section('side_nav')
-        @include('partials.bank_side_nav')
+        @if(!empty($hrLayout))
+            @include('partials.side_nav')
+        @else
+            @include('partials.bank_side_nav')
+        @endif
     @endsection
 
     @section('content')
@@ -36,7 +40,9 @@
             <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <h3 class="mb-0"><i class="bx bx-time-five"></i> Overtime — Daily Entry</h3>
                 <a href="{{ url('overtime-report') }}" class="btn btn-outline-dark btn-sm"><i class="bx bx-bar-chart-alt-2"></i> View Reports</a>
+                @if(empty($hrLayout))
                 <a href="{{ route('overtime.payouts') }}" class="btn btn-outline-primary btn-sm"><i class="bx bx-money-withdraw"></i> Pay-outs</a>
+                @endif
             </div>
         </div>
 
@@ -95,6 +101,7 @@
                     </thead>
                     <tbody>
                         @foreach($shiftData['rows'] as $key => $row)
+                        @php($editable = $row->isEditableBy(Auth::user()))
                         <tr data-id="{{ $row->id }}" id="ot-{{ $row->id }}" @class(['ot-highlight' => (int) request('highlight') === $row->id])>
                             <td>{{ $key + 1 }}</td>
                             <td>{{ $row->absentLabel() }}@if($row->absentEmployee)<div>@include('partials.guard_contact', ['emp' => $row->absentEmployee])</div>@endif</td>
@@ -122,80 +129,44 @@
                                     <form action="{{ url('overtime/'.$row->id.'/reject') }}" method="POST" class="d-inline">@csrf<button class="btn btn-link btn-sm p-0 text-danger" title="Reject"><i class="bx bx-x"></i></button></form>
                                 @endif
                             </td>
-                            <td>
-                                @if($row->isEditableBy(Auth::user()))
-                                <form action="{{ url('overtime/'.$row->id) }}" method="POST" onsubmit="return confirm('Delete this entry?');" class="d-inline">
+                            <td class="text-nowrap">
+                                @if($editable)
+                                <button type="button" class="btn btn-link btn-sm p-0 ot-edit" data-id="{{ $row->id }}" title="Edit (until Finance approves)"><i class="bx bx-edit-alt"></i></button>
+                                <form action="{{ url('overtime/'.$row->id) }}" method="POST" onsubmit="return confirm('Delete overtime entry #{{ $row->id }}?');" class="d-inline">
                                     @csrf @method('DELETE')
-                                    <button class="btn btn-link btn-sm p-0 text-danger"><i class="bx bx-trash"></i></button>
+                                    <button class="btn btn-link btn-sm p-0 text-danger" title="Delete (until Finance approves)"><i class="bx bx-trash"></i></button>
                                 </form>
+                                @elseif($row->isVoidableBy(Auth::user()))
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 ot-void" data-id="{{ $row->id }}"
+                                        data-label="#{{ $row->id }} · {{ $row->otEmployee?->name }} · GH&#x20B5; {{ number_format($row->amount, 2) }}" title="Approved by Finance: void instead of delete">Void</button>
+                                @elseif($row->isFinanceApproved())
+                                <i class="bx bx-lock-alt text-muted" title="{{ $row->isLockedForPay() ? 'On a pay-out or paid: take it off the pay-out before voiding' : 'Approved by Finance: only Finance / head office can void it' }}"></i>
                                 @endif
                             </td>
+                        </tr>
+                        @endforeach
+                        @foreach(($voided[$shiftKey] ?? collect()) as $row)
+                        <tr id="ot-{{ $row->id }}" @class(['ot-voided', 'ot-highlight' => (int) request('highlight') === $row->id])>
+                            <td><span class="badge bg-label-danger">Void</span></td>
+                            <td><s>{{ $row->absentLabel() }}</s></td>
+                            <td><s>{{ $row->clientLabel() }}</s></td>
+                            <td><s>{{ $row->otEmployee?->name }}</s></td>
+                            <td colspan="2" class="small text-wrap" style="min-width:220px">Voided {{ $row->voided_at?->format('d M Y H:i') }}{{ $row->voidedBy ? ' by ' . $row->voidedBy->name : '' }}: {{ $row->void_reason }}</td>
+                            <td><s>GH&#x20B5; {{ number_format($row->amount, 2) }}</s></td>
+                            <td colspan="3" class="small text-muted">Not counted, not paid</td>
                         </tr>
                         @endforeach
                     </tbody>
                     <tfoot>
                         <tr class="quick-row table-light">
                             <td colspan="10">
-                                <form class="ot-quick-form" data-shift="{{ $shiftKey }}">
+                                <form class="ot-quick-form ot-entry-form" data-shift="{{ $shiftKey }}" id="ot-form-{{ $shiftKey }}">
                                     @csrf
                                     <input type="hidden" name="entry_date" value="{{ $date->format('Y-m-d') }}">
                                     <input type="hidden" name="shift" value="{{ $shiftKey }}">
                                     <input type="hidden" name="field_id" value="{{ $fieldId }}">
 
-                                    <div class="ot-types mb-2">
-                                        <span class="small fw-semibold me-1">Type:</span>
-                                        @foreach(\App\Support\OvertimePay::TYPES as $tk => $tl)
-                                            <input type="radio" class="btn-check" name="type" value="{{ $tk }}" id="type-{{ $shiftKey }}-{{ $tk }}" autocomplete="off" @checked($tk === 'replacement')>
-                                            <label class="btn btn-sm btn-outline-dark py-0" for="type-{{ $shiftKey }}-{{ $tk }}">{{ $tl }}</label>
-                                        @endforeach
-                                        <span class="small text-muted ms-2 ot-type-help"></span>
-                                    </div>
-                                    <div class="ot-steps">
-                                        <div class="ot-step">
-                                            <label class="ot-step-label"><span class="ot-num">1</span> Client / post</label>
-                                            <select class="form-select form-select-sm ot-select-client" name="client_id" data-placeholder="Choose the client"></select>
-                                            <a href="#" class="ot-site-toggle small">Site not in the list?</a>
-                                            <input type="text" class="form-control form-control-sm mt-1 d-none" name="client_site_note" placeholder="Type the site / post name">
-                                        </div>
-
-                                        <div class="ot-step">
-                                            <label class="ot-step-label"><span class="ot-num">2</span> <span class="ot-absent-label">Who didn't show up?</span></label>
-                                            <div class="small text-muted ot-noabsent d-none">Nobody absent.</div>
-                                            <select class="form-select form-select-sm ot-select-absent" name="absent_employee_id" disabled></select>
-                                            <input type="text" class="form-control form-control-sm mt-1 d-none" name="absent_employee_note" placeholder="Note, e.g. Shortage / new post">
-                                            <select class="form-select form-select-sm mt-1 ot-reason" name="reason">
-                                                <option value="">Reason...</option>
-                                                <optgroup label="Guard named (goes on attendance)">
-                                                    @foreach(\App\Support\Attendance\ShiftReasons::guardReasons() as $r)<option value="{{ $r }}">{{ $r }}</option>@endforeach
-                                                </optgroup>
-                                                <optgroup label="Post vacant">
-                                                    @foreach(array_diff($reasons, \App\Support\Attendance\ShiftReasons::guardReasons()) as $r)<option value="{{ $r }}">{{ $r }}</option>@endforeach
-                                                </optgroup>
-                                            </select>
-                                        </div>
-
-                                        <div class="ot-step">
-                                            <label class="ot-step-label"><span class="ot-num">3</span> <span class="ot-cover-label">Who fills the gap?</span></label>
-                                            <select class="form-select form-select-sm ot-select-cover" name="ot_employee_id" required disabled></select>
-                                            <div class="small text-muted mt-1">Only guards not already working this shift.</div>
-                                            <div class="ot-move-note small mt-1 d-none" style="color:#0e7490"></div>
-                                        </div>
-
-                                        <div class="ot-step ot-step-last">
-                                            <label class="ot-step-label"><span class="ot-num">4</span> Officer, amount, pay</label>
-                                            <select class="form-select form-select-sm ot-select-employee" name="officer_id" data-placeholder="Officer on duty"></select>
-                                            <div class="d-flex gap-1 mt-1">
-                                                <input type="number" step="0.01" min="0" class="form-control form-control-sm" name="amount" placeholder="Amount" value="{{ number_format($defaultAmount ?? 30, 2, '.', '') }}" required title="Default amount per shift (Overtime pay-outs)">
-                                                <input type="text" class="form-control form-control-sm" name="phone_number" placeholder="Phone">
-                                            </div>
-                                            <select class="form-select form-select-sm mt-1 ot-pay-by" name="pay_by" required>
-                                                <option value="">Pay by...</option>
-                                                @foreach(\App\Support\OvertimePay::PAY_BY as $pk => $pl)<option value="{{ $pk }}">{{ $pl }}{{ $pk === 'salary' ? ' (month end)' : ' (cash / MoMo)' }}</option>@endforeach
-                                            </select>
-                                            <input type="text" class="form-control form-control-sm mt-1 d-none ot-pay-note" name="pay_note" placeholder="Why cash? (shortage is paid with salary)">
-                                            <button type="submit" class="btn btn-dark btn-sm mt-1 w-100"><i class="bx bx-plus"></i> Add overtime</button>
-                                        </div>
-                                    </div>
+                                    @include('overtime._entry_steps', ['p' => $shiftKey, 'edit' => false])
                                 </form>
                             </td>
                         </tr>
@@ -205,6 +176,62 @@
         </div>
         @endforeach
 
+    </div>
+
+    {{-- Edit an entry (until Finance approves it). Loaded from the server when it opens. --}}
+    <div class="modal fade" id="ot-edit-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <form class="modal-content ot-entry-form" id="ot-edit-form" novalidate>
+                @csrf
+                <div class="modal-header">
+                    <h6 class="modal-title mb-0">Edit overtime entry <span class="ot-edit-no"></span></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="ot-edit-loading text-center text-muted py-5"><span class="spinner-border spinner-border-sm me-1"></span> Loading the entry…</div>
+                    <div class="ot-edit-failed alert alert-danger d-none"></div>
+                    <div class="ot-edit-body d-none">
+                        <div class="ot-edit-note alert alert-warning py-1 px-2 small d-none"></div>
+                        <div class="ot-edit-errors alert alert-danger py-1 px-2 small d-none"></div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-auto"><label class="form-label small mb-0">Date</label>
+                                <input type="date" name="entry_date" class="form-control form-control-sm" max="{{ now()->format('Y-m-d') }}" required></div>
+                            <div class="col-auto"><label class="form-label small mb-0">Shift</label>
+                                <select name="shift" class="form-select form-select-sm" required><option value="day">Day</option><option value="night">Night</option></select></div>
+                            <input type="hidden" name="field_id">
+                        </div>
+                        @include('overtime._entry_steps', ['p' => 'edit', 'edit' => true])
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-danger ot-edit-delete" disabled><i class="bx bx-trash"></i> Delete entry</button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-dark ot-edit-save" disabled><i class="bx bx-save"></i> Save changes</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <form method="POST" id="ot-delete-form" class="d-none">@csrf @method('DELETE')</form>
+
+    {{-- Void a Finance-approved entry --}}
+    <div class="modal fade" id="ot-void-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="POST" class="modal-content" id="ot-void-form">
+                @csrf
+                <div class="modal-header"><h6 class="modal-title">Void overtime entry <span id="ot-void-label"></span></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Finance has approved this entry, so it can't be edited or deleted. Voiding keeps it on this page, struck through:
+                        it no longer counts, is never paid, and the attendance sheet goes back to what it was before.</p>
+                    <label class="form-label small mb-0">Reason</label>
+                    <input type="text" name="void_reason" class="form-control form-control-sm" minlength="5" maxlength="255" required placeholder="e.g. entered twice, wrong guard">
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-sm btn-danger">Void entry</button></div>
+            </form>
+        </div>
     </div>
     @endsection
 
@@ -226,6 +253,8 @@
         .badge.ot-type-shortage { background: #fef3c7; color: #92400e; }
         .badge.ot-type-off_day { background: #ede9fe; color: #5b21b6; }
         .badge.ot-type-other { background: #f3f4f6; color: #374151; }
+        tr.ot-voided > td { color: #9ca3af; background: #fafafa; }
+        tr.ot-editing > td { background: #e0f2fe !important; }
     </style>
     <script>
     $(function () {
@@ -236,40 +265,67 @@
         const storeUrl = "{{ route('overtime.store') }}";
         const csrf = "{{ csrf_token() }}";
 
-        $('.ot-quick-form').each(function () {
+        // Bootstrap's modal when the layout has it; a plain show / hide otherwise.
+        function modal(el) {
+            if (window.bootstrap && bootstrap.Modal) { return bootstrap.Modal.getOrCreateInstance(el); }
+            return {
+                show() { $(el).addClass('show d-block').attr('aria-hidden', 'false'); if (!$('.ot-backdrop').length) $('body').append('<div class="modal-backdrop fade show ot-backdrop"></div>'); },
+                hide() { $(el).removeClass('show d-block').attr('aria-hidden', 'true'); $('.ot-backdrop').remove(); }
+            };
+        }
+        if (!(window.bootstrap && bootstrap.Modal)) {
+            $(document).on('click', '.modal [data-bs-dismiss=modal]', function () { modal($(this).closest('.modal')[0]).hide(); });
+        }
+        const esc = t => $('<div>').text(t == null ? '' : String(t)).html();
+        function errorText(xhr) {
+            const errs = xhr.responseJSON && xhr.responseJSON.errors;
+            if (errs) { return Object.values(errs).flat().join('\n'); }
+            if (xhr.responseJSON && xhr.responseJSON.message) { return xhr.responseJSON.message; }
+            if (xhr.status === 401 || xhr.status === 419) { return 'Your session has expired. Reload the page and sign in again.'; }
+            if (xhr.status === 0) { return 'No connection to the server. Check the network and try again.'; }
+            return 'Something went wrong (' + xhr.status + '). Reload the page and try again.';
+        }
+
+        $('.ot-entry-form').each(function () {
             const form = $(this);
+            const inModal = form.is('#ot-edit-form');
+            // In a modal, select2's dropdown has to live inside it or its search box can't be typed in.
+            const s2 = o => $.extend({ width: '100%' }, inModal ? { dropdownParent: $('#ot-edit-modal') } : {}, o);
             const val = n => form.find('[name=' + n + ']').val();
             const $client = form.find('.ot-select-client');
             const $absent = form.find('.ot-select-absent');
             const $cover = form.find('.ot-select-cover');
+            const $officer = form.find('.ot-select-employee');
             const $reason = form.find('.ot-reason');
             const $note = form.find('[name=absent_employee_note]');
             const $site = form.find('[name=client_site_note]');
             const step = n => form.find('.ot-step').eq(n - 1);
+            let filling = false;   // true while an entry is being put into the form: no knock-on changes
 
             // 1. Client
-            $client.select2({
-                width: '100%', placeholder: $client.data('placeholder'), allowClear: true,
+            $client.select2(s2({
+                placeholder: $client.data('placeholder'), allowClear: true,
                 ajax: { url: clientUrl, dataType: 'json', delay: 200,
                     data: p => ({ q: p.term, field_id: val('field_id') }), processResults: d => ({ results: d }) }
-            });
+            }));
 
             // 2. Guards posted to that client, with what the sheet says for this date/shift
-            $absent.select2({ width: '100%', placeholder: 'Choose the client first', allowClear: true, data: [] });
+            $absent.select2(s2({ placeholder: 'Choose the client first', allowClear: true, data: [] }));
 
             // 3. Guards free for this shift
-            $cover.select2({
-                width: '100%', placeholder: 'Choose the guard covering', allowClear: true,
+            $cover.select2(s2({
+                placeholder: 'Choose the guard covering', allowClear: true,
                 ajax: { url: availableUrl, dataType: 'json', delay: 200,
-                    data: p => ({ q: p.term, date: val('entry_date'), shift: val('shift'), field_id: val('field_id'), exclude: /^\d+$/.test($absent.val() || '') ? $absent.val() : '' }),
+                    data: p => ({ q: p.term, date: val('entry_date'), shift: val('shift'), field_id: val('field_id'), exclude: /^\d+$/.test($absent.val() || '') ? $absent.val() : '',
+                        reason: $reason.val() || '', except: form.data('editId') || '' }),
                     processResults: d => ({ results: d }) }
-            });
+            }));
 
-            form.find('.ot-select-employee').select2({
-                width: '100%', placeholder: 'Officer on duty', allowClear: true,
+            $officer.select2(s2({
+                placeholder: 'Officer on duty', allowClear: true,
                 ajax: { url: employeeUrl, dataType: 'json', delay: 200,
                     data: p => ({ q: p.term, select_name: 'officer_id', field_id: val('field_id') }), processResults: d => ({ results: d }) }
-            });
+            }));
 
             function refreshSteps() {
                 const hasPost = !!$client.val() || !!$site.val().trim();
@@ -278,22 +334,35 @@
                 $cover.prop('disabled', !hasPost);
             }
 
-            function loadAbsent(clientId) {
-                $absent.empty().prop('disabled', true);
-                if (!clientId) { $absent.select2({ width: '100%', placeholder: 'Choose the client first', data: [] }); refreshSteps(); return; }
-                $.getJSON(clientGuardsUrl, { client_id: clientId, date: val('entry_date'), shift: val('shift') }, function (groups) {
-                    const data = [{ id: '', text: '' }, { id: 'vacant', text: 'Nobody (post vacant / shortage)' }].concat(groups);
-                    $absent.empty().select2({ width: '100%', placeholder: groups.length ? 'Choose the guard who didn’t show' : 'No guards posted here: post vacant', allowClear: true, data: data });
-                    $absent.prop('disabled', false).val(null).trigger('change');
-                    refreshSteps();
-                });
+            const baseAbsent = [{ id: '', text: '' }, { id: 'vacant', text: 'Nobody (post vacant / shortage)' }];
+            // keep: leave the guard already chosen selected (editing, or the date / shift changed).
+            function loadAbsent(clientId, keep) {
+                const kept = keep ? { id: $absent.val(), text: $absent.find('option:selected').text() } : null;
+                if (!keep) { $absent.empty().prop('disabled', true); }
+                if (!clientId) { $absent.empty().select2(s2({ placeholder: 'Choose the client first', data: [] })); refreshSteps(); return $.Deferred().resolve(); }
+                return $.getJSON(clientGuardsUrl, { client_id: clientId, date: val('entry_date'), shift: val('shift'), except: form.data('editId') || '' })
+                    .done(function (groups) {
+                        let data = baseAbsent.concat(groups);
+                        const has = (list, id) => list.some(o => String(o.id) === id || (o.children && has(o.children, id)));
+                        if (kept && kept.id && kept.id !== 'vacant' && !has(data, kept.id)) {
+                            data = data.concat([{ id: kept.id, text: kept.text }]);   // no longer posted there: keep him anyway
+                        }
+                        $absent.empty().select2(s2({ placeholder: groups.length ? 'Choose the guard who didn’t show' : 'No guards posted here: post vacant', allowClear: true, data: data }));
+                        $absent.prop('disabled', false);
+                        if (kept) { $absent.val(kept.id || null).trigger('change.select2'); }
+                        else { $absent.val(null).trigger('change'); }
+                        refreshSteps();
+                    })
+                    .fail(function (xhr) { $absent.prop('disabled', false); form.find('.ot-edit-errors').removeClass('d-none').text('Could not load the guards of this client: ' + errorText(xhr)); });
             }
 
-            $client.on('change', function () { loadAbsent($client.val()); $cover.val(null).trigger('change'); });
+            $client.on('change', function () { if (filling) return; loadAbsent($client.val()); $cover.val(null).trigger('change'); });
+            form.find('[name=entry_date], [name=shift]').on('change', function () { if (inModal && $client.val()) loadAbsent($client.val(), true); });
             form.find('.ot-site-toggle').on('click', function (e) { e.preventDefault(); $site.toggleClass('d-none').trigger('focus'); });
             $site.on('input', refreshSteps);
 
             $absent.on('change', function () {
+                if (filling) return;
                 const v = $absent.val();
                 const vacant = v === 'vacant';
                 $note.toggleClass('d-none', !vacant);
@@ -304,7 +373,8 @@
                 const r = $reason.val();
                 if (v && !vacant && (!r || !guardReasons.includes(r))) { $reason.val('Absent'); }
                 if (vacant && (!r || guardReasons.includes(r))) { $reason.val('Shortage'); }
-                $cover.val(null).trigger('change');   // the absent guard can't cover
+                // The absent guard can't cover - unless he is only off duty (then he can work it himself).
+                if (v && $cover.val() === v && $reason.val() !== 'Off Duty') { $cover.val(null).trigger('change'); }
                 // "Nobody (post vacant / shortage)" under Replacement: it is a shortage.
                 if (vacant && form.find('[name=type]:checked').val() === 'replacement') {
                     form.find('[name=type][value=shortage]').prop('checked', true).trigger('change');
@@ -319,7 +389,7 @@
                 if (phone && !$phone.val()) { $phone.val(phone); }
                 const from = e.params.data.moved_from;
                 $moveNote.toggleClass('d-none', !from).html(from
-                    ? '<strong>Moved</strong> off his own ' + val('shift') + ' shift at ' + $('<div>').text(from).html()
+                    ? '<strong>Moved</strong> off his own ' + val('shift') + ' shift at ' + esc(from)
                       + '. That post shows <strong>M</strong> (not absent) and will be one guard short. Moving a guard on duty is usually not extra pay: check the amount.'
                     : '');
             });
@@ -343,7 +413,7 @@
                 const t = type();
                 const noAbsent = t === 'shortage' || t === 'off_day';
                 form.find('.ot-type-help').text(help[t] || '');
-                form.find('.ot-absent-label').text(t === 'off_day' ? 'His off day' : (t === 'shortage' ? 'Shortage' : 'Who didn\u2019t show up?'));
+                form.find('.ot-absent-label').text(t === 'off_day' ? 'His off day' : (t === 'shortage' ? 'Shortage' : 'Who didn’t show up?'));
                 form.find('.ot-cover-label').text(t === 'off_day' ? 'Guard working his off day' : (t === 'shortage' ? 'Guard doing the double duty' : 'Who fills the gap?'));
                 $absent.next('.select2').toggleClass('d-none', noAbsent);
                 $reason.toggleClass('d-none', noAbsent);
@@ -353,25 +423,127 @@
                 if (t === 'shortage' && !$payBy.val()) { $payBy.val('salary'); }
                 applyPay();
             }
-            form.find('[name=type]').on('change', applyType);
+            form.find('[name=type]').on('change', function () { if (!filling) applyType(); });
             $payBy.on('change', applyPay);
             applyType();
 
             refreshSteps();
 
-            // Submit via AJAX, then reload for totals / approval state.
-            form.on('submit', function (e) {
-                e.preventDefault();
-                const payload = form.serializeArray().filter(f => !(f.name === 'absent_employee_id' && (f.value === 'vacant' || f.value === '' || type() === 'shortage' || type() === 'off_day')));
-                $.ajax({
-                    url: storeUrl, method: 'POST', data: $.param(payload), headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-                    success: () => window.location.reload(),
-                    error: function (xhr) {
-                        const errs = xhr.responseJSON?.errors;
-                        alert(errs ? Object.values(errs).flat().join('\n') : (xhr.responseJSON?.message || 'Please check the form.'));
-                    }
-                });
+            // Off duty: the same guard can work the shift himself.
+            function offDutyHint() {
+                const off = $reason.val() === 'Off Duty' && /^\d+$/.test($absent.val() || '');
+                form.find('.ot-cover-hint').remove();
+                if (off) {
+                    $cover.closest('.ot-step').append('<div class="small text-muted mt-1 ot-cover-hint">Off duty: he can also be picked here to work the shift himself. He stays OFF on the sheet and shows again below it as O.T cover.</div>');
+                }
+                return off;
+            }
+            $reason.on('change', function () {
+                if (!offDutyHint() && $cover.val() && $cover.val() === $absent.val()) { $cover.val(null).trigger('change'); }
             });
+
+            // Put a saved entry into the form (the Edit modal), exactly as it was saved.
+            const setOption = ($sel, id, text) => {
+                $sel.empty();
+                if (id) { $sel.append(new Option(text || ('#' + id), String(id), true, true)); }
+                $sel.trigger('change.select2');
+            };
+            form.data('fill', function (e) {
+                filling = true;
+                form.data('editId', e.id);
+                form.find('.ot-edit-errors').addClass('d-none').empty();
+                form.find('[name=entry_date]').val(e.entry_date);
+                form.find('[name=shift]').val(e.shift);
+                form.find('[name=field_id]').val(e.field_id);
+                form.find('[name=type][value="' + (e.type || 'other') + '"]').prop('checked', true);
+                applyType();
+                setOption($client, e.client_id, e.client_text);
+                $site.val(e.client_site_note || '').toggleClass('d-none', !e.client_site_note);
+                const absentId = e.absent_employee_id ? String(e.absent_employee_id) : (e.type === 'replacement' || e.type === 'other' ? 'vacant' : null);
+                $absent.empty().select2(s2({ placeholder: 'Choose the guard who didn’t show', allowClear: true,
+                    data: baseAbsent.concat(e.absent_employee_id ? [{ id: String(e.absent_employee_id), text: e.absent_text }] : []) }));
+                $absent.prop('disabled', false).val(absentId).trigger('change.select2');
+                $note.val(e.absent_employee_note || '').toggleClass('d-none', absentId !== 'vacant');
+                $reason.val(e.reason || '');
+                setOption($cover, e.ot_employee_id, e.ot_text);
+                setOption($officer, e.officer_id, e.officer_text);
+                form.find('[name=amount]').val(e.amount);
+                form.find('[name=phone_number]').val(e.phone_number || '');
+                $payBy.val(e.pay_by || 'cash');
+                $payNote.val(e.pay_note || '');
+                $moveNote.addClass('d-none').empty();
+                applyPay(); refreshSteps(); offDutyHint();
+                filling = false;
+                // The full list of guards at that client, keeping the one saved.
+                if (e.client_id) { loadAbsent(e.client_id, true); }
+            });
+
+            // Save via AJAX. New entries reload the page; an edited one opens on its own date, highlighted.
+            form.on('submit', function (ev) {
+                ev.preventDefault();
+                const editId = form.data('editId');
+                const $btn = form.find('button[type=submit]');
+                const idle = $btn.html();
+                const payload = form.serializeArray().filter(f => !(f.name === 'absent_employee_id' && (f.value === 'vacant' || f.value === '' || type() === 'shortage' || type() === 'off_day')));
+                if (editId) { payload.push({ name: '_method', value: 'PUT' }); }
+                $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Saving…');
+                $.ajax({ url: editId ? storeUrl + '/' + editId : storeUrl, method: 'POST', data: $.param(payload),
+                         headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' } })
+                    .done(function () {
+                        if (editId) { window.location.href = storeUrl + '/' + editId + '/open'; } else { window.location.reload(); }
+                    })
+                    .fail(function (xhr) {
+                        $btn.prop('disabled', false).html(idle);
+                        if (inModal) {
+                            form.find('.ot-edit-errors').removeClass('d-none').html(esc(errorText(xhr)).replace(/\n/g, '<br>'));
+                            form.find('.modal-body').scrollTop(0);
+                        } else {
+                            alert(errorText(xhr));
+                        }
+                    });
+            });
+        });
+
+        // Edit: open the modal at once, load the entry from the server, then show the form.
+        const $editModal = $('#ot-edit-modal'), $editForm = $('#ot-edit-form');
+        $(document).on('click', '.ot-edit', function () {
+            const id = $(this).data('id');
+            $editForm.removeData('editId');
+            $editModal.find('.ot-edit-no').text('#' + id);
+            $editModal.find('.ot-edit-loading').removeClass('d-none');
+            $editModal.find('.ot-edit-failed, .ot-edit-body').addClass('d-none');
+            $editModal.find('.ot-edit-save, .ot-edit-delete').prop('disabled', true);
+            modal($editModal[0]).show();
+            $.ajax({ url: storeUrl + '/' + id + '/edit', headers: { 'Accept': 'application/json' }, dataType: 'json' })
+                .done(function (e) {
+                    $editModal.find('.ot-edit-loading').addClass('d-none');
+                    $editModal.find('.ot-edit-body').removeClass('d-none');
+                    $editForm.data('fill')(e);
+                    $editModal.find('.ot-edit-note').toggleClass('d-none', !e.reviewed)
+                        .text(e.reviewed ? 'This entry has been reviewed. Saving a change sends it back to Branch Review.' : '');
+                    $editModal.find('.ot-edit-save, .ot-edit-delete').prop('disabled', false);
+                })
+                .fail(function (xhr) {
+                    $editModal.find('.ot-edit-loading').addClass('d-none');
+                    $editModal.find('.ot-edit-failed').removeClass('d-none').text(xhr.status === 200
+                        ? 'Your session has expired. Reload the page and sign in again.' : errorText(xhr));
+                });
+        });
+
+        // Delete, from the row or from the modal.
+        $editModal.find('.ot-edit-delete').on('click', function () {
+            const id = $editForm.data('editId');
+            if (id && confirm('Delete overtime entry #' + id + '?')) {
+                $(this).prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Deleting…');
+                $('#ot-delete-form').attr('action', storeUrl + '/' + id).trigger('submit');
+            }
+        });
+
+        // Void (after Finance approval): reason in a modal.
+        $(document).on('click', '.ot-void', function () {
+            $('#ot-void-form').attr('action', storeUrl + '/' + $(this).data('id') + '/void').find('[name=void_reason]').val('');
+            $('#ot-void-label').text($(this).data('label'));
+            modal(document.getElementById('ot-void-modal')).show();
         });
     });
     </script>

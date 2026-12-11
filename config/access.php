@@ -88,6 +88,10 @@ return [
         \App\Http\Controllers\ReceiptController::class . '@receiptChannels' => ['approve_branch', 'approve_ho'],
         // "Deleting" a receipt voids it (ReceiptVoider).
         \App\Http\Controllers\ReceiptController::class . '@destroy' => 'void',
+        // Overtime: whoever may edit an entry may delete it until Finance approves it
+        // (Overtime::isEditableBy); after that only head office voids it.
+        \App\Http\Controllers\OvertimeController::class . '@destroy' => ['delete', 'edit'],
+        \App\Http\Controllers\OvertimeController::class . '@void' => 'approve_ho',
 
         // Imports: "confirm" saves the previewed rows; it is not an approval.
         \App\Http\Controllers\EmployeeImportController::class . '@preview' => 'create',

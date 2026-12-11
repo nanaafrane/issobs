@@ -148,6 +148,60 @@ class MonthSheet
             $this->rows[] = $row;
         }
 
+        // Guards who covered here while off duty: OFF stays on their own row (here or at their own
+        // client), and the cover is listed again on its own "O.T cover" row (OvertimeAttendanceSync).
+        $covers = OvertimeAttendanceSync::offDutyCovers([$this->client->id], $this->month->toDateString(), $end->toDateString())
+            ->groupBy('employee_id');
+        $coverGuards = $covers->isEmpty() ? collect()
+            : employee::whereIn('id', $covers->keys()->all())->get(['id', 'name', 'phone_number', 'location', 'client_id', 'status', 'status_date', 'updated_at'])->keyBy('id');
+        foreach ($covers->sortBy(fn ($l, $id) => $coverGuards->get($id)?->name) as $eid => $links) {
+            $guard = $coverGuards->get($eid);
+            if (! $guard) {
+                continue;
+            }
+            $guard->attendance_shift = null;
+            $guard->former = true;
+            $cells = [];
+            $worked = $pending = 0;
+            foreach ($links as $l) {
+                $approved = $l->status_3 === 'approved';
+                $r = new Attendance();
+                $r->forceFill([
+                    'employee_id' => (int) $eid, 'client_id' => $this->client->id, 'work_date' => $l->work_date->toDateString(), 'shift' => $l->shift,
+                    'status' => $approved ? Attendance::PRESENT : Attendance::PENDING, 'reason' => 'Present', 'source' => 'overtime',
+                    'overtime_id' => (int) $l->overtime_id,
+                    'flags' => $approved ? null : ['Overtime #' . $l->overtime_id . ' (covering while off duty): awaiting overtime approval'],
+                    'note' => $approved ? 'Overtime #' . $l->overtime_id . ', approved: covered here while off duty (OFF stays on his own row)' : null,
+                ]);
+                $day = $l->work_date->day;
+                if (! isset($this->days[$day])) {
+                    continue;
+                }
+                $cells[$day][$l->shift] = $r;
+                if ($approved) {
+                    $this->cover[$day][$l->shift]++;
+                    $worked++;
+                } else {
+                    $pending++;
+                }
+            }
+            $offCells = [];
+            foreach ($this->days as $n => $_) {
+                if (! isset($cells[$n])) {
+                    $offCells[$n] = ['kind' => 'ot'];
+                }
+            }
+            $row = [
+                'employee' => $guard, 'away' => [], 'moved' => 0, 'relief' => false, 'shift' => null, 'former' => true,
+                'ot_cover' => true, 'offduty_cover' => true,
+                'cells' => $cells, 'off' => $offCells, 'span' => null,
+                'worked' => $worked, 'paid' => 0, 'absent' => 0, 'pending' => $pending, 'unmarked' => 0,
+            ];
+            $sum['worked'] += $worked;
+            $sum['pending'] += $pending;
+            $this->rows[] = $row;
+        }
+
         $otherIds = collect($this->rows)->flatMap(fn ($r) => collect($r['off'])->pluck('client_id'))->filter()->unique()->all();
         $this->clientNames = $otherIds ? Client::whereIn('id', $otherIds)->get(['id', 'name', 'business_name'])
             ->mapWithKeys(fn ($c) => [$c->id => $c->business_name ?: $c->name])->all() : [];
@@ -258,6 +312,7 @@ class MonthSheet
             'ended' => 'After the last day employed: nothing can be marked',
             'before' => 'Before joining: nothing can be marked',
             'elsewhere' => 'Posted at ' . ($clientNames[$off['client_id']] ?? 'another client') . ' that day: mark it on that sheet',
+            'ot' => 'No overtime cover here that day',
             default => 'Not posted here that day',
         };
     }

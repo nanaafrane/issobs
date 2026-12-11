@@ -347,7 +347,36 @@ day, where the guard was: say Airport 1–14, Bank from the 15th.
   client's own days. A record already on a day (marked before the move was entered) stays
   where it was, visible on that sheet.
 
-## 12. Next steps (not in this patch)
+## 12. Off-duty guards as cover; editing, deleting and voiding overtime; shift plan from the sheet
+
+* **Off-duty guards can cover.** In step 3 of the overtime form, guards marked **Off Duty** on the attendance sheet for
+  that date and shift come first (*Off duty this shift (free to cover)*). Covering is an extra shift, not a move: his own
+  post does not show M.
+* **The same guard.** When the guard named in step 2 is only *Off Duty* (not Absent, Sick or Pass), he can also be picked
+  in step 3 to work the shift himself.
+* **How it shows on the sheet.** An off-duty guard who covers (himself, another post at the same client, or a different
+  client; also *Off-day work*) stays **OFF** on his own row, and shows again **at the bottom of the sheet of the client he
+  covered**, on a row labelled *O.T cover (off duty)*: `P?` while the entry waits for approval, `P` once approved, when it
+  also counts as cover for that shift. That row can only be changed through the overtime entry. Nothing extra is written to
+  `attendances` (one row per guard, date and shift): the cover is the entry's link (`overtime_attendance_links.state = offduty`),
+  so deleting, rejecting or voiding the entry removes the row and puts the OFF back as it was.
+* **Edit or delete until Finance approves.** On the daily page, each entry has *Edit* (loads it into its shift's form,
+  *Save changes to #N*) and *Delete*, for whoever entered it, whoever edits or reviews overtime for that office, and
+  head office, until Finance / H.O approves it. Editing an entry that was already reviewed sends it back to Branch Review.
+  Users who may edit overtime may also delete it (`config/access.php` routes).
+* **Void after Finance approves.** Then only Finance / head office (`overtime.approve_ho`) can act on it: **Void**, with
+  a reason. A voided entry stays on the daily page struck through (who, when, why); it no longer counts in any total, is
+  never paid, and the attendance sheet goes back. An entry already on a pay-out or paid must be taken off the pay-out first.
+  Columns: `overtimes.voided_at`, `voided_by`, `void_reason` (the row is also soft deleted).
+* **Shift plan from the sheet.** On `attendance/{client}?month=`, setting guards to Day or Night in the Shift column fills
+  the shift plan's *Day guards* / *Night guards* with those totals (rotate guards are shown, not counted). A note says the
+  plan changed; **Save plan** keeps it, *Put back* restores the saved numbers. *Use these numbers* fills them in at any time.
+
+Tests: `php artisan test --filter=OvertimeEditVoidOffDutyTest`.
+
+---
+
+## 13. Next steps (not in this patch)
 
 * **Invoicing**: *uncovered guard-shifts* per client is the quantity for an `ABSENT DEDUCTION` line on the client's invoice.
 * **Import** Jan–May from the Excel file if history is wanted in ISSOBS.

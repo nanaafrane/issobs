@@ -70,7 +70,7 @@
           <div class="col-6 col-lg-2"><div class="att-metric"><div class="k">Required</div><div class="v">{{ $plan ? $t['required'] : '–' }}</div>
               <div class="small text-muted">{{ $plan ? $t['required_day'] . ' day · ' . $t['required_night'] . ' night' : 'No shift plan' }}</div></div></div>
           <div class="col-6 col-lg-2"><div class="att-metric"><div class="k">Posted</div><div class="v">{{ $t['posted'] }}</div>
-              <div class="small text-muted">{{ $t['posted_by_shift']['day'] }} day · {{ $t['posted_by_shift']['night'] }} night · {{ $t['posted_by_shift']['rotate'] }} rotate</div></div></div>
+              <div class="small text-muted" id="posted-by-shift">{{ $t['posted_by_shift']['day'] }} day · {{ $t['posted_by_shift']['night'] }} night · {{ $t['posted_by_shift']['rotate'] }} rotate</div></div></div>
           <div class="col-6 col-lg-2"><div class="att-metric {{ $t['shortage'] ? 'bad' : '' }}"><div class="k">Total shortages</div><div class="v">{{ $plan ? ($t['shortage'] ?: 'Nil') : '–' }}</div></div></div>
           <div class="col-6 col-lg-2"><div class="att-metric {{ $t['uncovered_guard_days'] ? 'warn' : '' }}"><div class="k">Uncovered shifts</div><div class="v">{{ $plan ? $t['uncovered_guard_days'] : '–' }}</div>
               <div class="small text-muted">of {{ $t['required_guard_days'] }} so far</div></div></div>
@@ -179,7 +179,7 @@
                   <tbody>
                   @forelse($sheet->rows as $i => $row)
                       @php($e = $row['employee'])
-                      <tr class="{{ $row['former'] ? 'former' : '' }}" data-employee="{{ $e->id }}" data-name="{{ $e->name }}" data-phone="{{ $e->phone_number }}" data-shift="{{ $row['shift'] }}" data-no="{{ employee_no($e->id) }}">
+                      <tr class="{{ $row['former'] ? 'former' : '' }} {{ ($row['offduty_cover'] ?? false) ? 'ot-cover-row' : '' }}" data-employee="{{ $e->id }}" data-name="{{ $e->name }}" data-phone="{{ $e->phone_number }}" data-shift="{{ $row['shift'] }}" data-no="{{ employee_no($e->id) }}" @if($row['offduty_cover'] ?? false) data-virtual="1" @endif>
                           <td class="sticky-col">
                             <div class="d-flex align-items-start justify-content-between gap-1">
                             @if(! $row['former'] && ! $month->isFuture())
@@ -188,7 +188,7 @@
                             <div class="overflow-hidden flex-grow-1">
                               <div class="fw-semibold text-truncate" title="{{ $e->name }}">{{ sprintf('%02d', $i + 1) }}. {{ $e->name }}</div>
                               <div class="text-muted" style="font-size:.7rem">{{ employee_no($e->id) }} @include('partials.guard_contact', ['emp' => $e])
-                                  @if($row['ot_cover'])<span class="badge bg-label-info" title="Posted elsewhere; covered shifts here on overtime">O.T cover</span>@elseif($row['relief'])<span class="badge bg-label-info" title="Posted at {{ $e->client?->business_name ?: $e->client?->name }}; moved here for some shifts">Relief</span>@elseif($row['former'])<span class="badge bg-label-secondary">moved</span>@endif
+                                  @if($row['offduty_cover'] ?? false)<span class="badge bg-label-info" title="Covered here on overtime while off duty: his OFF stays on his own row">O.T cover (off duty)</span>@elseif($row['ot_cover'])<span class="badge bg-label-info" title="Posted elsewhere; covered shifts here on overtime">O.T cover</span>@elseif($row['relief'])<span class="badge bg-label-info" title="Posted at {{ $e->client?->business_name ?: $e->client?->name }}; moved here for some shifts">Relief</span>@elseif($row['former'])<span class="badge bg-label-secondary">moved</span>@endif
                                   @if($row['moved'])<span class="badge bg-label-info" title="Shifts this month worked at another client (M)">{{ $row['moved'] }} M</span>@endif
                                   @if($row['span'])<span class="badge bg-label-warning" title="Posted here and employed only on these days this month">{{ $row['span'] }}</span>@endif
                                   @unless($row['former'])
@@ -289,13 +289,26 @@
                   <div class="card-header pb-2"><h6 class="mb-0"><i class="bx bx-time-five me-1"></i> Shift plan</h6>
                       <div class="small text-muted">How many guards this client needs on each shift. A change applies from the month you choose; earlier months keep their old plan.</div></div>
                   <div class="card-body">
-                      <form method="post" action="{{ route('attendance.plan', $client->id) }}">
+                      <form method="post" action="{{ route('attendance.plan', $client->id) }}" id="plan-form">
                           @csrf
                           <div class="row g-2">
                               <div class="col-6"><label class="form-label small mb-0">Day guards</label>
-                                  <input type="number" min="0" name="day_guards" class="form-control form-control-sm" value="{{ old('day_guards', $plan->day_guards ?? 0) }}" required></div>
+                                  <input type="number" min="0" name="day_guards" id="plan-day" class="form-control form-control-sm" value="{{ old('day_guards', $plan->day_guards ?? 0) }}" data-saved="{{ $plan->day_guards ?? 0 }}" required></div>
                               <div class="col-6"><label class="form-label small mb-0">Night guards</label>
-                                  <input type="number" min="0" name="night_guards" class="form-control form-control-sm" value="{{ old('night_guards', $plan->night_guards ?? 0) }}" required></div>
+                                  <input type="number" min="0" name="night_guards" id="plan-night" class="form-control form-control-sm" value="{{ old('night_guards', $plan->night_guards ?? 0) }}" data-saved="{{ $plan->night_guards ?? 0 }}" required></div>
+                              {{-- Totals of the Shift column above: setting guards to Day / Night fills these in; Save plan keeps them. --}}
+                              <div class="col-12 small d-flex flex-wrap align-items-center gap-2" id="plan-roster">
+                                  <span class="text-muted">Guards set on the sheet:
+                                      <strong id="roster-day">{{ $t['posted_by_shift']['day'] }}</strong> day ·
+                                      <strong id="roster-night">{{ $t['posted_by_shift']['night'] }}</strong> night<span id="roster-rotate-wrap" class="{{ $t['posted_by_shift']['rotate'] ? '' : 'd-none' }}"> ·
+                                      <strong id="roster-rotate">{{ $t['posted_by_shift']['rotate'] }}</strong> rotate (not counted)</span></span>
+                                  <button type="button" class="btn btn-xs btn-sm btn-outline-primary py-0 px-2" id="plan-use-roster" style="font-size:.72rem">Use these numbers</button>
+                              </div>
+                              <div class="col-12 d-none" id="plan-unsaved">
+                                  <div class="alert alert-warning py-1 px-2 small mb-0">Plan filled in from the guards' shifts
+                                      (saved plan: <span id="plan-was"></span>). Press <strong>Save plan</strong> to keep it.
+                                      <a href="#" id="plan-undo" class="ms-1">Put back</a></div>
+                              </div>
                               <div class="col-3"><label class="form-label small mb-0">Day starts</label><input type="time" name="day_start" class="form-control form-control-sm" value="{{ $times['day_start'] }}"></div>
                               <div class="col-3"><label class="form-label small mb-0">Day ends</label><input type="time" name="day_end" class="form-control form-control-sm" value="{{ $times['day_end'] }}"></div>
                               <div class="col-3"><label class="form-label small mb-0">Night starts</label><input type="time" name="night_start" class="form-control form-control-sm" value="{{ $times['night_start'] }}"></div>
@@ -393,7 +406,7 @@
           <input type="radio" class="btn-check" name="pop-shift" id="pop-night" value="night"><label class="btn btn-outline-secondary" for="pop-night">Night</label>
       </div>
       <div id="pop-info" class="small mb-2"></div>
-      <div class="d-flex flex-wrap gap-1">
+      <div class="d-flex flex-wrap gap-1" id="pop-buttons">
           <a type="button" class="btn btn-success text-white" data-status="present">P</a>
           <a type="button" class="btn btn-danger text-white" data-status="absent">A</a>
           <a type="button" class="btn btn-outline-primary " data-status="off">Off Duty</a>
@@ -494,7 +507,11 @@
                   + '<div class="text-muted mt-1">Not an absence here, so no deduction.</div>'
                   + (away.cancellable ? '<button type="button" class="btn btn-sm btn-outline-danger mt-1" id="pop-move-cancel">Cancel move</button>' : '');
           }
-          const canMove = !r && !away && !current.former && !current.td.classList.contains('future');
+          if (current.virtual && r) {
+              html += '<div class="text-muted mt-1">Off duty that shift: his own row keeps OFF. This O.T cover row only changes through the overtime entry.</div>';
+          }
+          document.getElementById('pop-buttons').style.display = current.virtual ? 'none' : '';
+          const canMove = !current.virtual && !r && !away && !current.former && !current.td.classList.contains('future');
           document.getElementById('pop-move').style.display = canMove ? '' : 'none';
           if (r && r.flags && r.flags.length) html += '<div class="text-warning mt-1">' + r.flags.map(esc).join('<br>') + '</div>';
           if (r && r.note) html += '<div class="text-muted mt-1">' + esc(r.note) + '</div>';
@@ -518,7 +535,7 @@
           const td = ev.target.closest('td.cell');
           if (!td || td.classList.contains('off-post')) return;   // not this guard's day here
           const tr = td.closest('tr');
-          current = { td, employee: tr.dataset.employee, date: td.dataset.date, former: tr.classList.contains('former') };
+          current = { td, employee: tr.dataset.employee, date: td.dataset.date, former: tr.classList.contains('former'), virtual: tr.dataset.virtual === '1' };
           const recs = JSON.parse(td.dataset.recs || '{}');
           const own = tr.dataset.shift;
           const awayRecs = JSON.parse(td.dataset.away || '{}');
@@ -563,11 +580,48 @@
               .catch(err => { document.getElementById('pop-err').textContent = err.message; });
       }));
 
+      // Shift plan totals follow the Shift column: Day / Night guards are counted into the plan form.
+      const planDay = document.getElementById('plan-day'), planNight = document.getElementById('plan-night');
+      function rosterCounts() {
+          const n = { day: 0, night: 0, rotate: 0, unset: 0 };
+          document.querySelectorAll('.att-shift').forEach(s => { n[s.value in n ? s.value : 'unset']++; });
+          return n;
+      }
+      function showRoster(n) {
+          document.getElementById('roster-day').textContent = n.day;
+          document.getElementById('roster-night').textContent = n.night;
+          document.getElementById('roster-rotate').textContent = n.rotate;
+          document.getElementById('roster-rotate-wrap').classList.toggle('d-none', !n.rotate);
+          const posted = document.getElementById('posted-by-shift');
+          if (posted) posted.textContent = n.day + ' day · ' + n.night + ' night · ' + n.rotate + ' rotate';
+      }
+      function planChanged() {
+          const changed = String(planDay.value) !== String(planDay.dataset.saved) || String(planNight.value) !== String(planNight.dataset.saved);
+          document.getElementById('plan-was').textContent = planDay.dataset.saved + ' day, ' + planNight.dataset.saved + ' night';
+          document.getElementById('plan-unsaved').classList.toggle('d-none', !changed);
+          [planDay, planNight].forEach(i => i.classList.toggle('border-warning', String(i.value) !== String(i.dataset.saved)));
+      }
+      function fillPlan() {
+          const n = rosterCounts();
+          showRoster(n);
+          if (!planDay || !planNight) return;
+          planDay.value = n.day;
+          planNight.value = n.night;
+          planChanged();
+      }
+      document.getElementById('plan-use-roster').addEventListener('click', fillPlan);
+      document.getElementById('plan-undo').addEventListener('click', function (e) {
+          e.preventDefault();
+          planDay.value = planDay.dataset.saved; planNight.value = planNight.dataset.saved; planChanged();
+      });
+      [planDay, planNight].forEach(i => i.addEventListener('input', planChanged));
+
       document.querySelectorAll('.att-shift').forEach(sel => sel.addEventListener('change', function () {
           const tr = this.closest('tr');
+          const was = tr.dataset.shift || '';
           post(shiftUrl, { employee_id: this.dataset.employee, shift: this.value || null })
-              .then(() => { tr.dataset.shift = this.value; document.dispatchEvent(new Event('att:changed')); this.classList.add('is-valid'); setTimeout(() => this.classList.remove('is-valid'), 1200); })
-              .catch(err => { alert(err.message); });
+              .then(() => { tr.dataset.shift = this.value; document.dispatchEvent(new Event('att:changed')); this.classList.add('is-valid'); setTimeout(() => this.classList.remove('is-valid'), 1200); fillPlan(); })
+              .catch(err => { this.value = was; alert(err.message); });
       }));
 
       const here = document.getElementById('site-here');

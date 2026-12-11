@@ -54,6 +54,12 @@ class OvertimeController extends Controller
         $day = (clone $query)->where('shift', 'day')->orderBy('id')->get();
         $night = (clone $query)->where('shift', 'night')->orderBy('id')->get();
 
+        // Voided after Finance approval: still listed (struck through), never counted.
+        $voided = Overtime::onlyTrashed()->with(['absentEmployee', 'client', 'otEmployee', 'voidedBy'])
+            ->whereNotNull('voided_at')->whereDate('entry_date', $date)
+            ->when($fieldId, fn ($q) => $q->whereIn('field_id', $fields->pluck('id')))
+            ->orderBy('id')->get()->groupBy('shift');
+
         // dd($day, $night);
 
         $dayTotal = $day->sum('amount');
@@ -82,12 +88,12 @@ class OvertimeController extends Controller
             {
             return view('hr.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
-            'reasons', 'weekTotal', 'monthTotal'
+            'reasons', 'weekTotal', 'monthTotal', 'voided'
         ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
             }
         return view('overtime.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
-            'reasons', 'weekTotal', 'monthTotal'
+            'reasons', 'weekTotal', 'monthTotal', 'voided'
         ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
     }
 
@@ -216,11 +222,14 @@ class OvertimeController extends Controller
             'field_id' => ['nullable', 'integer'],
             'exclude' => ['nullable', 'string', 'max:20'],   // absent guard id; "vacant" / blank when nobody is named
             'except' => ['nullable', 'integer'],
+            'reason' => ['nullable', 'string', 'max:50'],   // the absent guard's reason
             'q' => ['nullable', 'string', 'max:100'],
         ]);
 
         $busy = self::busyGuards($data['date'], $data['shift'], $data['except'] ?? null);
-        if (! empty($data['exclude']) && ctype_digit((string) $data['exclude'])) {
+        // The absent guard can't cover his own absence - unless he is only off duty: then he can
+        // work the shift himself (OFF on the sheet, and an O.T cover row below it).
+        if (! empty($data['exclude']) && ctype_digit((string) $data['exclude']) && ! self::isOffDutyReason($data['reason'] ?? null)) {
             $busy[(int) $data['exclude']] = 'the absent guard';
         }
 
@@ -249,23 +258,32 @@ class OvertimeController extends Controller
             ->filter(fn ($r) => (int) $r->client_id === (int) $guards->firstWhere('id', $r->employee_id)?->client_id)
             ->pluck('employee_id')->flip();
 
-        $rows = $guards->map(function ($g) use ($clients, $shifts, $data, $atPost) {
+        // Marked Off Duty that date and shift: free to cover (an extra shift, not a move).
+        $offDuty = Attendance::whereIn('employee_id', $guards->pluck('id')->all() ?: [0])
+            ->where('work_date', $data['date'])->where('shift', $data['shift'])
+            ->where('status', Attendance::OFF)->pluck('employee_id')->flip();
+        if (! empty($data['exclude']) && ctype_digit((string) $data['exclude']) && self::isOffDutyReason($data['reason'] ?? null)) {
+            $offDuty[(int) $data['exclude']] = true;
+        }
+
+        $rows = $guards->map(function ($g) use ($clients, $shifts, $data, $atPost, $offDuty) {
             $own = $shifts[$g->id . ':' . $g->client_id] ?? null;
             $c = $clients->get($g->client_id);
 
-            $onDuty = $own === $data['shift'] || isset($atPost[$g->id]);
+            $off = isset($offDuty[$g->id]);
+            $onDuty = ! $off && ($own === $data['shift'] || isset($atPost[$g->id]));
 
             return [
                 'id' => $g->id,
-                'text' => $g->name . ($g->phone_number ? ' · ' . $g->phone_number : '') . ' · ' . ($c ? ($c->business_name ?: $c->name) : 'no client') . ($own ? ' (' . $own . ')' : ''),
+                'text' => $g->name . ($g->phone_number ? ' · ' . $g->phone_number : '') . ' · ' . ($c ? ($c->business_name ?: $c->name) : 'no client') . ($own ? ' (' . $own . ')' : '') . ($off ? ' · off duty' : ''),
                 'phone' => $g->phone_number,
-                'group' => $onDuty ? 2 : ($own === null || $own === 'rotate' ? 1 : 0),
+                'group' => $off ? -1 : ($onDuty ? 2 : ($own === null || $own === 'rotate' ? 1 : 0)),
                 // Taking him means moving him off his own post for this shift.
                 'moved_from' => $onDuty && $c ? ($c->business_name ?: $c->name) : null,
             ];
         });
 
-        $labels = [0 => 'Off this shift (works the other shift)', 1 => 'Rotate / no shift set', 2 => 'On duty this shift at his own post (will be moved)'];
+        $labels = [-1 => 'Off duty this shift (free to cover)', 0 => 'Off this shift (works the other shift)', 1 => 'Rotate / no shift set', 2 => 'On duty this shift at his own post (will be moved)'];
 
         return response()->json($rows->groupBy('group')->sortKeys()->map(fn ($items, $g) => [
             'text' => $labels[$g],
@@ -282,9 +300,25 @@ class OvertimeController extends Controller
                 'ot_employee_id' => 'This guard is ' . $busy[(int) $data['ot_employee_id']] . '. Pick a guard who is free for this shift.',
             ]);
         }
-        if (! empty($data['absent_employee_id']) && (int) $data['absent_employee_id'] === (int) $data['ot_employee_id']) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['ot_employee_id' => 'The O.T guard can\'t be the absent guard.']);
+        if (! empty($data['absent_employee_id']) && (int) $data['absent_employee_id'] === (int) $data['ot_employee_id']
+            && ! self::isOffDutyReason($data['reason'] ?? null)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['ot_employee_id' => 'The O.T guard can\'t be the absent guard (unless he was only off duty).']);
         }
+    }
+
+    private static function isOffDutyReason(?string $reason): bool
+    {
+        return \App\Support\Attendance\ShiftReasons::normalise($reason) === 'Off Duty';
+    }
+
+    /**
+     * The guard named as off duty may be the one who worked the shift: he stays OFF on the
+     * attendance sheet and shows again below it as an O.T cover (OvertimeAttendanceSync).
+     * Saved as it is: absent guard = O.T guard, reason Off Duty.
+     */
+    private static function offDutySelfCover(array $data): array
+    {
+        return $data;
     }
 
     /**
@@ -319,7 +353,7 @@ class OvertimeController extends Controller
     public function open(int $id)
     {
         $overtime = Overtime::withTrashed()->find($id);
-        if (! $overtime || $overtime->trashed()) {
+        if (! $overtime || ($overtime->trashed() && ! $overtime->isVoided())) {
             return redirect('overtime')->with('error', "Overtime entry #{$id} was deleted.");
         }
 
@@ -332,8 +366,9 @@ class OvertimeController extends Controller
 
     public function store(StoreOvertimeRequest $request)
     {
-        $this->ensureOtGuardIsFree($request->validated());
-        $overtime = Overtime::create(array_merge($request->validated(), [
+        $data = self::offDutySelfCover($request->validated());
+        $this->ensureOtGuardIsFree($data);
+        $overtime = Overtime::create(array_merge($data, [
             'user_1' => Auth::id(),
             'status_1' => 'approved', // creator's own confirmation, same convention as Expense
             'date_1' => now(),
@@ -349,30 +384,105 @@ class OvertimeController extends Controller
         return back()->with('success', 'Overtime entry added.');
     }
 
-    public function update(UpdateOvertimeRequest $request, Overtime $overtime)
+    /** The entry as saved, for the Edit modal on the daily page (JSON). */
+    public function edit(Overtime $overtime)
     {
-        abort_unless($overtime->isEditableBy(Auth::user()), 403,
-            'This entry can no longer be edited - Branch Review has already started.');
-
-        $this->ensureOtGuardIsFree($request->validated(), $overtime->id);
-        // Type and pay route left out of the request stay as they are.
-        $overtime->update(array_filter($request->validated(), fn ($v, $k) => ! in_array($k, ['type', 'pay_by'], true) || $v !== null, ARRAY_FILTER_USE_BOTH));
-
-        if ($request->wantsJson()) {
-            return response()->json(['success' => true]);
+        if (! $overtime->isEditableBy(Auth::user())) {
+            return response()->json(['message' => $overtime->isFinanceApproved()
+                ? 'Finance has approved entry #' . $overtime->id . ': it can only be voided now. Reload the page.'
+                : 'You can no longer edit entry #' . $overtime->id . ' (it is on a pay-out, paid, or not yours to change).'], 403);
         }
+        $overtime->load(['client', 'absentEmployee', 'otEmployee', 'officer']);
+        $person = fn ($e) => $e ? $e->name . ($e->phone_number ? ' (' . $e->phone_number . ')' : '') : null;
 
-        return back()->with('success', 'Overtime entry updated.');
+        return response()->json([
+            'id' => $overtime->id,
+            'entry_date' => $overtime->entry_date->format('Y-m-d'),
+            'shift' => $overtime->shift,
+            'field_id' => $overtime->field_id,
+            'type' => $overtime->type,
+            'reason' => $overtime->reason,
+            'client_id' => $overtime->client_id,
+            'client_text' => $overtime->client ? $overtime->clientLabel() : null,
+            'client_site_note' => $overtime->client_site_note,
+            'absent_employee_id' => $overtime->absent_employee_id,
+            'absent_text' => $person($overtime->absentEmployee),
+            'absent_employee_note' => $overtime->absent_employee_note,
+            'ot_employee_id' => $overtime->ot_employee_id,
+            'ot_text' => $person($overtime->otEmployee),
+            'officer_id' => $overtime->officer_id,
+            'officer_text' => $person($overtime->officer),
+            'amount' => number_format((float) $overtime->amount, 2, '.', ''),
+            'phone_number' => $overtime->phone_number,
+            'pay_by' => $overtime->pay_by,
+            'pay_note' => $overtime->pay_note,
+            'reviewed' => $overtime->status_2 !== null || $overtime->status_3 !== null,
+        ]);
     }
 
+    /**
+     * Change an entry on the daily page: allowed until Finance approves it (Overtime::isEditableBy).
+     * An entry already reviewed goes back to Branch Review, so the change is looked at again.
+     */
+    public function update(UpdateOvertimeRequest $request, Overtime $overtime)
+    {
+        abort_unless($overtime->isEditableBy(Auth::user()), 403, $overtime->isFinanceApproved()
+            ? 'Finance has approved this entry: it can only be voided now.'
+            : 'This entry can no longer be edited (it is on a pay-out or paid).');
+
+        $data = self::offDutySelfCover($request->validated());
+        $this->ensureOtGuardIsFree($data, $overtime->id);
+        // Type and pay route left out of the request stay as they are.
+        $data = array_filter($data, fn ($v, $k) => ! in_array($k, ['type', 'pay_by'], true) || $v !== null, ARRAY_FILTER_USE_BOTH);
+
+        $reviewed = $overtime->status_2 !== null || $overtime->status_3 !== null;
+        if ($reviewed) {
+            $data += ['user_2' => null, 'status_2' => null, 'date_2' => null, 'user_3' => null, 'status_3' => null, 'date_3' => null];
+        }
+        $overtime->update($data);
+
+        $msg = 'Overtime entry #' . $overtime->id . ' updated.' . ($reviewed ? ' It goes back to Branch Review.' : '');
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    /** Delete an entry: until Finance approves it. After that it is voided instead. */
     public function destroy(Overtime $overtime)
     {
-        abort_unless($overtime->isEditableBy(Auth::user()), 403,
-            'This entry can no longer be deleted - Branch Review has already started.');
+        abort_unless($overtime->isEditableBy(Auth::user()), 403, $overtime->isFinanceApproved()
+            ? 'Finance has approved this entry: void it instead of deleting it.'
+            : 'This entry can no longer be deleted (it is on a pay-out or paid).');
 
         $overtime->delete();
 
-        return back()->with('success', 'Overtime entry deleted.');
+        return back()->with('success', 'Overtime entry #' . $overtime->id . ' deleted.');
+    }
+
+    /**
+     * Void a Finance-approved entry (Finance / head office). It stays on the daily page struck
+     * through, with the reason; it no longer counts, is never paid, and the attendance sheet goes back.
+     */
+    public function void(Request $request, Overtime $overtime)
+    {
+        $data = $request->validate(['void_reason' => ['required', 'string', 'min:5', 'max:255']], [
+            'void_reason.required' => 'Give a reason for voiding this entry.',
+            'void_reason.min' => 'Give a reason for voiding this entry (at least 5 characters).',
+        ]);
+        if (! $overtime->isFinanceApproved()) {
+            return back()->with('error', 'Finance has not approved this entry yet: edit or delete it instead.');
+        }
+        if ($overtime->isLockedForPay()) {
+            return back()->with('error', 'Entry #' . $overtime->id . ' is on pay-out #' . ($overtime->payout_id ?: '?')
+                . ' or already paid. Take it off the pay-out first, then void it.');
+        }
+        abort_unless($overtime->isVoidableBy(Auth::user()), 403, 'Only Finance / head office can void an approved overtime entry.');
+
+        $overtime->voidBy(Auth::user(), trim($data['void_reason']));
+
+        return back()->with('success', 'Overtime entry #' . $overtime->id . ' voided.');
     }
 
     public function approve(Overtime $overtime)
