@@ -126,7 +126,6 @@
                                 @endforeach
                                 @if($row->currentStage() && $row->canActOnStage(Auth::user(), $row->currentStage()))
                                     <form action="{{ url('overtime/'.$row->id.'/approve') }}" method="POST" class="d-inline">@csrf<button class="btn btn-link btn-sm p-0 text-success" title="Approve"><i class="bx bx-check"></i></button></form>
-                                    <form action="{{ url('overtime/'.$row->id.'/reject') }}" method="POST" class="d-inline">@csrf<button class="btn btn-link btn-sm p-0 text-danger" title="Reject"><i class="bx bx-x"></i></button></form>
                                 @endif
                             </td>
                             <td class="text-nowrap">
@@ -179,13 +178,13 @@
     </div>
 
     {{-- Edit an entry (until Finance approves it). Loaded from the server when it opens. --}}
-    <div class="modal fade" id="ot-edit-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal ot-modal" id="ot-edit-modal" tabindex="-1" role="dialog" aria-modal="true" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <form class="modal-content ot-entry-form" id="ot-edit-form" novalidate>
                 @csrf
                 <div class="modal-header">
                     <h6 class="modal-title mb-0">Edit overtime entry <span class="ot-edit-no"></span></h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-ot-close aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="ot-edit-loading text-center text-muted py-5"><span class="spinner-border spinner-border-sm me-1"></span> Loading the entry…</div>
@@ -206,7 +205,7 @@
                 <div class="modal-footer justify-content-between">
                     <button type="button" class="btn btn-sm btn-outline-danger ot-edit-delete" disabled><i class="bx bx-trash"></i> Delete entry</button>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-ot-close>Cancel</button>
                         <button type="submit" class="btn btn-sm btn-dark ot-edit-save" disabled><i class="bx bx-save"></i> Save changes</button>
                     </div>
                 </div>
@@ -216,19 +215,19 @@
     <form method="POST" id="ot-delete-form" class="d-none">@csrf @method('DELETE')</form>
 
     {{-- Void a Finance-approved entry --}}
-    <div class="modal fade" id="ot-void-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal ot-modal" id="ot-void-modal" tabindex="-1" role="dialog" aria-modal="true" aria-hidden="true">
         <div class="modal-dialog">
             <form method="POST" class="modal-content" id="ot-void-form">
                 @csrf
                 <div class="modal-header"><h6 class="modal-title">Void overtime entry <span id="ot-void-label"></span></h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                    <button type="button" class="btn-close" data-ot-close aria-label="Close"></button></div>
                 <div class="modal-body">
                     <p class="small text-muted mb-2">Finance has approved this entry, so it can't be edited or deleted. Voiding keeps it on this page, struck through:
                         it no longer counts, is never paid, and the attendance sheet goes back to what it was before.</p>
                     <label class="form-label small mb-0">Reason</label>
                     <input type="text" name="void_reason" class="form-control form-control-sm" minlength="5" maxlength="255" required placeholder="e.g. entered twice, wrong guard">
                 </div>
-                <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-ot-close>Cancel</button>
                     <button class="btn btn-sm btn-danger">Void entry</button></div>
             </form>
         </div>
@@ -268,17 +267,30 @@
         const storeUrl = here(@json(route('overtime.store')));
         const csrf = @json(csrf_token());
 
-        // Bootstrap's modal when the layout has it; a plain show / hide otherwise.
+        // The two pop-ups (Edit, Void) are opened by this page itself, not by the theme's Bootstrap
+        // script: an older copy of it (no Modal.getOrCreateInstance) made the buttons do nothing.
+        // They are moved to the end of <body>, so nothing in the page layout can cover them.
+        const $modals = $('.ot-modal').appendTo('body');
         function modal(el) {
-            if (window.bootstrap && bootstrap.Modal) { return bootstrap.Modal.getOrCreateInstance(el); }
+            const $m = $(el);
             return {
-                show() { $(el).addClass('show d-block').attr('aria-hidden', 'false'); if (!$('.ot-backdrop').length) $('body').append('<div class="modal-backdrop fade show ot-backdrop"></div>'); },
-                hide() { $(el).removeClass('show d-block').attr('aria-hidden', 'true'); $('.ot-backdrop').remove(); }
+                show() {
+                    if (!$('#ot-backdrop').length) { $('<div id="ot-backdrop" class="modal-backdrop show"></div>').css({ zIndex: 1990, opacity: .5 }).appendTo('body'); }
+                    $m.css({ display: 'block', zIndex: 2000 }).addClass('show').attr('aria-hidden', 'false');
+                    $('body').addClass('modal-open').css('overflow', 'hidden');
+                },
+                hide() {
+                    $m.removeClass('show').css('display', 'none').attr('aria-hidden', 'true');
+                    if (!$modals.filter('.show').length) { $('#ot-backdrop').remove(); $('body').removeClass('modal-open').css('overflow', ''); }
+                }
             };
         }
-        if (!(window.bootstrap && bootstrap.Modal)) {
-            $(document).on('click', '.modal [data-bs-dismiss=modal]', function () { modal($(this).closest('.modal')[0]).hide(); });
-        }
+        $(document).on('click', '[data-ot-close]', function () { modal($(this).closest('.ot-modal')[0]).hide(); });
+        $modals.on('mousedown', function (e) { if (e.target === this) modal(this).hide(); });   // click outside the box
+        $(document).on('keydown', function (e) {
+            // Escape closes the pop-up, unless a guard / client list is open in it.
+            if (e.key === 'Escape' && !$('.select2-container--open').length) { $modals.filter('.show').each(function () { modal(this).hide(); }); }
+        });
         const esc = t => $('<div>').text(t == null ? '' : String(t)).html();
         function errorText(xhr, what) {
             const errs = xhr.responseJSON && xhr.responseJSON.errors;
