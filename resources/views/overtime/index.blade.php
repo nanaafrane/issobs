@@ -130,14 +130,14 @@
                             </td>
                             <td class="text-nowrap">
                                 @if($editable)
-                                <button type="button" class="btn btn-link btn-sm p-0 ot-edit" data-id="{{ $row->id }}" title="Edit (until Finance approves)"><i class="bx bx-edit-alt"></i></button>
+                                <a href="{{ route('overtime.edit', $row->id) }}" class="btn btn-link btn-sm p-0 ot-edit" data-id="{{ $row->id }}" title="Edit (until Finance approves)"><i class="bx bx-edit-alt"></i><span class="ot-btn-text">Edit</span></a>
                                 <form action="{{ url('overtime/'.$row->id) }}" method="POST" onsubmit="return confirm('Delete overtime entry #{{ $row->id }}?');" class="d-inline">
                                     @csrf @method('DELETE')
                                     <button class="btn btn-link btn-sm p-0 text-danger" title="Delete (until Finance approves)"><i class="bx bx-trash"></i></button>
                                 </form>
                                 @elseif($row->isVoidableBy(Auth::user()))
-                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 ot-void" data-id="{{ $row->id }}"
-                                        data-label="#{{ $row->id }} · {{ $row->otEmployee?->name }} · GH&#x20B5; {{ number_format($row->amount, 2) }}" title="Approved by Finance: void instead of delete">Void</button>
+                                <a href="{{ route('overtime.voidForm', $row->id) }}" class="btn btn-sm btn-outline-danger py-0 px-1 ot-void" data-id="{{ $row->id }}"
+                                        data-label="#{{ $row->id }} · {{ $row->otEmployee?->name }} · GH&#x20B5; {{ number_format($row->amount, 2) }}" title="Approved by Finance: void instead of delete">Void</a>
                                 @elseif($row->isFinanceApproved())
                                 <i class="bx bx-lock-alt text-muted" title="{{ $row->isLockedForPay() ? 'On a pay-out or paid: take it off the pay-out before voiding' : 'Approved by Finance: only Finance / head office can void it' }}"></i>
                                 @endif
@@ -254,6 +254,7 @@
         .badge.ot-type-other { background: #f3f4f6; color: #374151; }
         tr.ot-voided > td { color: #9ca3af; background: #fafafa; }
         tr.ot-editing > td { background: #e0f2fe !important; }
+        .ot-btn-text { font-size: .75rem; margin-left: .15rem; }
     </style>
     <script>
     $(function () {
@@ -317,8 +318,12 @@
 
         // Edit: open the modal at once, load the entry from the server, then show the form.
         const $editModal = $('#ot-edit-modal'), $editForm = $('#ot-edit-form');
-        $(document).on('click', '.ot-edit', function () {
-            const id = $(this).data('id');
+        $(document).on('click', '.ot-edit', function (ev) {
+            // The link opens the edit page; the pop-up only when it is ready (else the link just works).
+            if (!$editForm.data('fill')) { return; }
+            ev.preventDefault();
+            const id = $(this).data('id'), page = this.href;
+          try {
             $editForm.removeData('editId');
             $editModal.find('.ot-edit-no').text('#' + id);
             $editModal.find('.ot-edit-loading').removeClass('d-none');
@@ -350,8 +355,13 @@
                 })
                 .fail(function (xhr) {
                     $editModal.find('.ot-edit-loading').addClass('d-none');
-                    $editModal.find('.ot-edit-failed').removeClass('d-none').text(errorText(xhr, 'GET ' + url));
+                    $editModal.find('.ot-edit-failed').removeClass('d-none').text(errorText(xhr, 'GET ' + url))
+                        .append(' ', $('<a>').attr('href', page).text('Open the edit page instead'));
                 });
+          } catch (err) {
+            console.error('[overtime] edit pop-up', err);
+            window.location.href = page;   // the edit page works without the pop-up
+          }
         });
 
         // Delete, from the row or from the modal.
@@ -364,10 +374,16 @@
         });
 
         // Void (after Finance approval): reason in a modal.
-        $(document).on('click', '.ot-void', function () {
+        $(document).on('click', '.ot-void', function (ev) {
+            ev.preventDefault();
+          try {
             $('#ot-void-form').attr('action', storeUrl + '/' + $(this).data('id') + '/void').find('[name=void_reason]').val('');
             $('#ot-void-label').text($(this).data('label'));
             modal(document.getElementById('ot-void-modal')).show();
+          } catch (err) {
+            console.error('[overtime] void pop-up', err);
+            window.location.href = this.href;   // the void page works without the pop-up
+          }
         });
 
         $('.ot-entry-form').each(function () {

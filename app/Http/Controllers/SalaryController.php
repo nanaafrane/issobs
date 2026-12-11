@@ -987,6 +987,62 @@ class SalaryController extends Controller
     }
 
 
+    /**
+     * The guards table of the Bank month page, a page at a time (DataTables server-side).
+     * ?export=csv gives every row that matches the search and filters, as a CSV for Excel.
+     */
+    public function bankMonthData(Request $request, $bank_id, $month)
+    {
+        $month = Carbon::parse($month);
+        $bank = Bank::findOrFail($bank_id);
+        $salaries = Salary::with(['employee.role', 'field', 'client', 'paymentInfo', 'user', 'user1', 'user2'])
+            ->whereBetween('salary_month', PayrollMonth::span($month))->where('payment_type', 'Bank')->where('bank_id', $bank->id)
+            ->whereIn('payment_status', ['pending', 'approved'])->get()
+            ->sortBy([['pay_priority', 'desc'], fn ($a, $b) => strcmp((string) $a->employee?->name, (string) $b->employee?->name)])->values();
+
+        return $this->monthTable($request, $salaries, $month, true, $bank->name . ' bank salaries ' . $month->format('F Y'));
+    }
+
+    /** The guards table of the Cash / MoMo month page, a page at a time (as bankMonthData). */
+    public function cashMonthData(Request $request, $field_id, $month)
+    {
+        $month = Carbon::parse($month);
+        $field = Field::findOrFail($field_id);
+        $salaries = Salary::with(['employee.role', 'field', 'client', 'paymentInfo', 'user', 'user1', 'user2'])
+            ->whereBetween('salary_month', PayrollMonth::span($month))->whereIn('payment_status', ['pending', 'approved'])
+            ->where('payment_type', 'Cash')->where('field_id', $field->id)->get()
+            ->sortBy([['pay_priority', 'desc'], fn ($a, $b) => strcmp((string) $a->employee?->name, (string) $b->employee?->name)])->values();
+
+        return $this->monthTable($request, $salaries, $month, false, $field->name . ' cash salaries ' . $month->format('F Y'));
+    }
+
+    private function monthTable(Request $request, $salaries, Carbon $month, bool $bank, string $title)
+    {
+        $categories = Category::whereBetween('category_month', PayrollMonth::span($month))->get();
+        [$rows, $cells] = \App\Support\SalaryMonthTable::build($salaries, $bank, $categories, $this->clientPayments($salaries, $month));
+
+        if ($request->query('export') === 'csv') {
+            $list = \App\Support\ServerTable::sort($request, \App\Support\ServerTable::filter($request, $rows));
+            $name = \Illuminate\Support\Str::slug($title) . '.csv';
+
+            return response()->streamDownload(function () use ($list, $cells, $bank) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");   // Excel reads it as UTF-8
+                fputcsv($out, \App\Support\SalaryMonthTable::headings($bank));
+                $n = 0;
+                foreach ($list as $row) {
+                    $c = $cells($row, ++$n);
+                    array_shift($c);   // the tick box
+                    array_pop($c);     // the actions menu
+                    fputcsv($out, array_map(fn ($v) => \App\Support\ServerTable::text($v), $c));
+                }
+                fclose($out);
+            }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        return \App\Support\ServerTable::respond($request, $rows, $cells);
+    }
+
         /**
      * Display salaries bank month view.
      */

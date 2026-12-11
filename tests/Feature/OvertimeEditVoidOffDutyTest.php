@@ -183,6 +183,15 @@ class OvertimeEditVoidOffDutyTest extends TestCase
             'absent_employee_id' => $b->id, 'ot_employee_id' => $a->id, 'reason' => 'Absent', 'amount' => '30.00', 'pay_by' => 'cash', 'reviewed' => false,
         ]);
 
+        // Without the pop-up: the Edit link opens a page with a normal form, which saves and goes back to the entry.
+        $this->get(route('overtime.edit', $ot))->assertOk()->assertSee('Edit overtime entry #' . $ot->id)
+            ->assertSee('name="ot_employee_id"', false)->assertSee('value="' . $a->id . '" selected', false);
+        $this->put(route('overtime.update', $ot), $this->entry(['absent_employee_id' => $b->id, 'ot_employee_id' => $a->id, 'amount' => 35]))
+            ->assertRedirect(route('overtime.open', $ot->id));
+        $this->assertSame('35.00', $ot->fresh()->amount);
+        $this->put(route('overtime.update', $ot), $this->entry(['absent_employee_id' => $b->id, 'ot_employee_id' => null]))
+            ->assertSessionHasErrors('ot_employee_id');
+
         // Branch review done: still editable, and goes back to branch review.
         $this->post(route('overtime.approve', $ot))->assertRedirect();
         $this->assertSame('approved', $ot->fresh()->status_2);
@@ -203,7 +212,10 @@ class OvertimeEditVoidOffDutyTest extends TestCase
         $this->getJson(route('overtime.edit', $ot))->assertForbidden()->assertJsonFragment(['message' => 'Finance has approved entry #' . $ot->id . ': it can only be voided now. Reload the page.']);
         $this->post(route('overtime.void', $ot), ['void_reason' => 'Entered twice'])->assertForbidden();
 
-        $this->actingAs($this->finance)->post(route('overtime.void', $ot), ['void_reason' => 'x'])->assertSessionHasErrors('void_reason');
+        $this->get(route('overtime.edit', $ot))->assertRedirect(route('overtime.open', $ot->id));   // edit page: approved, not editable
+        $this->get(route('overtime.voidForm', $ot))->assertForbidden();   // void page: only Finance
+        $this->actingAs($this->finance)->get(route('overtime.voidForm', $ot))->assertOk()->assertSee('Void overtime entry #' . $ot->id);
+        $this->post(route('overtime.void', $ot), ['void_reason' => 'x'])->assertSessionHasErrors('void_reason');
         $this->post(route('overtime.void', $ot), ['void_reason' => 'Entered twice'])->assertRedirect();
 
         $v = Overtime::withTrashed()->find($ot->id);

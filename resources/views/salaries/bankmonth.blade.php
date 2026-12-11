@@ -64,7 +64,7 @@
         <div class="row">
             @include('partials.pay_priority_summary', ['rows' => $BankSalaries, 'held' => $BankSalarieshold, 'holdUrl' => route('salaries.bankholdMonth', [$bank->id, \Carbon\Carbon::parse($month)->format('Y-m-d')])])
             @include('partials.invoice_status_summary', ['rows' => $BankSalaries, 'clientPayments' => $clientPayments, 'month' => $month])
-            <form action="/salariesDeleteMultiple" method="POST">
+            <form action="/salariesDeleteMultiple" method="POST" id="salaryMonthForm">
                 @csrf
                     <div class="col-lg-12 mb-4">
                             <input type="hidden" name="action_type" id="action_type" value="" />
@@ -118,64 +118,7 @@
                                         </tr>
                                     </thead>
                                     <tbody class="table-border-bottom-0">
-                                        @foreach($BankSalaries as $key => $salary)
-                                        <tr>
-                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ round((float) $salary->net_salary, 2) }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" data-list="{{ $payListMap[$salary->id] ?? '' }}" />@if(isset($payListMap[$salary->id]))<span class="badge rounded-pill ms-1" style="background:{{ $payListMap[$salary->id] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3' }}">{{ ucfirst($payListMap[$salary->id]) }}</span>@endif </td>
-                                            <td> {{ $key + 1 }} </td>
-                                            <td data-order="{{ (int) $salary->pay_priority }}" data-search="pay-{{ ['normal', 'priority', 'urgent'][(int) $salary->pay_priority] ?? 'normal' }}"><x-pay-priority :level="$salary->pay_priority" :reason="$salary->pay_priority_reason" /></td>
-                                            <td> {{ employee_no($salary->employee?->id) }} </td>
-                                                                                                                                        
-                                                    @if($salary->payment_status == 'pending')
-                                                        <td> <span class="badge bg-label-info"> {{ $salary->payment_status }} </span>  <br> {{ $salary->status2 }} <br> {{$salary->approval_date?->format('F l d, Y')}} <br> {{  $salary->user2?->name }} </td>
-                                                    @else 
-                                                        <td> <span class="badge bg-label-success"> {{ $salary->payment_status }} </span> <br> {{ $salary->status2 }} <br> {{$salary->approval_date?->format('F l d, Y')}} <br> {{  $salary->user2?->name }}  </td>
-                                                    @endif
-                                            <td>
-                                                @foreach($categories as $category)
-                                                    @if($salary->client_id == $category->client_id)
-                                                        {{ $category->name }}
-                                                    @endif
-                                                @endforeach
-                                            </td>
-                                            <td> {{ strtoupper($salary->employee?->name) }} </td>
-                                            <td data-order="{{ $shiftInfo[$salary->id]['shift'] ?? 'zz' }}">{!! \App\Support\SalaryShifts::badge($shiftInfo[$salary->id]['shift'] ?? null, $shiftInfo[$salary->id]['snapshot'] ?? true, $shiftInfo[$salary->id]['now'] ?? null) !!}</td>
-                                            <td>{!! \App\Support\SalaryShifts::worked($shiftInfo[$salary->id]['worked'] ?? null, $shiftInfo[$salary->id]['shift'] ?? null) !!}</td>
-                                            <td> {{ strtoupper($salary->field?->name) }} </td>
-                                            <td> {{ strtoupper( $salary->employee?->role?->name) }} </td>
-                                            <td> {{ $salary->client?->name || $salary->client?->business_name ? strtoupper($salary->client?->name) . strtoupper($salary->client?->business_name) :  strtoupper($salary->location) }} </td>
-                                            @php $inv = $clientPayments[$salary->client_id] ?? null; @endphp
-                                            <td data-search="{{ $inv ? \App\Support\ClientInvoiceStatus::searchKey($inv['status']) : 'inv-noclient' }}"
-                                                data-order="{{ $inv ? ['paid' => 0, 'paid_late' => 1, 'part' => 2, 'unpaid' => 3, 'none' => 4][$inv['status']['status']] + ($inv['status']['overdue'] ? 1 : 0) : 9 }}">
-                                                @if($inv)
-                                                    {!! \App\Support\ClientInvoiceStatus::badge($inv['status']) !!}
-                                                    <div class="mt-1">{!! \App\Support\ClientInvoiceStatus::recordBadge($inv['record']) !!}</div>
-                                                @else
-                                                    <span class="text-muted small">No client</span>
-                                                @endif
-                                            </td>
-                                            <td> {{ strtoupper($salary?->location) }} </td>
-                                            <td> {{ $salary->paymentInfo?->branch_code }} </td>
-                                            <td> {{ strtoupper($salary->branch)}} </td>
-                                            <td> {{ $salary->account_number }} </td>
-                                            <td> {{ number_format($salary->net_salary, 2) }} </td>
-                                            <td> {{  $salary->user?->name }} </td>
-                                            <td> {{$salary->updated_at->format('F l d, Y, H:i A')}} </td>
-                                            <td> {{ $salary->user1?->name }} </td>
-                                            <td> {{$salary->updated_at->diffForHumans()}} </td>
-                                            <td>
-                                                <div class="dropdown">
-                                                    <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown">
-                                                        <i class="icon-base bx bx-dots-vertical-rounded"></i>
-                                                    </button>
-                                                    <div class="dropdown-menu">
-                                                        <a class="dropdown-item" href="{{url('salaries', $salary->id)}}"><i class="icon-base bx bxs-bullseye"></i> view</a>
-                                                        <a class="dropdown-item" href="/salaries/{{$salary->id}}/edit"><i class="icon-base bx bx-edit-alt me-1"></i> Edit</a>
-
-                                                    </div>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                        @endforeach
+                                        {{-- Rows come from the server a page at a time (SalaryMonthTable): searching and paging keep ticks. --}}
                                     </tbody>
                                 </table>
                             </div>
@@ -197,91 +140,47 @@
 
     <script src="{{ asset('libs/jquery/3.7.1/jquery.js') }}"></script>
     <script src="{{ asset('libs/datatables/2.3.5/js/dataTables.js') }}"></script>
-    <script src="{{ asset('libs/datatables/fixedcolumns/5.0.5/js/dataTables.fixedColumns.js') }}"> </script>           
-    <script src="{{ asset('libs/datatables/fixedcolumns/5.0.5/js/fixedColumns.dataTables.js') }}"></script>     
-    <script src="{{ asset('libs/datatables/fixedheader/4.0.5/js/dataTables.fixedHeader.js') }}"></script>      
-    <script src="{{ asset('libs/datatables/fixedheader/4.0.5/js/fixedHeader.dataTables.js') }}"></script>  
+    <script src="{{ asset('libs/datatables/fixedheader/4.0.5/js/dataTables.fixedHeader.js') }}"></script>
+    <script src="{{ asset('libs/datatables/fixedheader/4.0.5/js/fixedHeader.dataTables.js') }}"></script>
     <script src="{{ asset('libs/datatables/columncontrol/1.1.1/js/dataTables.columnControl.min.js') }}"></script>
 
-    <!-- <script src="{{ asset('libs/datatables/buttons/3.2.5/js/dataTables.buttons.js') }}"></script>
-    <script src="{{ asset('libs/datatables/buttons/3.2.5/js/buttons.dataTables.js') }}"></script>
-    <script src="{{ asset('libs/datatables/buttons/3.2.5/js/buttons.html5.min.js') }}"></script>
-    <script src="{{ asset('libs/datatables/buttons/3.2.5/js/buttons.colVis.min.js') }}"></script>
-    <script src="{{ asset('libs/jszip/3.10.1/jszip.min.js') }}"></script>
-    <script src="{{ asset('libs/pdfmake/0.2.7/pdfmake.min.js') }}"></script>
-    <script src="{{ asset('libs/pdfmake/0.2.7/vfs_fonts.js') }}"></script> -->
-
-
     <script>
-       
-    //   new DataTable('#myTable', {
-    //     //  dom: 'Blfrtip',
-    //     //  stateSave: false,
-    //     columnControl: [ ['search'] ],
-    //     layout: {
-    //         topStart: {
-    //             buttons: [ 
-    //             {
-    //                  extend: 'pageLength',
-    //                 text: 'Show',
-    //                 className: 'btn btn-secondary',
-    //                 Options: [10, 25, 50, 100, 250, 500, 1000, 2000], 
-    //             },
-    //                 {
-    //                     extend: 'excelHtml5',
-    //                     title: 'Salaries',
-    //                     className: 'btn btn-secondary',
-    //                     exportOptions: {
-    //                         columns: ':visible'
-    //                     }
-    //                 },
-    //             ]
-    //         }
-    //     },
-                
-    // });
-
-
-        //     new DataTable('#myTable', {
-        //     responsive: true,
-        //       dom: 'flip',
-        //       lengthMenu: [[10, 25, 50, 100, 500], [10, 25, 50, 100, 500]],
-        //       columnControl: [ ['search'] ]
-
-              
-        // });
-
-        new DataTable('#myTable', {
-            order: [[2, 'desc']],   // PAY column: pay first, then pay early (rows arrive name-sorted; sort is stable)
-              columnControl: [ ['search'] ],
-                    fixedColumns: {
-                    start: 0,
-                    end: 0
-                },
-                fixedHeader: {
-                    header: true,
-                    footer: true
-                },
-                paging: false,
-                scrollCollapse: true,
-                scrollX: true,
-                scrollY: 500
-        });
-
-    </script>
-
-    <script>
-        $(document).ready(function() {
-            $('#options').change(function() {
-                $('.checkBoxes').prop('checked', function(i, val) {
-                    return !val;
-                });
-            });
+        // Server-side: the server searches, sorts and sends one page at a time (SalaryMonthTable).
+        // Ticks are kept across pages and searches (salaries._kept_ticks).
+        var salaryDataUrl = @json(route('salaries.bankMonthData', [$bank->id, \Carbon\Carbon::parse($month)->format('Y-m-d')]));
+        var salaryTable = new DataTable('#myTable', {
+            serverSide: true,
+            processing: true,
+            ajax: { url: salaryDataUrl, type: 'GET' },
+            searchDelay: 350,
+            order: [[2, 'desc']],   // PAY column: pay first, then pay early, then by name
+            pageLength: 50,
+            lengthMenu: [[25, 50, 100, 250, 500, -1], [25, 50, 100, 250, 500, 'All']],
+            columnDefs: [{ targets: [0, 1, 22], orderable: false, searchable: false }],
+            columnControl: [['search']],
+            language: { processing: 'Loading…' },
+            scrollX: true,
+            scrollCollapse: true,
+            fixedHeader: { header: true, footer: true },
+            layout: {
+                topStart: ['pageLength', function () {
+                    var b = document.createElement('button');
+                    b.type = 'button'; b.className = 'btn btn-sm btn-outline-secondary ms-2';
+                    b.innerHTML = '<i class="icon-base bx bx-download"></i> Excel (all matching)';
+                    b.title = 'Every guard that matches the search and filters, as a CSV for Excel';
+                    b.addEventListener('click', function () {
+                        var p = $.extend({}, salaryTable.ajax.params(), { export: 'csv', start: 0, length: -1 });
+                        window.location.href = salaryDataUrl + '?' + $.param(p);
+                    });
+                    return b;
+                }]
+            }
         });
     </script>
 
+        @include('salaries._kept_ticks', ['table' => '#myTable', 'form' => '#salaryMonthForm'])
         @include('partials.pay_priority_script', ['table' => '#myTable', 'col' => 2])
-        @include('partials.invoice_status_script', ['table' => '#myTable', 'col' => 10])
+        @include('partials.invoice_status_script', ['table' => '#myTable', 'col' => 12])
 
     @endsection
 </x-hr-dashboard>

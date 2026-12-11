@@ -384,9 +384,42 @@ class OvertimeController extends Controller
         return back()->with('success', 'Overtime entry added.');
     }
 
-    /** The entry as saved, for the Edit modal on the daily page (JSON). */
-    public function edit(Overtime $overtime)
+    /**
+     * Edit an entry. As JSON for the pop-up on the daily page; as a page of its own when the
+     * Edit link is opened directly (the pop-up could not open, or JavaScript is off). The page
+     * needs no JavaScript: plain lists, a normal form.
+     */
+    public function edit(Request $request, Overtime $overtime)
     {
+        if (! $request->expectsJson()) {
+            if (! $overtime->isEditableBy(Auth::user())) {
+                return redirect()->route('overtime.open', $overtime->id)->with('error', $overtime->isFinanceApproved()
+                    ? 'Finance has approved entry #' . $overtime->id . ': it can only be voided now.'
+                    : 'You can no longer edit entry #' . $overtime->id . ' (it is on a pay-out, paid, or not yours to change).');
+            }
+            $overtime->load(['client', 'absentEmployee', 'otEmployee', 'officer']);
+            $fieldIds = Field::where('id', $overtime->field_id)->orWhere('parent_field_id', $overtime->field_id)->pluck('id')->all() ?: [(int) $overtime->field_id];
+            $clients = Client::whereRaw('LOWER(status) = ?', ['active'])->whereIn('field_id', $fieldIds)
+                ->orderByRaw('COALESCE(business_name, name)')->get(['id', 'name', 'business_name', 'branch']);
+            if ($overtime->client && ! $clients->contains('id', $overtime->client_id)) {
+                $clients->push($overtime->client);
+            }
+            $guards = employee::whereIn('status', Roster::ACTIVE_STATUSES)->whereIn('field_id', $fieldIds)
+                ->orderBy('name')->get(['id', 'name', 'phone_number', 'client_id', 'role_id']);
+            foreach (['absentEmployee', 'otEmployee', 'officer'] as $rel) {
+                if ($overtime->$rel && ! $guards->contains('id', $overtime->$rel->id)) {
+                    $guards->push($overtime->$rel);
+                }
+            }
+            $clientNames = $clients->mapWithKeys(fn ($c) => [$c->id => trim(($c->business_name ?: $c->name) . ($c->branch ? ' - ' . $c->branch : ''))]);
+            $hrLayout = Auth::user()->inDepartment(\App\Models\Department::HR) && Auth::user()->roleIs(\App\Models\Role::MANAGER);
+
+            return view('overtime.edit', [
+                'ot' => $overtime, 'clients' => $clients, 'clientNames' => $clientNames,
+                'guardsByClient' => $guards->sortBy('name')->groupBy(fn ($g) => $clientNames[$g->client_id] ?? 'Not posted / other offices')->sortKeys(),
+                'guards' => $guards->sortBy('name')->values(), 'reasons' => Overtime::REASONS, 'hrLayout' => $hrLayout,
+            ]);
+        }
         if (! $overtime->isEditableBy(Auth::user())) {
             return response()->json(['message' => $overtime->isFinanceApproved()
                 ? 'Finance has approved entry #' . $overtime->id . ': it can only be voided now. Reload the page.'
@@ -446,7 +479,7 @@ class OvertimeController extends Controller
             return response()->json(['success' => true, 'message' => $msg]);
         }
 
-        return back()->with('success', $msg);
+        return redirect()->route('overtime.open', $overtime->id)->with('success', $msg);
     }
 
     /** Delete an entry: until Finance approves it. After that it is voided instead. */
@@ -459,6 +492,20 @@ class OvertimeController extends Controller
         $overtime->delete();
 
         return back()->with('success', 'Overtime entry #' . $overtime->id . ' deleted.');
+    }
+
+    /** The Void page: the reason, for when the pop-up on the daily page could not open. */
+    public function voidForm(Overtime $overtime)
+    {
+        if (! $overtime->isVoidableBy(Auth::user())) {
+            return redirect()->route('overtime.open', $overtime->id)->with('error', $overtime->isLockedForPay()
+                ? 'Entry #' . $overtime->id . ' is on a pay-out or already paid. Take it off the pay-out first, then void it.'
+                : 'Only Finance / head office can void an entry approved by Finance.');
+        }
+        $overtime->load(['client', 'absentEmployee', 'otEmployee']);
+        $hrLayout = Auth::user()->inDepartment(\App\Models\Department::HR) && Auth::user()->roleIs(\App\Models\Role::MANAGER);
+
+        return view('overtime.void', ['ot' => $overtime, 'hrLayout' => $hrLayout]);
     }
 
     /**
@@ -482,7 +529,7 @@ class OvertimeController extends Controller
 
         $overtime->voidBy(Auth::user(), trim($data['void_reason']));
 
-        return back()->with('success', 'Overtime entry #' . $overtime->id . ' voided.');
+        return redirect()->route('overtime.open', $overtime->id)->with('success', 'Overtime entry #' . $overtime->id . ' voided.');
     }
 
     public function approve(Overtime $overtime)

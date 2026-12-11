@@ -14,7 +14,20 @@
       #plTable tr.pl-flag td { background: #fff7ed; }
       .pl-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .pl-bar { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #e5e7eb; padding: .75rem 1rem; z-index: 5; }
+      /* Saved and confirmed by bank and MoMo (same look as the payment cards' breakdowns) */
+      .pl-bd .table td, .pl-bd .table th { font-size: .82rem; }
+      .pl-bd .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .pl-bd .pl-sub { font-size: .68rem; font-weight: 400; color: #6b7280; }
+      .pl-bd tr.pl-g { cursor: pointer; }
+      .pl-bd tr.pl-g:hover td { background: #f5f7ff; }
+      .pl-bd tr.pl-g.active td { background: #e0e7ff; font-weight: 600; }
+      .pl-n { display: inline-block; min-width: 1.6rem; text-align: right; color: #6b7280; }
+      .pl-ch { font-size: .75rem; border-radius: 999px; padding: .05rem .5rem; white-space: nowrap; }
+      .pl-ch-bank { background: #eef4ff; color: #1d4ed8; }
+      .pl-ch-momo { background: #fff4e5; color: #9a5b00; }
+      #plTable_wrapper .dt-layout-row { padding: 0 .75rem; }
   </style>
+  <link rel="stylesheet" href="{{ asset('libs/datatables/2.3.5/css/dataTables.dataTables.css') }}" />
   @endsection
 
   @section('side_nav')
@@ -59,6 +72,53 @@
           </div></div>
       </div>
 
+      {{-- Saved and confirmed, by where they are paid: each bank (Bank staff) and MoMo by field office. Click one to list only its staff. --}}
+      @if($rows->isNotEmpty())
+      @php
+          $bdSections = ['bank' => ['Bank · by bank', 'Bank staff only'], 'momo' => ['MoMo · by field office', 'MoMo staff only']];
+          $bdParts = array_filter($bdSections, fn ($k) => ! empty($groups[$k]), ARRAY_FILTER_USE_KEY);
+          $sa = fn ($n, $amt) => '<span class="pl-n">' . $n . '</span> · ' . $money($amt);
+      @endphp
+      <div class="card mb-3">
+          <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <strong>Saved and confirmed, by bank and MoMo</strong>
+              <span class="small text-muted">Click a bank or an office to list only its staff below; click it again for everyone.</span>
+          </div>
+          <div class="card-body pb-1">
+              <div class="row g-3">
+              @foreach($bdParts as $ch => [$bdTitle, $bdNote])
+                  @php $list = $groups[$ch]; @endphp
+                  <div class="col-xl-{{ count($bdParts) > 1 ? 6 : 12 }} pl-bd">
+                      <div class="fw-semibold mb-1">{{ $bdTitle }} <span class="small text-muted fw-normal">· {{ $bdNote }}</span></div>
+                      <div class="table-responsive"><table class="table table-sm mb-2">
+                          <thead><tr><th>{{ $ch === 'bank' ? 'Bank' : 'Field office' }}</th><th class="num">Staff</th>
+                              <th class="num">Saved<div class="pl-sub">staff · amount</div></th>
+                              <th class="num">Confirmed<div class="pl-sub">staff · amount</div></th>
+                              <th class="num">Total</th></tr></thead>
+                          <tbody>
+                          @foreach($list as $g)
+                              <tr class="pl-g" data-group="{{ $g['key'] }}" data-name="{{ $ch === 'bank' ? $g['name'] : 'MoMo · ' . $g['name'] }}">
+                                  <td>{{ $g['name'] }}</td><td class="num">{{ $g['staff'] }}</td>
+                                  <td class="num" style="color:#3730a3">{!! $sa($g['saved_n'], $g['saved']) !!}</td>
+                                  <td class="num" style="color:#166534">{!! $sa($g['confirmed_n'], $g['confirmed']) !!}</td>
+                                  <td class="num fw-semibold">{{ $money($g['amount']) }}</td>
+                              </tr>
+                          @endforeach
+                          @if(count($list) > 1)
+                              <tr class="table-light fw-semibold"><td>All {{ $ch === 'bank' ? 'banks' : 'MoMo' }}</td><td class="num">{{ collect($list)->sum('staff') }}</td>
+                                  <td class="num">{!! $sa(collect($list)->sum('saved_n'), collect($list)->sum('saved')) !!}</td>
+                                  <td class="num">{!! $sa(collect($list)->sum('confirmed_n'), collect($list)->sum('confirmed')) !!}</td>
+                                  <td class="num">{{ $money(collect($list)->sum('amount')) }}</td></tr>
+                          @endif
+                          </tbody>
+                      </table></div>
+                  </div>
+              @endforeach
+              </div>
+          </div>
+      </div>
+      @endif
+
       <form method="POST" action="{{ route('pay-list.act', $run->id) }}" id="plForm" class="card">
           @csrf
           <input type="hidden" name="act" id="plAct">
@@ -68,35 +128,18 @@
               <button type="button" class="pl-chip" data-f="confirmed" title="Show and tick every Confirmed guard">Confirmed {{ $confirmed->count() }}</button>
               <select class="form-select form-select-sm ms-md-3" style="max-width:11rem" id="plOffice"><option value="">All offices</option>@foreach($offices as $o)<option>{{ $o }}</option>@endforeach</select>
               <select class="form-select form-select-sm" style="max-width:14rem" id="plClient"><option value="">All clients</option>@foreach($clients as $c)<option>{{ $c }}</option>@endforeach</select>
+              <span class="pl-chip active d-none" id="plGroupChip" title="Show everyone again"></span>
               <input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" id="plSearch" placeholder="Search name or ID">
           </div>
+          <div class="px-3" data-kept-ticks></div>
           <div class="table-responsive">
-              <table class="table table-sm table-hover mb-0" id="plTable">
+              <table class="table table-sm table-hover mb-0 w-100" id="plTable">
                   <thead><tr>
-                      <th style="width:2rem"><input type="checkbox" class="form-check-input" id="plAll" title="Tick all shown"></th>
-                      <th>Guard</th><th>Office</th><th>Client</th><th>Shift</th><th class="pl-num">Net</th><th>Status</th><th>By</th>
+                      <th style="width:2rem"><input type="checkbox" class="form-check-input" id="plAll" title="Tick all matching, on every page"></th>
+                      <th>Guard</th><th>Office</th><th>Client</th><th>Bank / MoMo</th><th>Shift</th><th class="pl-num">Net</th><th>Status</th><th>By</th>
                   </tr></thead>
-                  <tbody>
-                  @forelse($rows as $r)
-                      @php $s = $r->salary; $si = $shiftInfo[$r->id] ?? null; $client = $s?->client?->business_name ?: $s?->client?->name; @endphp
-                      <tr class="{{ $r->changed !== null ? 'pl-flag' : '' }}" data-status="{{ $r->status }}" data-net="{{ $r->net }}"
-                          data-office="{{ $s?->field?->name }}" data-client="{{ $client }}" data-text="{{ strtolower(($s?->employee?->name ?? '') . ' ' . $s?->employee_id . ' ' . $s?->id) }}">
-                          <td><input type="checkbox" class="form-check-input pl-pick" name="ids[]" value="{{ $r->id }}"></td>
-                          <td><strong>{{ $s?->employee?->name }}</strong> <span class="text-muted small">{{ employee_no($s?->employee_id) }}</span>
-                              @if($r->changed !== null)<div class="small text-warning-emphasis"><i class="bx bx-error"></i> Changed {{ $money($r->changed) }} → {{ $money($r->net) }}: confirm again</div>@endif
-                              @if($r->not_pending)<div class="small text-danger">Now {{ $r->not_pending }}: will be skipped</div>@endif
-                          </td>
-                          <td>{{ $s?->field?->name }}</td>
-                          <td>{{ $client }}</td>
-                          <td>{!! \App\Support\SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null) !!}</td>
-                          <td class="pl-num fw-semibold">{{ $money($r->net) }}</td>
-                          <td><span class="pl-st {{ $r->status }}">{{ ucfirst($r->status) }}</span></td>
-                          <td class="small text-muted">{{ $r->by }}<br>{{ $r->at ? \Carbon\Carbon::parse($r->at)->format('d M H:i') : '' }}</td>
-                      </tr>
-                  @empty
-                      <tr><td colspan="8" class="text-center text-muted py-4">Nothing on the pay list. Tick guards on the Bank / MoMo / Client salary pages and press <strong>Save to pay list</strong>.</td></tr>
-                  @endforelse
-                  </tbody>
+                  {{-- Rows come from the server a page at a time (PayListController@data): ticks are kept across pages and searches. --}}
+                  <tbody></tbody>
               </table>
           </div>
 
@@ -128,35 +171,48 @@
   @endsection
 
   @section('scripts')
+  <script src="{{ asset('libs/jquery/3.7.1/jquery.js') }}"></script>
+  <script src="{{ asset('libs/datatables/2.3.5/js/dataTables.js') }}"></script>
+  <script>
+  var plFilter = { status: '', office: '', client: '', group: '' };
+  var plTickAfterLoad = false;
+  var plTable = new DataTable('#plTable', {
+      serverSide: true,
+      processing: true,
+      ajax: { url: @json(route('pay-list.data', $run->id)), type: 'GET', data: function (d) { return $.extend(d, plFilter); } },
+      order: [],                       // as the list comes: Saved first, then office, then name
+      pageLength: 50,
+      lengthMenu: [[25, 50, 100, 250, -1], [25, 50, 100, 250, 'All']],
+      searchDelay: 300,
+      columnDefs: [{ targets: [0, 2, 3, 4, 5, 7], orderable: false }, { targets: 0, searchable: false }, { targets: 6, className: 'pl-num' }],
+      layout: { topStart: 'pageLength', topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+      language: { processing: 'Loading…', emptyTable: 'Nothing on the pay list. Tick guards on the Bank / MoMo / Client salary pages and press Save to pay list.' },
+      createdRow: function (tr) { if (tr.querySelector('.pl-flag-mark')) { tr.classList.add('pl-flag'); } }
+  });
+  </script>
+  @include('salaries._kept_ticks', ['table' => '#plTable', 'form' => '#plForm', 'box' => '.pl-pick', 'name' => 'ids[]', 'allId' => 'plAll'])
   <script>
   (function () {
       var form = document.getElementById('plForm');
       if (!form) { return; }
-      var rows = Array.prototype.slice.call(form.querySelectorAll('#plTable tbody tr[data-status]'));
+      var T = window.SalaryTicks;
       var go = document.getElementById('plGo'), rem = document.getElementById('plRemove'), reason = document.getElementById('plReason');
       var left = {{ $isFunded ? round($left, 2) : 0 }}, funded = {{ $isFunded ? 'true' : 'false' }};
       var fmt = function (n) { return n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-      var filter = 'all';
 
-      function visible(tr) { return tr.style.display !== 'none'; }
-      function apply() {
-          var office = document.getElementById('plOffice').value, client = document.getElementById('plClient').value;
-          var q = document.getElementById('plSearch').value.trim().toLowerCase();
-          rows.forEach(function (tr) {
-              var show = (filter === 'all' || tr.dataset.status === filter) && (!office || tr.dataset.office === office)
-                  && (!client || tr.dataset.client === client) && (!q || tr.dataset.text.indexOf(q) !== -1);
-              tr.style.display = show ? '' : 'none';
-              if (!show) { tr.querySelector('.pl-pick').checked = false; }
-          });
-          update();
-      }
+      function reload() { plTable.ajax.reload(); }
+      // Saved / Confirmed chips: show them, and tick all of them (every page): one click to select all.
+      plTable.on('xhr.dt', function () {
+          if (plTickAfterLoad) { plTickAfterLoad = false; setTimeout(function () { T.set(T.all()); }, 0); }
+      });
+
       // The one button: Confirm when only Saved are ticked, Approve when only Confirmed.
       function update() {
-          var picked = rows.filter(function (tr) { return tr.querySelector('.pl-pick').checked; });
-          var sum = picked.reduce(function (t, tr) { return t + parseFloat(tr.dataset.net); }, 0);
-          var kinds = picked.map(function (tr) { return tr.dataset.status; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
-          document.getElementById('plN').textContent = picked.length;
-          document.getElementById('plSum').textContent = fmt(sum);
+          var picked = T.list();
+          var sum = picked.reduce(function (t, r) { return t + parseFloat(r.net || 0); }, 0);
+          var kinds = picked.map(function (r) { return r.status; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+          document.getElementById('plN') && (document.getElementById('plN').textContent = picked.length);
+          document.getElementById('plSum') && (document.getElementById('plSum').textContent = fmt(sum));
           if (rem) { rem.disabled = !picked.length; }
           if (!go) { return; }
           go.className = 'btn btn-sm';
@@ -168,24 +224,44 @@
           if (reason) { reason.style.display = over ? '' : 'none'; }
           if (over) { go.classList.replace('btn-success', 'btn-danger'); go.title = funded ? 'Over the funds left by ' + fmt(sum - left) : 'Not funded'; } else { go.title = ''; }
       }
-      form.querySelectorAll('.pl-chip').forEach(function (chip) {
+      document.addEventListener('salaryticks:change', update);
+
+      form.querySelectorAll('.pl-chip[data-f]').forEach(function (chip) {
           chip.addEventListener('click', function () {
-              filter = chip.dataset.f;
-              form.querySelectorAll('.pl-chip').forEach(function (c) { c.classList.toggle('active', c === chip); });
-              apply();
-              // Saved / Confirmed chips tick everything they show: one click to select all.
-              if (filter !== 'all') { rows.forEach(function (tr) { if (visible(tr)) { tr.querySelector('.pl-pick').checked = true; } }); update(); }
+              plFilter.status = chip.dataset.f === 'all' ? '' : chip.dataset.f;
+              form.querySelectorAll('.pl-chip[data-f]').forEach(function (c) { c.classList.toggle('active', c === chip); });
+              plTickAfterLoad = chip.dataset.f !== 'all';
+              reload();
           });
       });
-      ['plOffice', 'plClient'].forEach(function (id) { document.getElementById(id).addEventListener('change', apply); });
-      document.getElementById('plSearch').addEventListener('input', apply);
-      document.getElementById('plAll').addEventListener('change', function (e) {
-          rows.forEach(function (tr) { if (visible(tr)) { tr.querySelector('.pl-pick').checked = e.target.checked; } }); update();
+      document.getElementById('plOffice').addEventListener('change', function () { plFilter.office = this.value; reload(); });
+      document.getElementById('plClient').addEventListener('change', function () { plFilter.client = this.value; reload(); });
+      document.getElementById('plSearch').addEventListener('input', function () { plTable.search(this.value).draw(); });
+
+      // A bank or an office in the summary above: list only its staff.
+      var groupChip = document.getElementById('plGroupChip');
+      function setGroup(key, name) {
+          plFilter.group = key || '';
+          document.querySelectorAll('tr.pl-g').forEach(function (tr) { tr.classList.toggle('active', tr.dataset.group === plFilter.group); });
+          groupChip.classList.toggle('d-none', !plFilter.group);
+          groupChip.textContent = plFilter.group ? name + ' ×' : '';
+          reload();
+          if (plFilter.group) { form.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      }
+      document.querySelectorAll('tr.pl-g').forEach(function (tr) {
+          tr.addEventListener('click', function () { setGroup(plFilter.group === tr.dataset.group ? '' : tr.dataset.group, tr.dataset.name); });
       });
-      form.addEventListener('change', function (e) { if (e.target.classList.contains('pl-pick')) { update(); } });
+      groupChip.addEventListener('click', function () { setGroup(''); });
+
       function submit(act, question) {
           if (!confirm(question)) { return; }
           document.getElementById('plAct').value = act;
+          // Every ticked guard, whatever page he is on (the boxes on screen send nothing themselves).
+          form.querySelectorAll('input.kept-tick').forEach(function (i) { i.remove(); });
+          T.list().forEach(function (r) {
+              var i = document.createElement('input'); i.type = 'hidden'; i.name = 'ids[]'; i.value = r.id; i.className = 'kept-tick'; form.appendChild(i);
+          });
+          try { sessionStorage.removeItem('salary-ticks:' + location.pathname); } catch (e) {}
           form.submit();
       }
       if (go) {
@@ -194,7 +270,7 @@
               submit(go.dataset.act, go.textContent + '?' + (go.dataset.act === 'approve' ? ' They are paid and recorded in this payment.' : ''));
           });
       }
-      if (rem) { rem.addEventListener('click', function () { submit('remove', 'Take ' + document.getElementById('plN').textContent + ' guard(s) off the pay list? They go back to pending.'); }); }
+      if (rem) { rem.addEventListener('click', function () { submit('remove', 'Take ' + T.list().length + ' guard(s) off the pay list? They go back to pending.'); }); }
       update();
   })();
   </script>

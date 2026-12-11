@@ -77,14 +77,19 @@
     var reason = document.getElementById('fbReason');
     var blocked = false;
 
+    // Ticked pending guards not on the pay list yet: from the kept ticks of a server-side table
+    // (every page, salaries._kept_ticks), or from the boxes on the page.
     function ticked() {
-        return Array.prototype.filter.call(document.querySelectorAll('.checkBoxes[data-net]'), function (c) { return c.checked && c.dataset.status === 'pending' && !c.dataset.list; });
+        var rows = window.SalaryTicks ? window.SalaryTicks.list()
+            : Array.prototype.filter.call(document.querySelectorAll('.checkBoxes[data-net]'), function (c) { return c.checked; })
+                .map(function (c) { return { net: c.dataset.net, channel: c.dataset.channel, status: c.dataset.status, list: c.dataset.list }; });
+        return rows.filter(function (r) { return r.status === 'pending' && !r.list; });
     }
     function update() {
         var sel = {}, total = 0, count = 0;
-        ticked().forEach(function (c) {
-            var ch = c.dataset.channel; sel[ch] = sel[ch] || { n: 0, sum: 0 };
-            sel[ch].n++; sel[ch].sum += parseFloat(c.dataset.net || 0); total += parseFloat(c.dataset.net || 0); count++;
+        ticked().forEach(function (r) {
+            var ch = r.channel; sel[ch] = sel[ch] || { n: 0, sum: 0 };
+            sel[ch].n++; sel[ch].sum += parseFloat(r.net || 0); total += parseFloat(r.net || 0); count++;
         });
         blocked = false;
         bar.querySelectorAll('.fb-row').forEach(function (row) {
@@ -114,12 +119,24 @@
         }
     }
     document.addEventListener('change', function (e) { if (e.target.matches('.checkBoxes, #options')) { setTimeout(update, 0); } });
+    document.addEventListener('salaryticks:change', function () { setTimeout(update, 0); });
     document.addEventListener('click', function (e) { if (e.target.matches('.checkBoxes, #options')) { setTimeout(update, 0); } });
 
     // Tick pending guards in table order until the funds left are used (per channel).
     document.getElementById('fbFill').addEventListener('click', function () {
         var room = {};
         Object.keys(funds).forEach(function (ch) { room[ch] = funds[ch].ok ? funds[ch].left : 0; });
+        if (window.SalaryTicks) {
+            // Server-side table: through every guard that matches the search, in table order, not only this page.
+            window.SalaryTicks.set(window.SalaryTicks.all().filter(function (r) {
+                var net = parseFloat(r.net || 0), ch = r.channel;
+                if (r.status !== 'pending' || r.list || room[ch] === undefined || !(net > 0) || net > room[ch] + 0.004) { return false; }
+                room[ch] -= net;
+                return true;
+            }));
+            update();
+            return;
+        }
         document.querySelectorAll('.checkBoxes[data-net]').forEach(function (c) {
             if (c.dataset.status !== 'pending' || c.dataset.list || c.closest('tr') && c.closest('tr').style.display === 'none') { c.checked = false; return; }
             var net = parseFloat(c.dataset.net || 0), ch = c.dataset.channel;

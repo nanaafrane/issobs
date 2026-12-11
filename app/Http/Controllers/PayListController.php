@@ -40,6 +40,7 @@ class PayListController extends Controller
             'run' => $run,
             'label' => PaymentRuns::label($run),
             'rows' => $rows,
+            'groups' => $this->groups($rows),
             'removed' => PayList::removedToday($run),
             'funded' => $funded ? SalaryFunding::funded($run) : 0.0,
             'paid' => SalaryFunding::paid($run),
@@ -47,6 +48,117 @@ class PayListController extends Controller
             'isFunded' => $funded,
             'canDecide' => PayList::canDecide(Auth::user()),
         ]);
+    }
+
+    /**
+     * The pay list table, a page at a time (DataTables server-side): ticks are kept on the page
+     * across pages and searches. Filters: status (saved / confirmed), office, client, and group
+     * (bank-{id} for one bank's staff, momo-{field id} for one office's MoMo staff).
+     */
+    public function data(Request $request, int $run)
+    {
+        $run = $this->run($run);
+        $rows = PayList::rows($run);
+        $banks = $this->bankNames($rows);
+        $shiftInfo = \App\Support\SalaryShifts::forSalaries($rows->pluck('salary')->filter());
+        $money = fn ($v) => number_format((float) $v, 2);
+        $f = fn ($k) => trim((string) $request->input($k, ''));
+
+        $list = $rows->filter(function ($r) use ($f, $banks) {
+            $s = $r->salary;
+            $client = $s?->client?->business_name ?: $s?->client?->name;
+
+            return ($f('status') === '' || $r->status === $f('status'))
+                && ($f('office') === '' || $s?->field?->name === $f('office'))
+                && ($f('client') === '' || $client === $f('client'))
+                && ($f('group') === '' || $this->groupOf($r, $banks)['key'] === $f('group'));
+        })->values()->map(function ($r) use ($banks, $shiftInfo) {
+            $s = $r->salary;
+            $si = $shiftInfo[$r->id] ?? [];
+            $g = $this->groupOf($r, $banks);
+
+            return [
+                'id' => (int) $r->id,
+                'text' => [
+                    1 => trim(($s?->employee?->name ?? '') . ' ' . employee_no($s?->employee_id) . ' ' . $s?->employee_id . ' ' . $s?->id),
+                    2 => (string) $s?->field?->name,
+                    3 => (string) ($s?->client?->business_name ?: $s?->client?->name),
+                    4 => $g['label'],
+                    5 => \App\Support\ServerTable::text(\App\Support\SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null)),
+                    6 => number_format($r->net, 2),
+                    7 => $r->status,
+                    8 => trim($r->by . ' ' . ($r->at ? \Carbon\Carbon::parse($r->at)->format('d M H:i') : '')),
+                ],
+                'order' => [1 => (string) $s?->employee?->name, 6 => $r->net, 8 => $r->at ? strtotime($r->at) : 0],
+                'meta' => ['net' => $r->net, 'status' => $r->status],
+                'row' => $r, 'shift' => $si, 'group' => $g,
+            ];
+        });
+
+        return \App\Support\ServerTable::respond($request, $list, function ($row) use ($money) {
+            $r = $row['row'];
+            $s = $r->salary;
+            $si = $row['shift'];
+
+            return [
+                '<input type="checkbox" class="form-check-input pl-pick" value="' . $r->id . '" data-net="' . $r->net . '" data-status="' . e($r->status) . '">'
+                    . ($r->changed !== null ? '<span class="d-none pl-flag-mark"></span>' : ''),
+                '<strong>' . e($s?->employee?->name) . '</strong> <span class="text-muted small">' . e(employee_no($s?->employee_id)) . '</span>'
+                    . ($r->changed !== null ? '<div class="small text-warning-emphasis"><i class="bx bx-error"></i> Changed ' . $money($r->changed) . ' → ' . $money($r->net) . ': confirm again</div>' : '')
+                    . ($r->not_pending ? '<div class="small text-danger">Now ' . e($r->not_pending) . ': will be skipped</div>' : ''),
+                e($s?->field?->name),
+                e($s?->client?->business_name ?: $s?->client?->name),
+                '<span class="pl-ch pl-ch-' . $row['group']['channel'] . '">' . e($row['group']['label']) . '</span>',
+                \App\Support\SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null),
+                '<span class="fw-semibold">' . $money($r->net) . '</span>',
+                '<span class="pl-st ' . e($r->status) . '">' . e(ucfirst($r->status)) . '</span>',
+                '<span class="small text-muted">' . e($r->by) . '<br>' . ($r->at ? e(\Carbon\Carbon::parse($r->at)->format('d M H:i')) : '') . '</span>',
+            ];
+        });
+    }
+
+    /** [bank_id => name] for the Bank salaries on the list. */
+    private function bankNames($rows): array
+    {
+        $ids = $rows->map(fn ($r) => $r->salary?->bank_id)->filter()->unique()->values()->all();
+
+        return $ids ? \App\Models\Bank::whereIn('id', $ids)->pluck('name', 'id')->all() : [];
+    }
+
+    /** Where a guard on the list is paid: one bank (Bank staff), or MoMo in his field office. */
+    private function groupOf(object $r, array $banks): array
+    {
+        $s = $r->salary;
+        if ($s && SalaryFunding::channelOf($s) === 'bank') {
+            $name = $banks[$s->bank_id] ?? 'Bank not set';
+
+            return ['channel' => 'bank', 'key' => 'bank-' . (int) $s->bank_id, 'name' => $name, 'label' => $name];
+        }
+        $office = $s?->field?->name ?: 'No office';
+
+        return ['channel' => 'momo', 'key' => 'momo-' . (int) $s?->field_id, 'name' => $office, 'label' => 'MoMo · ' . $office];
+    }
+
+    /**
+     * Saved and confirmed, grouped like the payment cards: Bank staff by bank, MoMo staff by
+     * field office. [channel => [key => [name, staff, amount, saved_n, saved, confirmed_n, confirmed]]]
+     */
+    private function groups($rows): array
+    {
+        $banks = $this->bankNames($rows);
+        $out = ['bank' => [], 'momo' => []];
+        foreach ($rows as $r) {
+            $g = $this->groupOf($r, $banks);
+            $x = $out[$g['channel']][$g['key']] ?? ['key' => $g['key'], 'name' => $g['name'], 'staff' => 0, 'amount' => 0.0,
+                'saved_n' => 0, 'saved' => 0.0, 'confirmed_n' => 0, 'confirmed' => 0.0];
+            $x['staff']++;
+            $x['amount'] += $r->net;
+            $x[$r->status . '_n']++;
+            $x[$r->status] += $r->net;
+            $out[$g['channel']][$g['key']] = $x;
+        }
+
+        return array_map(fn ($list) => collect($list)->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->all(), $out);
     }
 
     public function act(Request $request, int $run)

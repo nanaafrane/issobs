@@ -239,6 +239,7 @@ Route::get('money/salary-funding', [\App\Http\Controllers\SalaryFundingControlle
 Route::post('money/salary-funding', [\App\Http\Controllers\SalaryFundingController::class, 'store'])->name('salary-funding.store')->middleware('once');
 // Pay list of a salary payment: saved -> confirmed -> approved (Finance Manager / Director).
 Route::get('salary-payments/{run}/pay-list', [\App\Http\Controllers\PayListController::class, 'show'])->whereNumber('run')->name('pay-list.show');
+Route::get('salary-payments/{run}/pay-list/data', [\App\Http\Controllers\PayListController::class, 'data'])->whereNumber('run')->name('pay-list.data');
 Route::post('salary-payments/{run}/pay-list', [\App\Http\Controllers\PayListController::class, 'act'])->whereNumber('run')->name('pay-list.act');
 Route::get('money/payments', [\App\Http\Controllers\AccountMovementController::class, 'payments'])->name('money.payments');
 Route::get('money/payments/create', [\App\Http\Controllers\AccountMovementController::class, 'createPayment'])->name('money.payments.create');
@@ -274,6 +275,7 @@ Route::post('overtime/shortages', [\App\Http\Controllers\OvertimeShortageControl
 Route::post('overtime/{overtime}/approve', [OvertimeController::class, 'approve'])->name('overtime.approve');
 Route::post('overtime/{overtime}/reject', [OvertimeController::class, 'reject'])->name('overtime.reject');
 // Approved by Finance: voided (kept, struck through, not counted) instead of edited or deleted.
+Route::get('overtime/{overtime}/void', [OvertimeController::class, 'voidForm'])->name('overtime.voidForm');
 Route::post('overtime/{overtime}/void', [OvertimeController::class, 'void'])->name('overtime.void');
 Route::get('overtime-report', [OvertimeController::class, 'report'])->name('overtime.report');
 // Paying overtime: one pay-out per office and period (one expense, one payment); the office ticks each guard paid.
@@ -415,8 +417,10 @@ Route::get('salariesBulkCashm', [SalaryController::class, 'BulkCashMonth']);
 Route::get('salariesBulkHisory', [SalaryController::class, 'BulkCashMonthHistory']);
 
 Route::get('salariesBankMonth/{bank_id}/{month}', [SalaryController::class, 'bankMonth'])->name('salaries.bankMonth');
+Route::get('salariesBankMonth/{bank_id}/{month}/data', [SalaryController::class, 'bankMonthData'])->name('salaries.bankMonthData');
 Route::get('salariesBankHoldMonth/{bank_id}/{month}', [SalaryController::class, 'bankholdMonth'])->name('salaries.bankholdMonth');
 Route::get('salariesCashMonth/{field_id}/{month}', [SalaryController::class, 'cashMonth'])->name('salaries.cashMonth');
+Route::get('salariesCashMonth/{field_id}/{month}/data', [SalaryController::class, 'cashMonthData'])->name('salaries.cashMonthData');
 Route::get('salariesCashHoldMonth/{field_id}/{month}', [SalaryController::class, 'cashholdMonth'])->name('salaries.cashholdMonth');
 Route::get('salariesTaxMonth/{field_id}/{month}', [SalaryController::class, 'TaxMonth'] );
 Route::get('salariesPensionMonth/{field_id}/{month}',  [SalaryController::class, 'PensionMonth']);

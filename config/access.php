@@ -92,6 +92,7 @@ return [
         // (Overtime::isEditableBy); after that only head office voids it.
         \App\Http\Controllers\OvertimeController::class . '@destroy' => ['delete', 'edit'],
         \App\Http\Controllers\OvertimeController::class . '@void' => 'approve_ho',
+        \App\Http\Controllers\OvertimeController::class . '@voidForm' => 'approve_ho',
 
         // Imports: "confirm" saves the previewed rows; it is not an approval.
         \App\Http\Controllers\EmployeeImportController::class . '@preview' => 'create',
