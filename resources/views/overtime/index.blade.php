@@ -258,12 +258,15 @@
     </style>
     <script>
     $(function () {
-        const employeeUrl = "{{ route('overtime.lookup.employees') }}";
-        const clientUrl = "{{ route('overtime.lookup.clients') }}";
-        const clientGuardsUrl = "{{ route('overtime.lookup.clientGuards') }}";
-        const availableUrl = "{{ route('overtime.lookup.availableGuards') }}";
-        const storeUrl = "{{ route('overtime.store') }}";
-        const csrf = "{{ csrf_token() }}";
+        // Same scheme and host as this page: behind a proxy / SSL the server can write "http://" or
+        // another host into its links, and the browser then blocks every request the page makes.
+        const here = u => { const a = new URL(u, window.location.href); return window.location.origin + a.pathname; };
+        const employeeUrl = here(@json(route('overtime.lookup.employees')));
+        const clientUrl = here(@json(route('overtime.lookup.clients')));
+        const clientGuardsUrl = here(@json(route('overtime.lookup.clientGuards')));
+        const availableUrl = here(@json(route('overtime.lookup.availableGuards')));
+        const storeUrl = here(@json(route('overtime.store')));
+        const csrf = @json(csrf_token());
 
         // Bootstrap's modal when the layout has it; a plain show / hide otherwise.
         function modal(el) {
@@ -277,16 +280,86 @@
             $(document).on('click', '.modal [data-bs-dismiss=modal]', function () { modal($(this).closest('.modal')[0]).hide(); });
         }
         const esc = t => $('<div>').text(t == null ? '' : String(t)).html();
-        function errorText(xhr) {
+        function errorText(xhr, what) {
             const errs = xhr.responseJSON && xhr.responseJSON.errors;
             if (errs) { return Object.values(errs).flat().join('\n'); }
-            if (xhr.responseJSON && xhr.responseJSON.message) { return xhr.responseJSON.message; }
+            const msg = xhr.responseJSON && xhr.responseJSON.message;
+            const where = what ? ' [' + what + ']' : '';
             if (xhr.status === 401 || xhr.status === 419) { return 'Your session has expired. Reload the page and sign in again.'; }
-            if (xhr.status === 0) { return 'No connection to the server. Check the network and try again.'; }
-            return 'Something went wrong (' + xhr.status + '). Reload the page and try again.';
+            if (xhr.status === 403) { return (msg || 'You are not allowed to do this.') + where; }
+            if (xhr.status === 404) { return 'Not found (404): the entry was removed, or the server is still running old routes (php artisan optimize:clear).' + where; }
+            if (xhr.status === 500) { return 'Server error (500)' + (msg && msg !== 'Server Error' ? ': ' + msg : '') + '. See storage/logs/laravel.log.' + where; }
+            if (xhr.statusText === 'timeout') { return 'The server did not answer in time. Try again.' + where; }
+            if (xhr.statusText === 'parsererror' || (xhr.status === 200 && !xhr.responseJSON)) { return 'The server sent a page instead of data: your session may have expired. Reload the page.' + where; }
+            if (xhr.status === 0) { return 'The request did not reach the server (network, or blocked by the browser).' + where; }
+            return (msg || 'Something went wrong (' + xhr.status + ').') + where;
         }
+        // Problems setting up the page are shown, not swallowed (nobody opens the console).
+        function pageProblem(text) {
+            console.error('[overtime]', text);
+            let box = $('#ot-page-problem');
+            if (!box.length) { box = $('<div id="ot-page-problem" class="alert alert-danger small"></div>').prependTo($('.container-xxl').first()); }
+            box.append($('<div>').text(text));
+        }
+        if (!$.fn.select2) { pageProblem('The guard / client pickers did not load (select2 is missing). Reload the page; if it stays, check public/libs/select2.'); }
+
+        // Edit: open the modal at once, load the entry from the server, then show the form.
+        const $editModal = $('#ot-edit-modal'), $editForm = $('#ot-edit-form');
+        $(document).on('click', '.ot-edit', function () {
+            const id = $(this).data('id');
+            $editForm.removeData('editId');
+            $editModal.find('.ot-edit-no').text('#' + id);
+            $editModal.find('.ot-edit-loading').removeClass('d-none');
+            $editModal.find('.ot-edit-failed, .ot-edit-body').addClass('d-none');
+            $editModal.find('.ot-edit-save, .ot-edit-delete').prop('disabled', true);
+            modal($editModal[0]).show();
+            const url = storeUrl + '/' + id + '/edit';
+            $.ajax({ url: url, headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, dataType: 'json', timeout: 20000, cache: false })
+                .done(function (e) {
+                    $editModal.find('.ot-edit-loading').addClass('d-none');
+                    const fill = $editForm.data('fill');
+                    if (!e || typeof e !== 'object' || !e.id) {
+                        $editModal.find('.ot-edit-failed').removeClass('d-none').text('The server sent a page instead of the entry: your session may have expired. Reload the page. [GET ' + url + ']');
+                        return;
+                    }
+                    if (!fill) {
+                        $editModal.find('.ot-edit-failed').removeClass('d-none').text('The edit form could not be set up on this page (see the red note at the top). Reload the page.');
+                        return;
+                    }
+                    try { fill(e); } catch (err) {
+                        $editModal.find('.ot-edit-failed').removeClass('d-none').text('Could not put the entry in the form: ' + err.message);
+                        console.error(err);
+                        return;
+                    }
+                    $editModal.find('.ot-edit-body').removeClass('d-none');
+                    $editModal.find('.ot-edit-note').toggleClass('d-none', !e.reviewed)
+                        .text(e.reviewed ? 'This entry has been reviewed. Saving a change sends it back to Branch Review.' : '');
+                    $editModal.find('.ot-edit-save, .ot-edit-delete').prop('disabled', false);
+                })
+                .fail(function (xhr) {
+                    $editModal.find('.ot-edit-loading').addClass('d-none');
+                    $editModal.find('.ot-edit-failed').removeClass('d-none').text(errorText(xhr, 'GET ' + url));
+                });
+        });
+
+        // Delete, from the row or from the modal.
+        $editModal.find('.ot-edit-delete').on('click', function () {
+            const id = $editForm.data('editId');
+            if (id && confirm('Delete overtime entry #' + id + '?')) {
+                $(this).prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Deleting…');
+                $('#ot-delete-form').attr('action', storeUrl + '/' + id).trigger('submit');
+            }
+        });
+
+        // Void (after Finance approval): reason in a modal.
+        $(document).on('click', '.ot-void', function () {
+            $('#ot-void-form').attr('action', storeUrl + '/' + $(this).data('id') + '/void').find('[name=void_reason]').val('');
+            $('#ot-void-label').text($(this).data('label'));
+            modal(document.getElementById('ot-void-modal')).show();
+        });
 
         $('.ot-entry-form').each(function () {
+          try {
             const form = $(this);
             const inModal = form.is('#ot-edit-form');
             // In a modal, select2's dropdown has to live inside it or its search box can't be typed in.
@@ -353,7 +426,7 @@
                         else { $absent.val(null).trigger('change'); }
                         refreshSteps();
                     })
-                    .fail(function (xhr) { $absent.prop('disabled', false); form.find('.ot-edit-errors').removeClass('d-none').text('Could not load the guards of this client: ' + errorText(xhr)); });
+                    .fail(function (xhr) { $absent.prop('disabled', false); form.find('.ot-edit-errors').removeClass('d-none').text('Could not load the guards of this client: ' + errorText(xhr, 'GET ' + clientGuardsUrl)); });
             }
 
             $client.on('change', function () { if (filling) return; loadAbsent($client.val()); $cover.val(null).trigger('change'); });
@@ -495,55 +568,16 @@
                     .fail(function (xhr) {
                         $btn.prop('disabled', false).html(idle);
                         if (inModal) {
-                            form.find('.ot-edit-errors').removeClass('d-none').html(esc(errorText(xhr)).replace(/\n/g, '<br>'));
+                            form.find('.ot-edit-errors').removeClass('d-none').html(esc(errorText(xhr, 'PUT ' + storeUrl + '/' + editId)).replace(/\n/g, '<br>'));
                             form.find('.modal-body').scrollTop(0);
                         } else {
-                            alert(errorText(xhr));
+                            alert(errorText(xhr, 'POST ' + storeUrl));
                         }
                     });
             });
-        });
-
-        // Edit: open the modal at once, load the entry from the server, then show the form.
-        const $editModal = $('#ot-edit-modal'), $editForm = $('#ot-edit-form');
-        $(document).on('click', '.ot-edit', function () {
-            const id = $(this).data('id');
-            $editForm.removeData('editId');
-            $editModal.find('.ot-edit-no').text('#' + id);
-            $editModal.find('.ot-edit-loading').removeClass('d-none');
-            $editModal.find('.ot-edit-failed, .ot-edit-body').addClass('d-none');
-            $editModal.find('.ot-edit-save, .ot-edit-delete').prop('disabled', true);
-            modal($editModal[0]).show();
-            $.ajax({ url: storeUrl + '/' + id + '/edit', headers: { 'Accept': 'application/json' }, dataType: 'json' })
-                .done(function (e) {
-                    $editModal.find('.ot-edit-loading').addClass('d-none');
-                    $editModal.find('.ot-edit-body').removeClass('d-none');
-                    $editForm.data('fill')(e);
-                    $editModal.find('.ot-edit-note').toggleClass('d-none', !e.reviewed)
-                        .text(e.reviewed ? 'This entry has been reviewed. Saving a change sends it back to Branch Review.' : '');
-                    $editModal.find('.ot-edit-save, .ot-edit-delete').prop('disabled', false);
-                })
-                .fail(function (xhr) {
-                    $editModal.find('.ot-edit-loading').addClass('d-none');
-                    $editModal.find('.ot-edit-failed').removeClass('d-none').text(xhr.status === 200
-                        ? 'Your session has expired. Reload the page and sign in again.' : errorText(xhr));
-                });
-        });
-
-        // Delete, from the row or from the modal.
-        $editModal.find('.ot-edit-delete').on('click', function () {
-            const id = $editForm.data('editId');
-            if (id && confirm('Delete overtime entry #' + id + '?')) {
-                $(this).prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Deleting…');
-                $('#ot-delete-form').attr('action', storeUrl + '/' + id).trigger('submit');
-            }
-        });
-
-        // Void (after Finance approval): reason in a modal.
-        $(document).on('click', '.ot-void', function () {
-            $('#ot-void-form').attr('action', storeUrl + '/' + $(this).data('id') + '/void').find('[name=void_reason]').val('');
-            $('#ot-void-label').text($(this).data('label'));
-            modal(document.getElementById('ot-void-modal')).show();
+          } catch (err) {
+            pageProblem('Part of the overtime page could not be set up (' + (this.id || 'form') + '): ' + err.message);
+          }
         });
     });
     </script>
