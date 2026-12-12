@@ -86,7 +86,7 @@
                     <div class="col-sm-6"><label class="form-label">4. Officer on duty</label>
                         <select name="officer_id" class="form-select">
                             <option value="">—</option>
-                            @foreach($guards as $g)<option value="{{ $g->id }}" @selected((string) $v('officer_id', $ot->officer_id) === (string) $g->id)>{{ $person($g) }}</option>@endforeach
+                            @foreach($officers as $g)<option value="{{ $g->id }}" @selected((string) $v('officer_id', $ot->officer_id) === (string) $g->id)>{{ $person($g) }}</option>@endforeach
                         </select></div>
 
                     <div class="col-sm-3"><label class="form-label">Amount (GH&#x20B5;)</label>

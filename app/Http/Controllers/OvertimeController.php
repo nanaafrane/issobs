@@ -17,6 +17,22 @@ use Illuminate\Support\Facades\DB;
 
 class OvertimeController extends Controller
 {
+    /** Roles that can be picked as "Officer on duty" on an overtime entry (matched by name, any case). */
+    public const OFFICER_ON_DUTY_ROLES = ['duty officer', 'site supervisor'];
+
+    /** Active duty officers and site supervisors of a field office (and its sub-offices). */
+    private static function officersOnDuty($fieldId)
+    {
+        $q = employee::query()
+            ->whereRaw('LOWER(status) = ?', ['active'])
+            ->whereHas('role', fn ($r) => $r->whereIn(DB::raw('LOWER(TRIM(name))'), self::OFFICER_ON_DUTY_ROLES));
+        if ($fieldId) {
+            $fieldIds = Field::where('id', $fieldId)->orWhere('parent_field_id', $fieldId)->pluck('id')->all() ?: [(int) $fieldId];
+            $q->whereIn('field_id', $fieldIds);
+        }
+        return $q;
+    }
+
     public function __construct()
     {
         $this->middleware('auth');
@@ -106,14 +122,14 @@ class OvertimeController extends Controller
         $term = $request->input('q', $request->input('term'));
         $selectName = $request->input('select_name');
 
-        $employees = employee::query()
-            ->whereRaw('LOWER(status) = ?', ['active'])
-            ->when($request->input('field_id'), function ($q, $fid) {
-                $q->where('field_id', $fid);
-            })
-            ->when($selectName === 'officer_id', function ($q) {
-                $q->whereHas('role', fn($r) => $r->whereIn('name', ['Supervisor','Site Supervisor', 'Patrol Supervisor']));
-            })
+        // Officer on duty: only duty officers and site supervisors of the entry's field office.
+        $employees = ($selectName === 'officer_id'
+                ? self::officersOnDuty($request->input('field_id'))
+                : employee::query()
+                    ->whereRaw('LOWER(status) = ?', ['active'])
+                    ->when($request->input('field_id'), function ($q, $fid) {
+                        $q->where('field_id', $fid);
+                    }))
             ->when($term, function ($query, $value) {
                 $query->where(function ($inner) use ($value) {
                     $inner->where('name', 'like', "%{$value}%")
@@ -411,6 +427,10 @@ class OvertimeController extends Controller
                     $guards->push($overtime->$rel);
                 }
             }
+            $officers = self::officersOnDuty($overtime->field_id)->orderBy('name')->get(['id', 'name', 'phone_number', 'client_id', 'role_id']);
+            if ($overtime->officer && ! $officers->contains('id', $overtime->officer->id)) {
+                $officers->push($overtime->officer);   // keep the one already on the entry
+            }
             $clientNames = $clients->mapWithKeys(fn ($c) => [$c->id => trim(($c->business_name ?: $c->name) . ($c->branch ? ' - ' . $c->branch : ''))]);
             $hrLayout = Auth::user()->inDepartment(\App\Models\Department::HR) && Auth::user()->roleIs(\App\Models\Role::MANAGER);
 
@@ -418,6 +438,7 @@ class OvertimeController extends Controller
                 'ot' => $overtime, 'clients' => $clients, 'clientNames' => $clientNames,
                 'guardsByClient' => $guards->sortBy('name')->groupBy(fn ($g) => $clientNames[$g->client_id] ?? 'Not posted / other offices')->sortKeys(),
                 'guards' => $guards->sortBy('name')->values(), 'reasons' => Overtime::REASONS, 'hrLayout' => $hrLayout,
+                'officers' => $officers,
             ]);
         }
         if (! $overtime->isEditableBy(Auth::user())) {
