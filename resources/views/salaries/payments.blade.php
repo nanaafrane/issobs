@@ -422,10 +422,13 @@
 
       {{-- The report, in the layout of the old sheet --}}
       <div class="card sp-card mb-3">
+          <div class="d-flex align-items-center pe-3">
           <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldReport" aria-expanded="false">
               <i class="bx bx-chevron-right pc-chev"></i> Payment report
               <span class="sp-fold-figs">Total salaries <strong>{{ $money($t['owed']) }}</strong> · Outstanding: Bank <strong>{{ $money($t['channels']['bank']['outstanding']) }}</strong> · MoMo <strong>{{ $money($t['channels']['momo']['outstanding']) }}</strong> · All <strong>{{ $money($t['outstanding']) }}</strong></span>
           </button>
+          <a class="btn btn-sm btn-outline-success flex-shrink-0" id="spReportExcel" href="{{ route('salary-payments.export', ['month' => $ym, 'table' => 'report']) }}" title="Download this table as Excel"><i class="bx bx-download"></i> Excel</a>
+          </div>
           <div class="collapse sp-fold" id="foldReport">
           <div class="small text-muted px-3 pt-2">Bank salaries by bank, MoMo salaries by field office. Click a staff count for who is in it, a payment or paid amount for that payment carried on from the ones before (brought forward, paid, outstanding).</div>
           <div class="table-responsive">

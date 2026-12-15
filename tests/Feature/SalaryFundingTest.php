@@ -622,4 +622,61 @@ class SalaryFundingTest extends TestCase
         // An open payment's list does not move: funds are added to it instead.
         $this->post(route('pay-list.act', $new->id), ['act' => 'move', 'ids' => [$a]])->assertSessionHas('error', fn ($m) => str_contains($m, 'still open'));
     }
+
+    public function test_payment_report_downloads_to_excel_with_the_figures_on_the_page(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $this->salary($this->tdi, $this->gcb, 1000.55);
+        $this->salary($this->tema, $this->eco, 700, 'hold');
+        $m = $this->salary($this->tema, null, 900);
+        $late = $this->salary($this->tdi, null, 600);
+        DB::table('salary_top_ups')->insert(['salary_id' => $a, 'salary_month' => '2026-12-01', 'field_id' => $this->tema->id,
+            'user_id' => $this->fm->id, 'top_up_amount' => 250, 'status' => 'saved', 'created_at' => now(), 'updated_at' => now()]);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 1500]]);
+        $first = DB::table('payment_runs')->value('id');
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 900]], ['wallet_id' => $this->wallet->id, 'join_run_id' => $first]);
+        $this->approve([$a, $m]);
+        $this->post(route('salary-payments.close', $first));
+        DB::table('payment_runs')->where('id', $first)->update(['funds_released' => 2500]);
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 600]], ['wallet_id' => $this->wallet->id]);
+        $this->approve([$late]);
+
+        $html = $this->get(route('salary-payments.index', ['month' => '2026-12']))->assertOk()->assertSee('id="spReportExcel"', false)->getContent();
+        $file = $this->get(route('salary-payments.export', ['month' => '2026-12', 'table' => 'report']))->assertOk()
+            ->assertDownload('DECEMBER_2026_PAYMENT_REPORT.xlsx')->baseResponse->getFile()->getPathname();
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file)->getActiveSheet();
+        $this->assertSame('Payment report', $sheet->getTitle());
+
+        // Every line of figures on the page, cell by cell, against the sheet.
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+        $num = fn ($v) => in_array(trim((string) $v), ['', '–'], true) ? 0.0 : round((float) str_replace(',', '', trim((string) $v)), 2);
+        $page = [];
+        foreach ((new \DOMXPath($dom))->query('//table[@id="spReport"]/*[self::tbody or self::tfoot]/tr') as $tr) {
+            $cells = [];
+            foreach ($tr->getElementsByTagName('td') as $td) {
+                $cells[] = $td->textContent;
+            }
+            if (count($cells) > 2) {
+                $page[] = array_map($num, array_slice($cells, 1));
+            }
+        }
+        $excel = [];
+        foreach (array_slice($sheet->toArray(null, false, false), 3) as $line) {
+            if (array_filter(array_slice($line, 1), fn ($v) => $v !== null)) {
+                $excel[] = array_map($num, array_slice($line, 1));
+            }
+        }
+        $this->assertCount(10, $page);   // 3 bank rows, 2 MoMo rows, 2 channel totals, total, funds, variance
+        $this->assertSame($page, $excel);
+        $this->assertIsNumeric($sheet->getCell('C5')->getValue());   // real numbers, not text
+        $labels = array_column($sheet->toArray(null, false, false), 0);
+        $this->assertContains('Ecobank · Hold', $labels);
+        $this->assertContains('Total MoMo', $labels);
+
+        // The other Excel (old sheet layout) is still there.
+        $this->get(route('salary-payments.export', ['month' => '2026-12']))->assertOk()->assertDownload('DECEMBER_2026_SALARY_PAYMENT_REPORT.xlsx');
+        // A month with no salaries still downloads.
+        $this->get(route('salary-payments.export', ['month' => '2025-01', 'table' => 'report']))->assertOk();
+    }
 }

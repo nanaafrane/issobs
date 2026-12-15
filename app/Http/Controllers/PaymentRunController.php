@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\SalaryPaymentReportExport;
 use App\Exports\SalaryPaymentsExport;
 use App\Support\PaymentRuns;
 use Illuminate\Http\Request;
@@ -228,6 +229,10 @@ class PaymentRunController extends Controller
     {
         $this->authorizeView();
         $month = $this->monthFrom($request);
+        // The "Payment report" table as it is on the page.
+        if ($request->input('table') === 'report') {
+            return Excel::download(new SalaryPaymentReportExport(PaymentRuns::report($month)), strtoupper($month->format('F_Y')) . '_PAYMENT_REPORT.xlsx');
+        }
 
         return Excel::download(new SalaryPaymentsExport(PaymentRuns::report($month)), strtoupper($month->format('F_Y')) . '_SALARY_PAYMENT_REPORT.xlsx');
     }
