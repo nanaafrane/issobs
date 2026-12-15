@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\DB;
  *  Remove sends a guard back to pending (he shows on the Bank / MoMo page again); Add back
  *  puts him on the list again. A salary that changed after it was saved or confirmed is
  *  flagged and has to be confirmed again. Holding a salary takes it off the list.
+ *  A payment closed with guards still on its list: move() takes them to the month's open
+ *  payment of their channel, as Saved, so they are confirmed again against the new funds.
  *  Beyond the funds: blocked; a payroll approver (payroll.approve_ho) can go on with a reason.
  */
 class PayList
@@ -264,6 +266,101 @@ class PayList
     {
         return DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('salary_id', $ids ?: [0])->whereIn('status', self::LIVE)
             ->update(['status' => 'removed', 'removed_by' => Auth::id(), 'removed_at' => now(), 'updated_at' => now()]);
+    }
+
+    // ------------------------------------------------------------------ move on from a closed payment
+
+    /**
+     * Where the guards left on a closed payment's list can go: per channel, how many wait and
+     * the month's open funded payment (null when there is none yet) with what is free in it.
+     *
+     * @return array<string, array{n: int, amount: float, run: ?object, label: ?string, free: float}>
+     */
+    public static function moveTargets(object $run): array
+    {
+        $out = [];
+        foreach (array_keys(SalaryFunding::CHANNELS) as $channel) {
+            $l = self::listed($run, $channel);
+            if (! ($n = $l['saved']['n'] + $l['confirmed']['n'])) {
+                continue;
+            }
+            $to = SalaryFunding::openRun($run->salary_month, $channel);
+            $to = $to && (int) $to->id !== (int) $run->id && SalaryFunding::isFunded($to, $channel) ? $to : null;
+            $out[$channel] = [
+                'n' => $n, 'amount' => round($l['saved']['amount'] + $l['confirmed']['amount'], 2),
+                'run' => $to, 'label' => $to ? PaymentRuns::label($to) : null, 'free' => $to ? self::free($to, $channel) : 0.0,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Move guards left on a CLOSED payment's list to the month's open payment of their channel
+     * (Bank and MoMo may go to different payments). They arrive as Saved: a confirmation was
+     * given for the old payment. Nothing is paid and no money moves here.
+     *
+     * Each channel moves whole or stays whole: it stays when no open payment is funded for it,
+     * or when it is more than what is free there - unless a payroll approver gives a reason.
+     *
+     * @return array{moved: int, amount: float, runs: array<int, string>, skipped: array, problems: array}
+     */
+    public static function move(object $from, array $ids, ?string $reason = null): array
+    {
+        return DB::transaction(function () use ($from, $ids, $reason) {
+            $out = ['moved' => 0, 'amount' => 0.0, 'runs' => [], 'skipped' => [], 'problems' => []];
+            $rows = DB::table('salary_pay_list')->where('payment_run_id', $from->id)->whereIn('salary_id', $ids ?: [0])
+                ->whereIn('status', self::LIVE)->lockForUpdate()->get()->keyBy('salary_id');
+            $salaries = Salary::with('employee')->whereIn('id', $rows->keys()->all() ?: [0])->get()
+                ->filter(function ($s) use (&$out) {
+                    if ($s->payment_status === 'pending') {
+                        return true;
+                    }
+                    $out['skipped'][] = ($s->employee?->name ?? 'Salary ' . $s->id) . ' (' . $s->payment_status . ')';
+
+                    return false;
+                });
+
+            foreach ($salaries->groupBy(fn ($s) => SalaryFunding::channelOf($s)) as $channel => $group) {
+                $label = SalaryFunding::CHANNELS[$channel];
+                $amount = round((float) $group->sum('net_salary'), 2);
+                $to = SalaryFunding::openRun($from->salary_month, $channel);
+                if (! $to || (int) $to->id === (int) $from->id || ! SalaryFunding::isFunded($to, $channel)) {
+                    $out['problems'][] = $group->count() . ' ' . $label . ' not moved: no open payment is funded for ' . $label . ' salaries of '
+                        . PaymentRuns::month($from->salary_month)->format('F Y') . '. Fund it first (Accounts > Fund salaries).';
+                    continue;
+                }
+                // Savers of the same payment take turns, so two moves cannot both use the same free money.
+                DB::table('payment_runs')->where('id', $to->id)->lockForUpdate()->first();
+                $free = self::free($to, $channel);
+                $over = round($amount - $free, 2);
+                if ($over > 0.004) {
+                    $can = self::canDecide(Auth::user());
+                    if (! $can || mb_strlen(trim((string) $reason)) < 5) {
+                        $out['problems'][] = $group->count() . ' ' . $label . ' not moved: GH₵ ' . number_format($amount, 2) . ' is GH₵ ' . number_format($over, 2)
+                            . ' more than the GH₵ ' . number_format($free, 2) . ' still free in ' . PaymentRuns::label($to)
+                            . '. Untick some guards, or add funds' . ($can ? ', or give a reason to move them anyway.' : '.');
+                        continue;
+                    }
+                    SalaryFunding::override($from->salary_month, $channel, $amount, $over, trim($reason), $group->pluck('id')->all());
+                }
+                foreach ($group as $s) {
+                    $row = $rows[$s->id];
+                    DB::table('salary_pay_list')->where('id', $row->id)->update([
+                        'payment_run_id' => $to->id, 'status' => 'saved',
+                        // The net last agreed, not today's: a salary changed since then is still flagged.
+                        'net_at_save' => $row->status === 'confirmed' ? $row->net_at_confirm : $row->net_at_save,
+                        'net_at_confirm' => null, 'confirmed_by' => null, 'confirmed_at' => null,
+                        'saved_by' => Auth::id(), 'saved_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+                $out['moved'] += $group->count();
+                $out['amount'] = round($out['amount'] + $amount, 2);
+                $out['runs'][$to->id] = PaymentRuns::label($to);
+            }
+
+            return $out;
+        });
     }
 
     /** Held, unapproved or deleted elsewhere: off any list. */

@@ -47,6 +47,8 @@ class PayListController extends Controller
             'left' => $funded ? SalaryFunding::left($run) : 0.0,
             'isFunded' => $funded,
             'canDecide' => PayList::canDecide(Auth::user()),
+            // Closed with guards still listed: the open payment(s) they can move to.
+            'targets' => $run->status !== 'open' ? PayList::moveTargets($run) : [],
         ]);
     }
 
@@ -90,7 +92,7 @@ class PayListController extends Controller
                     8 => trim($r->by . ' ' . ($r->at ? \Carbon\Carbon::parse($r->at)->format('d M H:i') : '')),
                 ],
                 'order' => [1 => (string) $s?->employee?->name, 6 => $r->net, 8 => $r->at ? strtotime($r->at) : 0],
-                'meta' => ['net' => $r->net, 'status' => $r->status],
+                'meta' => ['net' => $r->net, 'status' => $r->status, 'channel' => $g['channel']],
                 'row' => $r, 'shift' => $si, 'group' => $g,
             ];
         });
@@ -101,7 +103,7 @@ class PayListController extends Controller
             $si = $row['shift'];
 
             return [
-                '<input type="checkbox" class="form-check-input pl-pick" value="' . $r->id . '" data-net="' . $r->net . '" data-status="' . e($r->status) . '">'
+                '<input type="checkbox" class="form-check-input pl-pick" value="' . $r->id . '" data-net="' . $r->net . '" data-status="' . e($r->status) . '" data-channel="' . $row['group']['channel'] . '">'
                     . ($r->changed !== null ? '<span class="d-none pl-flag-mark"></span>' : ''),
                 '<strong>' . e($s?->employee?->name) . '</strong> <span class="text-muted small">' . e(employee_no($s?->employee_id)) . '</span>'
                     . ($r->changed !== null ? '<div class="small text-warning-emphasis"><i class="bx bx-error"></i> Changed ' . $money($r->changed) . ' → ' . $money($r->net) . ': confirm again</div>' : '')
@@ -165,7 +167,7 @@ class PayListController extends Controller
     {
         $run = $this->run($run);
         $data = $request->validate([
-            'act' => ['required', 'in:confirm,approve,remove,add_back'],
+            'act' => ['required', 'in:confirm,approve,remove,add_back,move'],
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['integer'],
             'reason' => ['nullable', 'string', 'max:255'],
@@ -174,7 +176,10 @@ class PayListController extends Controller
         if (in_array($data['act'], ['confirm', 'approve'], true) && ! PayList::canDecide(Auth::user())) {
             abort(403, 'Only a Finance Manager or Director confirms and approves salaries.');
         }
-        if ($run->status !== 'open' && $data['act'] !== 'remove') {
+        if ($run->status === 'open' && $data['act'] === 'move') {
+            return back()->with('error', PaymentRuns::label($run) . ' is still open: add funds to it instead, or close it first.');
+        }
+        if ($run->status !== 'open' && ! in_array($data['act'], ['remove', 'move'], true)) {
             return back()->with('error', PaymentRuns::label($run) . ' is closed.');
         }
 
@@ -194,6 +199,17 @@ class PayListController extends Controller
                 }
 
                 return back()->with($r['approved'] ? 'success' : 'error', $msg);
+            case 'move':
+                $r = PayList::move($run, $ids, $data['reason'] ?? null);
+                $left = array_merge($r['problems'], $r['skipped'] ? ['Skipped: ' . implode(', ', $r['skipped']) . '.'] : []);
+                if (! $r['moved']) {
+                    return back()->withInput()->with('error', $left ? implode(' ', $left) : 'Nothing moved: these guards are no longer on this list.');
+                }
+                // All in one payment: go there, to confirm them. Otherwise stay, to see who is left.
+                $go = count($r['runs']) === 1 && ! $left ? redirect()->route('pay-list.show', array_key_first($r['runs'])) : back();
+                $go->with('success', $r['moved'] . ' (GH₵ ' . number_format($r['amount'], 2) . ') moved to ' . implode('; ', $r['runs']) . ' as Saved: confirm them there.');
+
+                return $left ? $go->with('error', implode(' ', $left)) : $go;
             case 'remove':
                 $n = PayList::remove($run, $ids);
 

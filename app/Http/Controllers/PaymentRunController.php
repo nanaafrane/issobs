@@ -95,7 +95,11 @@ class PaymentRunController extends Controller
             $done .= abs($result['difference']) > 0.004 ? ' Bank statement differs by GH₵ ' . number_format($result['difference'], 2) . ' (noted).' : ' Bank statement agrees.';
         }
 
-        return back()->with('success', 'Closed ' . PaymentRuns::label($row) . '.' . $done . ' Fund salaries again to start the next payment.');
+        // Guards not approved yet stay on its pay list until they are moved to the next payment.
+        $waiting = collect(\App\Support\PayList::listed($row))->sum('n');
+        $next = $waiting ? ' ' . $waiting . ' guard(s) are still on its pay list: after funding, open that Pay list and move them to the new payment.' : '';
+
+        return back()->with('success', 'Closed ' . PaymentRuns::label($row) . '.' . $done . ' Fund salaries again to start the next payment.' . $next);
     }
 
     public function update(Request $request, int $run)

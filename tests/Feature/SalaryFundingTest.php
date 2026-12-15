@@ -549,4 +549,77 @@ class SalaryFundingTest extends TestCase
             ->assertSee('2,850.00')   // 1,500 + 1,100 + 250 top-up
             ->assertDontSee('id="spOffices"', false);
     }
+
+    /** Payment closed with Bank + MoMo guards listed (one Bank guard already confirmed). */
+    private function closedWithList(array $bank, array $momo): object
+    {
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 5000]]);
+        $first = DB::table('payment_runs')->first();
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 2000]], ['wallet_id' => $this->wallet->id, 'join_run_id' => $first->id]);
+        $this->assertSame([], \App\Support\PayList::save(array_merge($bank, $momo))['problems']);
+        \App\Support\PayList::confirm($first, [$bank[0]]);
+        $this->post(route('salary-payments.close', $first->id))->assertSessionHas('success', fn ($m) => str_contains($m, 'still on its pay list'));
+
+        return DB::table('payment_runs')->find($first->id);
+    }
+
+    public function test_guards_left_on_a_closed_payment_move_to_the_next_one(): void
+    {
+        $bank = [$this->salary($this->tema, $this->gcb, 1500), $this->salary($this->tema, $this->gcb, 1200)];
+        $momo = [$this->salary($this->tema, null, 900)];
+        $ids = array_merge($bank, $momo);
+        $old = $this->closedWithList($bank, $momo);
+
+        // Nowhere to go yet: nothing changes, and the page says to fund first.
+        $this->get(route('pay-list.show', $old->id))->assertOk()->assertSee('fund it first')->assertSee('id="plMove"', false);
+        $this->post(route('pay-list.act', $old->id), ['act' => 'move', 'ids' => $ids])->assertSessionHas('error');
+        $this->assertSame(3, DB::table('salary_pay_list')->where('payment_run_id', $old->id)->count());
+
+        // Only Bank funded: Bank guards move, the MoMo guard stays and is reported.
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 3000]]);
+        $new = DB::table('payment_runs')->where('status', 'open')->first();
+        $gcb = $this->balance($this->gcb);
+        $this->post(route('pay-list.act', $old->id), ['act' => 'move', 'ids' => $ids])
+            ->assertSessionHas('success')->assertSessionHas('error', fn ($m) => str_contains($m, '1 MoMo not moved'));
+        $this->assertSame(2, DB::table('salary_pay_list')->where('payment_run_id', $new->id)->where('status', 'saved')->whereNull('confirmed_by')->count());
+        $this->assertSame($momo, DB::table('salary_pay_list')->where('payment_run_id', $old->id)->pluck('salary_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame($gcb, $this->balance($this->gcb));
+        $this->assertSame(300.0, \App\Support\PayList::free($new, 'bank'));
+
+        // MoMo funded into the same payment: he follows, and the user lands on the new list.
+        $this->fund('momo', [['bank_id' => $this->gcb->id, 'amount' => 1000]], ['wallet_id' => $this->wallet->id, 'join_run_id' => $new->id]);
+        $this->post(route('pay-list.act', $old->id), ['act' => 'move', 'ids' => $momo])->assertRedirect(route('pay-list.show', $new->id));
+
+        // Confirm and approve: all paid in the new payment, none in the closed one.
+        $this->post(route('pay-list.act', $new->id), ['act' => 'confirm', 'ids' => $ids]);
+        $this->post(route('pay-list.act', $new->id), ['act' => 'approve', 'ids' => $ids])->assertSessionHas('success');
+        $this->assertEqualsWithDelta(3600, (float) DB::table('salary_payments')->where('payment_run_id', $new->id)->sum('amount'), 0.001);
+        $this->assertSame(0, DB::table('salary_payments')->where('payment_run_id', $old->id)->count());
+    }
+
+    public function test_moving_beyond_the_funds_needs_a_reason_and_skips_held_or_flags_changed_salaries(): void
+    {
+        $a = $this->salary($this->tema, $this->gcb, 1500);
+        $b = $this->salary($this->tema, $this->gcb, 1200);
+        $held = $this->salary($this->tema, $this->gcb, 700);
+        $old = $this->closedWithList([$a, $b, $held], [$this->salary($this->tema, null, 900)]);
+        DB::table('salaries')->where('id', $held)->update(['payment_status' => 'hold']);
+        DB::table('salaries')->where('id', $a)->update(['net_salary' => 1600]);
+        $this->fund('bank', [['bank_id' => $this->gcb->id, 'amount' => 2000]]);
+        $new = DB::table('payment_runs')->where('status', 'open')->first();
+        $on = fn () => DB::table('salary_pay_list')->where('payment_run_id', $new->id)->count();
+
+        $this->post(route('pay-list.act', $old->id), ['act' => 'move', 'ids' => [$a, $b, $held]])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, '800.00 more than'));
+        $this->assertSame(0, $on());
+
+        $this->post(route('pay-list.act', $old->id), ['act' => 'move', 'ids' => [$a, $b, $held], 'reason' => 'Transfer arrives today'])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, '(hold)'));
+        $this->assertSame(2, $on());
+        $this->assertEqualsWithDelta(800, (float) DB::table('payment_run_overrides')->value('over_by'), 0.001);
+        $this->assertEqualsWithDelta(1500, \App\Support\PayList::rows($new)->firstWhere('id', $a)->changed, 0.001);
+
+        // An open payment's list does not move: funds are added to it instead.
+        $this->post(route('pay-list.act', $new->id), ['act' => 'move', 'ids' => [$a]])->assertSessionHas('error', fn ($m) => str_contains($m, 'still open'));
+    }
 }

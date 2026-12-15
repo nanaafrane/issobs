@@ -54,6 +54,25 @@
       @include('flash-messages')
       @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 
+      {{-- Closed with guards still listed: where they can go (PayList::moveTargets). --}}
+      @if($targets)
+          <div class="alert alert-warning">
+              <strong>This payment is closed, and {{ collect($targets)->sum('n') }} guard(s) on its list were not paid.</strong>
+              Tick them below and move them to the open payment; they arrive as Saved, to be confirmed there.
+              @foreach($targets as $c => $t)
+                  <div class="small mt-1">
+                      {{ \App\Support\SalaryFunding::CHANNELS[$c] }}: {{ $t['n'] }} · GH₵ {{ $money($t['amount']) }} →
+                      @if($t['run'])
+                          <a href="{{ route('pay-list.show', $t['run']->id) }}">{{ $t['label'] }}</a> (GH₵ {{ $money($t['free']) }} free)
+                      @else
+                          no open payment is funded for {{ \App\Support\SalaryFunding::CHANNELS[$c] }} yet:
+                          <a href="{{ route('salary-funding.create', ['month' => \App\Support\PaymentRuns::month($run->salary_month)->format('Y-m'), 'channel' => $c]) }}">fund it first</a>
+                      @endif
+                  </div>
+              @endforeach
+          </div>
+      @endif
+
       <div class="row g-2 mb-3">
           <div class="col-6 col-md-2"><div class="pl-metric"><div class="k">Funded</div><div class="v">{{ $isFunded ? $money($funded) : '—' }}</div></div></div>
           <div class="col-6 col-md-2"><div class="pl-metric"><div class="k">Approved (paid)</div><div class="v">{{ $money($paid) }}</div></div></div>
@@ -154,6 +173,15 @@
                       <span class="small text-muted">A Finance Manager or Director confirms and approves.</span>
                   @endif
               </div>
+          @elseif($rows->isNotEmpty())
+              <div class="pl-bar d-flex flex-wrap align-items-center gap-2">
+                  <span class="small"><strong id="plN">0</strong> ticked · GH₵ <strong id="plSum">0.00</strong></span>
+                  @if($canDecide)
+                      <input type="text" name="reason" id="plReason" class="form-control form-control-sm" style="max-width:360px;display:none" maxlength="255" placeholder="Reason to move beyond the funds" value="{{ old('reason') }}">
+                  @endif
+                  <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="plRemove" disabled>Remove from list</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="plMove" disabled>Move to the open payment</button>
+              </div>
           @endif
       </form>
 
@@ -200,6 +228,26 @@
       var left = {{ $isFunded ? round($left, 2) : 0 }}, funded = {{ $isFunded ? 'true' : 'false' }};
       var fmt = function (n) { return n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
+      // Closed payment: move the ticked guards to the open payment of their channel.
+      var mv = document.getElementById('plMove');
+      var room = @json(collect($targets)->map(fn ($t) => $t['run'] ? $t['free'] : null));   // free per channel, null = not funded
+      function updateMove(picked, sum) {
+          var need = {}, ready = false, over = 0;
+          picked.forEach(function (r) { need[r.channel] = (need[r.channel] || 0) + parseFloat(r.net || 0); });
+          Object.keys(need).forEach(function (c) {
+              if (room[c] === null || room[c] === undefined) { return; }
+              ready = true;
+              over += Math.max(0, need[c] - room[c]);
+          });
+          over = over > 0.004 ? over : 0;
+          mv.disabled = !ready;
+          mv.textContent = !picked.length ? 'Move to the open payment' : (ready ? 'Move ' + picked.length + ' · GH₵ ' + fmt(sum) + ' to the open payment' : 'Fund a new payment first');
+          mv.title = over ? 'Over the free funds by ' + fmt(over) : '';
+          mv.classList.toggle('btn-danger', over > 0);
+          mv.classList.toggle('btn-primary', !over);
+          if (reason) { reason.style.display = over ? '' : 'none'; }
+      }
+
       function reload() { plTable.ajax.reload(); }
       // Saved / Confirmed chips: show them, and tick all of them (every page): one click to select all.
       plTable.on('xhr.dt', function () {
@@ -214,6 +262,7 @@
           document.getElementById('plN') && (document.getElementById('plN').textContent = picked.length);
           document.getElementById('plSum') && (document.getElementById('plSum').textContent = fmt(sum));
           if (rem) { rem.disabled = !picked.length; }
+          if (mv) { updateMove(picked, sum); }
           if (!go) { return; }
           go.className = 'btn btn-sm';
           if (!picked.length) { go.disabled = true; go.textContent = 'Tick Saved or Confirmed guards'; go.classList.add('btn-secondary'); go.dataset.act = ''; }
@@ -268,6 +317,12 @@
           go.addEventListener('click', function () {
               if (go.dataset.act === 'approve' && reason && reason.style.display !== 'none' && reason.value.trim().length < 5) { reason.focus(); return; }
               submit(go.dataset.act, go.textContent + '?' + (go.dataset.act === 'approve' ? ' They are paid and recorded in this payment.' : ''));
+          });
+      }
+      if (mv) {
+          mv.addEventListener('click', function () {
+              if (reason && reason.style.display !== 'none' && reason.value.trim().length < 5) { reason.focus(); return; }
+              submit('move', mv.textContent + '? They arrive as Saved and are confirmed again there.');
           });
       }
       if (rem) { rem.addEventListener('click', function () { submit('remove', 'Take ' + T.list().length + ' guard(s) off the pay list? They go back to pending.'); }); }
