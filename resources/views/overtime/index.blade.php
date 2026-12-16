@@ -111,6 +111,19 @@
                             <td>
                                 <span class="badge ot-type ot-type-{{ $row->type ?? 'other' }}">{{ $row->typeLabel() }}</span>
                                 {{ $row->reason }}@include('overtime._attendance_badge')
+                                @if($own = $ownOpen[$row->id] ?? null)
+                                    @php($ownClient = $own['client']->business_name ?: $own['client']->name)
+                                    <div class="ot-own mt-1">
+                                        <div class="small"><i class="bx bx-error"></i> {{ $row->otEmployee?->name }}: own <strong>{{ $own['shift'] }}</strong> shift at {{ $ownClient }} not marked</div>
+                                        @if($own['can_mark'])
+                                        <form method="POST" action="{{ route('overtime.ownShift', $row->id) }}" class="d-flex flex-wrap gap-1 mt-1">@csrf
+                                            @foreach(['present' => ['P', 'success', 'Present'], 'off' => ['OFF', 'secondary', 'Off Duty'], 'absent' => ['A', 'danger', 'Absent'], 'sick' => ['S', 'secondary', 'Sick'], 'pass' => ['PS', 'secondary', 'Pass']] as $k => [$code, $colour, $label])
+                                                <button name="own_status" value="{{ $k }}" class="btn btn-sm btn-outline-{{ $colour }} py-0 px-1" title="Mark his own {{ $own['shift'] }} shift: {{ $label }}">{{ $code }}</button>
+                                            @endforeach
+                                        </form>
+                                        @endif
+                                    </div>
+                                @endif
                                 @foreach((array) $row->checks as $check)
                                     <div class="small ot-warn"><i class="bx bx-error"></i> {{ $check }}</div>
                                 @endforeach
@@ -254,6 +267,10 @@
         .badge.ot-type-other { background: #f3f4f6; color: #374151; }
         tr.ot-voided > td { color: #9ca3af; background: #fafafa; }
         tr.ot-editing > td { background: #e0f2fe !important; }
+        .ot-own { border: 1px solid #f0ad4e; background: #fff8e6; color: #7a4b00; border-radius: 6px; padding: .35rem .45rem; white-space: normal; max-width: 320px; }
+        .ot-step .ot-own { margin-top: .4rem; max-width: none; }
+        .ot-own .btn-sm { font-size: .72rem; background-color: #fff; }
+        .ot-own .btn-check:checked + .btn { background-color: #374151; border-color: #374151; color: #fff; }
         .ot-btn-text { font-size: .75rem; margin-left: .15rem; }
     </style>
     <script>
@@ -265,6 +282,7 @@
         const clientUrl = here(@json(route('overtime.lookup.clients')));
         const clientGuardsUrl = here(@json(route('overtime.lookup.clientGuards')));
         const availableUrl = here(@json(route('overtime.lookup.availableGuards')));
+        const ownShiftUrl = here(@json(route('overtime.lookup.ownShift')));
         const storeUrl = here(@json(route('overtime.store')));
         const csrf = @json(csrf_token());
 
@@ -495,6 +513,30 @@
                     : '');
             });
             $cover.on('select2:clear', () => $moveNote.addClass('d-none').empty());
+
+            // His own shift that day: if nobody marked it yet, ask here. An answer is needed ("Mark later" is one).
+            const $own = form.find('.ot-own');
+            let ownAsked = 0;
+            function askOwn() {
+                const n = ++ownAsked, id = $cover.val();
+                $own.addClass('d-none').find('[name=own_status]').prop({ checked: false, disabled: true, required: false });
+                if (inModal || !id || !$own.length) { return; }
+                $.getJSON(ownShiftUrl, { employee_id: id, date: val('entry_date'), shift: val('shift') }).done(function (r) {
+                    const a = r && r.ask;
+                    if (n !== ownAsked || !a) { return; }   // another guard was picked meanwhile, or nothing to ask
+                    const ask = a.started && a.can_mark;
+                    const where = '<strong>' + esc(a.shift) + '</strong> shift at <strong>' + esc(a.client) + '</strong>';
+                    $own.find('.ot-own-text').html(ask
+                        ? (a.fixed ? 'His own ' + where + ' that day is not marked yet. Was he there?'
+                                   : 'He has no fixed shift, and his ' + where + ' that day is not marked. Did he work it?')
+                        : 'His own ' + where + ' that day ' + (a.started ? 'is not marked yet. Ask whoever takes attendance there to mark it.'
+                                                                          : 'has not started yet. Mark it when it has: this page will remind you.'));
+                    $own.find('.ot-own-pick').toggleClass('d-none', !ask);
+                    $own.find('[name=own_status]').prop({ disabled: !ask, required: ask });
+                    $own.removeClass('d-none');
+                });
+            }
+            $cover.on('change', function () { if (!filling) askOwn(); });
 
             // Type: what the form asks for.
             const help = {

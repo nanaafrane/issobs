@@ -297,6 +297,8 @@ Route::get('overtime/lookup/employees', [OvertimeController::class, 'employeeOpt
 Route::get('overtime/lookup/clients', [OvertimeController::class, 'clientOptions'])->name('overtime.lookup.clients');
 Route::get('overtime/lookup/client-guards', [OvertimeController::class, 'clientGuards'])->name('overtime.lookup.clientGuards');
 Route::get('overtime/lookup/available-guards', [OvertimeController::class, 'availableGuards'])->name('overtime.lookup.availableGuards');
+Route::get('overtime/lookup/own-shift', [OvertimeController::class, 'ownShift'])->name('overtime.lookup.ownShift');
+Route::post('overtime/{overtime}/own-shift', [OvertimeController::class, 'markOwnShift'])->whereNumber('overtime')->name('overtime.ownShift');
 // Opens the daily overtime page on the entry's date and field, scrolled to the entry (used by the attendance sheet).
 Route::get('overtime/{id}/open', [OvertimeController::class, 'open'])->whereNumber('id')->name('overtime.open');
 Route::resource('overtime', OvertimeController::class);

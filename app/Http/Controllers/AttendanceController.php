@@ -11,11 +11,12 @@ use App\Support\Attendance\MarkingWeek;
 use App\Support\Attendance\MonthOverview;
 use App\Support\Attendance\MonthSheet;
 use App\Support\Attendance\OverviewCells;
+use App\Support\Attendance\OwnShift;
 use App\Support\Attendance\Roster;
 use App\Support\Attendance\ScanRecorder;
 use App\Support\Attendance\ShiftClock;
 use App\Support\Attendance\ShiftPlans;
-use App\Support\Attendance\ShiftReasons;
+use App\Support\Attendance\SheetMarker;
 use App\Support\Attendance\StaffingMonth;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -258,61 +259,12 @@ class AttendanceController extends Controller
             'shift' => ['required', Rule::in(Attendance::SHIFTS)],
             'status' => ['required', Rule::in(array_merge(array_keys(Attendance::LABELS), ['clear']))],
             'note' => ['nullable', 'string', 'max:255'],
+            'not_moved' => ['nullable', 'boolean'],   // shown as M here, but he was at this post
         ]);
-        $date = Carbon::parse($data['date']);
-        $guard = employee::findOrFail($data['employee_id']);
-
-        if ($data['status'] === Attendance::PENDING) {
-            return response()->json(['message' => 'Awaiting review is set by scans only.'], 422);
-        }
-        if (in_array($data['status'], [Attendance::PRESENT, Attendance::ABSENT], true) && $date->isAfter(Carbon::today())) {
-            return response()->json(['message' => 'Present / absent cannot be marked for a future date.'], 422);
-        }
-        // Employed that day? After the last day employed (a "T", or a termination) only "T" and
-        // Clear; before joining, nothing. docs/guard-attendance.md
-        if ($why = \App\Support\Attendance\Employment::whyNot($guard, $date)) {
-            if (! in_array($data['status'], [Attendance::TERMINATED, 'clear'], true)) {
-                return response()->json(['message' => $why . ' Nothing can be marked for them on ' . $date->format('j M Y') . '.'], 422);
-            }
-        }
-        // Posted here THAT day (a guard moved mid-month belongs to the other sheet before / after),
-        // or correcting a record already here for that day.
-        $recordedHere = Attendance::where('client_id', $client->id)->where('employee_id', $guard->id)
-            ->where('work_date', $date->toDateString())->exists();
-        if (! $recordedHere && $data['status'] !== Attendance::TERMINATED && $data['status'] !== 'clear'
-            && ! \App\Support\Attendance\Postings::postedOn($guard, $client, $date)) {
-            $at = \App\Support\Attendance\Postings::clientOn($guard, $date);
-            $name = $at ? (Client::find($at)?->business_name ?: Client::find($at)?->name) : null;
-
-            return response()->json(['message' => $guard->name . ' was not posted to this client on ' . $date->format('j M Y')
-                . ($name ? ' (posted at ' . $name . ': mark them on that sheet, or use Move for a shift here).' : '.')], 422);
-        }
-
-        $existing = Attendance::where('employee_id', $guard->id)->where('work_date', $date->toDateString())->where('shift', $data['shift'])->first();
-        if ($existing?->overtime_id) {
-            return response()->json(['message' => 'This shift comes from overtime entry #' . $existing->overtime_id
-                . '. Change or delete the overtime entry instead.'], 422);
-        }
-        if ($existing && (int) $existing->client_id !== (int) $client->id) {
-            return response()->json(['message' => 'This guard is already recorded at another client for that shift.'], 422);
-        }
-
-        if ($data['status'] === 'clear') {
-            $existing?->delete();
-        } elseif ($existing) {
-            $existing->fill([
-                'status' => $data['status'],
-                'reason' => ShiftReasons::FOR_STATUS[$data['status']] ?? null,
-                'marked_by' => Auth::id(),
-                'note' => $data['note'] ?? $existing->note,
-            ])->save();
-        } else {
-            Attendance::create([
-                'client_id' => $client->id, 'employee_id' => $guard->id,
-                'work_date' => $date->toDateString(), 'shift' => $data['shift'],
-                'status' => $data['status'], 'reason' => ShiftReasons::FOR_STATUS[$data['status']] ?? null, 'source' => 'manual',
-                'marked_by' => Auth::id(), 'note' => $data['note'] ?? null,
-            ]);
+        $why = SheetMarker::mark($client, employee::findOrFail($data['employee_id']), Carbon::parse($data['date']),
+            $data['shift'], $data['status'], Auth::id(), $data['note'] ?? null, (bool) ($data['not_moved'] ?? false));
+        if ($why) {
+            return response()->json(['message' => $why], 422);
         }
 
         return response()->json(['ok' => true]);
@@ -396,7 +348,10 @@ class AttendanceController extends Controller
             // Optional range inside the month; never past today.
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
+            // Only days where the guard covered on overtime and his own shift was never marked.
+            'overtime_only' => ['nullable', 'boolean'],
         ]);
+        $overtimeOnly = (bool) ($data['overtime_only'] ?? false);
         $monthStart = ShiftPlans::monthStart($data['month']);
         $start = $monthStart->copy();
         $last = $monthStart->copy()->endOfMonth()->startOfDay();
@@ -428,22 +383,28 @@ class AttendanceController extends Controller
         $added = 0;
         $skipped = [];
         $postings = \App\Support\Attendance\Postings::month($client, $start, $guards->pluck('id')->all());
-        DB::transaction(function () use ($guards, $client, $start, $last, $postings, &$added, &$skipped) {
+        DB::transaction(function () use ($guards, $client, $start, $last, $postings, $overtimeOnly, &$added, &$skipped) {
             foreach ($guards as $guard) {
-                if (! in_array($guard->attendance_shift, Attendance::SHIFTS, true)) {
-                    $skipped[] = $guard->name;
-                    continue;
-                }
                 $have = Attendance::where('employee_id', $guard->id)
                     ->whereBetween('work_date', [$start->toDateString(), $last->toDateString()])
-                    ->pluck('work_date')->map(fn ($d) => $d->toDateString())->flip();
+                    ->get()->groupBy(fn ($r) => $r->work_date->toDateString());
+                if (! in_array($guard->attendance_shift, Attendance::SHIFTS, true)) {
+                    if (! $overtimeOnly || $have->contains(fn ($rows) => OwnShift::openShift($rows, null))) {
+                        $skipped[] = $guard->name;
+                    }
+                    continue;
+                }
                 // Only the days the guard was posted HERE and employed (joined / moved / left mid-month).
                 $here = $postings[$guard->id]['here'] ?? [];
                 for ($d = $start->copy(); $d->lte($last); $d->addDay()) {
-                    if (! isset($have[$d->toDateString()]) && isset($here[$d->day])) {
+                    $date = $d->toDateString();
+                    // An overtime cover on his other shift does not make the day marked (OwnShift).
+                    $open = isset($have[$date]) && OwnShift::openShift($have[$date], $guard->attendance_shift);
+                    $fill = $overtimeOnly ? $open && OwnShift::started($client->id, $date, $guard->attendance_shift) : $open || ! isset($have[$date]);
+                    if ($fill && isset($here[$d->day])) {
                         Attendance::create([
                             'client_id' => $client->id, 'employee_id' => $guard->id,
-                            'work_date' => $d->toDateString(), 'shift' => $guard->attendance_shift,
+                            'work_date' => $date, 'shift' => $guard->attendance_shift,
                             'status' => Attendance::PRESENT, 'source' => 'manual', 'marked_by' => Auth::id(),
                         ]);
                         $added++;
@@ -454,7 +415,9 @@ class AttendanceController extends Controller
 
         $range = $start->isSameDay($last) ? $start->format('j M') : $start->format('j') . '–' . $last->format('j M');
         $filled = $guards->count() - count($skipped);
-        $msg = "Marked {$added} blank day(s) present for {$filled} guard(s), {$range}. Days already marked were left as they were.";
+        $msg = $overtimeOnly
+            ? "Marked {$added} shift(s) present, {$range}: guards at their own post who also covered on overtime. The overtime entries were not changed."
+            : "Marked {$added} blank day(s) present for {$filled} guard(s), {$range}. Days already marked were left as they were.";
         if ($skipped) {
             $msg .= ' Skipped (set Day or Night first): ' . implode(', ', $skipped) . '.';
         }

@@ -91,6 +91,8 @@ return [
         // Overtime: whoever may edit an entry may delete it until Finance approves it
         // (Overtime::isEditableBy); after that only head office voids it.
         \App\Http\Controllers\OvertimeController::class . '@destroy' => ['delete', 'edit'],
+        // Marking the O.T guard's own shift: whoever enters overtime (the page also asks attendance.edit).
+        \App\Http\Controllers\OvertimeController::class . '@markOwnShift' => ['create', 'edit'],
         \App\Http\Controllers\OvertimeController::class . '@void' => 'approve_ho',
         \App\Http\Controllers\OvertimeController::class . '@voidForm' => 'approve_ho',
 

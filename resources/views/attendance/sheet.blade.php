@@ -83,6 +83,18 @@
           <div class="alert alert-warning py-2 small">{{ $t['posted_by_shift']['unset'] }} guard(s) have no shift set. Pick Day, Night or Rotate in the Shift column so scans and shortages are worked out correctly.</div>
       @endif
 
+      @if($t['own_open'])
+          <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center justify-content-between gap-2" id="own-open">
+              <div><strong>{{ $t['own_open'] }} own shift{{ $t['own_open'] === 1 ? '' : 's' }} not marked</strong> for guards who covered on overtime that day, shown as <span class="att-own-open px-1">-</span>.
+                  Click a day to mark it, or mark them all present if they were all at this post.</div>
+              <form method="post" action="{{ route('attendance.fill', $client->id) }}" class="m-0"
+                    onsubmit="return confirm('Mark these guards present here on their own shift, on every day shown as - ?\n\nOvertime entries are not changed. Guards with no Day or Night shift set are skipped.');">@csrf
+                  <input type="hidden" name="month" value="{{ $m }}"><input type="hidden" name="overtime_only" value="1">
+                  <button class="btn btn-sm btn-success"><i class="bx bx-check-double"></i> Mark all present</button>
+              </form>
+          </div>
+      @endif
+
       <div class="card mb-4">
           <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
               <div class="att-legend small">
@@ -93,6 +105,7 @@
                   <span class="att-leave ms-2">PS</span>Pass
                   <span class="att-terminated ms-2">T</span>Terminated
                   <span class="att-moved ms-2">M</span>Moved to another client
+                  <span class="att-own-open ms-2">-</span>Own shift not marked (did overtime that day)
                   <span class="att-pending ms-2">?</span>Awaiting review (<em>S?</em> = overtime entry not yet approved)
                   <span class="text-muted ms-2">Click a day to change it. OFF, S and PS count as paid days; T is neither paid nor absent.
                       The day and night rows at the bottom show each shift: <span class="att-present">staffed</span> <span class="att-moved" style="font-style:normal">relief</span> <span class="att-pending">double duty</span> <span class="att-absent">vacant</span>.</span>
@@ -251,11 +264,15 @@
                               @continue
                               @endif
                               @php($away = $cell ? [] : ($row['away'][$n] ?? []))
-                              @php($awayJson = $awayInfo($away))
-                              <td class="cell {{ $away ? 'att-moved' : \App\Support\Attendance\MonthSheet::css($cell) }} {{ $d['future'] ? 'future' : '' }} {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }} {{ $d['date']->toDateString() === $today ? 'today' : '' }}"
+                              @php($extra = $row['extra'][$n] ?? [])
+                              @php($open = $row['open'][$n] ?? null)
+                              @php($awayJson = $awayInfo($away ?: $extra))
+                              <td class="cell {{ $away ? 'att-moved' : ($open ? 'att-own-open' : \App\Support\Attendance\MonthSheet::css($cell)) }} {{ $d['future'] ? 'future' : '' }} {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }} {{ $d['date']->toDateString() === $today ? 'today' : '' }}"
                                   data-date="{{ $d['date']->toDateString() }}" data-recs='@json($cellJson($cell))'
-                                  @if($away) title="{{ \App\Support\Attendance\MonthSheet::awayTitle($away) }}" data-away='@json($awayJson)' @endif
-                                  >{{ $away ? \App\Support\Attendance\MonthSheet::AWAY_CODE : \App\Support\Attendance\MonthSheet::code($cell) }}</td>
+                                  @if($away) data-moved="1" @endif @if($open) data-open="{{ $open }}" @endif
+                                  @if($away || $extra) data-away='@json($awayJson)' @endif
+                                  @if($open) title="{{ \App\Support\Attendance\MonthSheet::openTitle($open, $extra) }}" @elseif($away || $extra) title="{{ \App\Support\Attendance\MonthSheet::awayTitle($away ?: $extra) }}" @endif
+                                  >{{ \App\Support\Attendance\MonthSheet::text($row, $n) }}</td>
                           @endforeach
                       </tr>
                   @empty
@@ -438,6 +455,7 @@
       const shiftUrl = @json(route('attendance.shift', $client->id));
       const CODES = @json(\App\Models\Attendance::CODES);
       const LABELS = @json(\App\Models\Attendance::LABELS);
+      const PENDING_AS = @json(array_filter(\App\Support\Attendance\ShiftReasons::GUARD_STATUS) + ['Present' => 'present']);
       const overtimeUrl = @json(url('overtime'));
       const moveUrl = @json(route('attendance.move', $client->id));
       const sheetUrl = @json(url('attendance'));
@@ -476,14 +494,22 @@
       function render(td, recs) {
           td.dataset.recs = JSON.stringify(recs);
           const shifts = ['day', 'night'].filter(s => recs[s]);
-          td.textContent = shifts.map(s => CODES[recs[s].status] || '?').join('/');
-          td.classList.remove('att-present', 'att-absent', 'att-leave', 'att-pending', 'att-terminated');
+          // Same codes as the server (MonthSheet::code): overtime in review shows what it will become, e.g. "P?".
+          const code = r => r.status === 'pending' && r.overtime_id && PENDING_AS[r.reason] ? CODES[PENDING_AS[r.reason]] + '?' : (CODES[r.status] || '?');
+          const left = td.dataset.open && !recs[td.dataset.open] ? td.dataset.open : null;   // own shift still to be marked
+          td.textContent = ['day', 'night'].filter(s => recs[s] || s === left).map(s => recs[s] ? code(recs[s]) : '-').join('/');
+          if (!td.textContent && td.dataset.moved) td.textContent = 'M';
+          td.classList.remove('att-present', 'att-absent', 'att-leave', 'att-pending', 'att-terminated', 'att-own-open', 'att-moved');
+          if (!shifts.length && td.dataset.moved) td.classList.add('att-moved');
+          if (left) { td.classList.add('att-own-open'); }
+          else {
           const st = shifts.map(s => recs[s].status);
           if (st.includes('pending')) td.classList.add('att-pending');
           else if (st.includes('absent')) td.classList.add('att-absent');
           else if (st.includes('terminated')) td.classList.add('att-terminated');
           else if (st.includes('present')) td.classList.add('att-present');
           else if (st.length) td.classList.add('att-leave');
+          }
           document.getElementById('att-refresh').classList.remove('d-none');
           document.dispatchEvent(new Event('att:changed'));
       }
@@ -498,6 +524,7 @@
           if (r && r.overtime_id) how = 'from <a href="' + overtimeUrl + '/' + encodeURIComponent(r.overtime_id) + '/open">overtime entry #' + esc(r.overtime_id) + '</a>' + (r.reason ? ' (' + esc(r.reason) + ')' : '')
               + '<div class="text-muted mt-1">Change it on the overtime entry: approving it confirms this shift, deleting or rejecting it puts the sheet back.</div>';
           const away = JSON.parse(current.td.dataset.away || '{}')[shift];
+          const dayOpen = current.td.dataset.open;
           let html = r ? '<span class="badge bg-label-secondary">' + esc(LABELS[r.status] || r.status) + '</span> ' + how
               : '<span class="text-muted">Nothing recorded for this shift.</span>';
           if (!r && away) {
@@ -505,7 +532,17 @@
                   + (away.moved_here ? 'Moved to ' : 'At ') + '<a href="' + sheetUrl + '/' + away.client_id + '?month=' + current.date.slice(0, 7) + '">' + esc(away.client) + '</a>: '
                   + esc((LABELS[away.status] || away.status).toLowerCase()) + (away.overtime_id ? ' (overtime #' + esc(away.overtime_id) + ')' : '') + '.'
                   + '<div class="text-muted mt-1">Not an absence here, so no deduction.</div>'
-                  + (away.cancellable ? '<button type="button" class="btn btn-sm btn-outline-danger mt-1" id="pop-move-cancel">Cancel move</button>' : '');
+                  + (away.cancellable ? '<button type="button" class="btn btn-sm btn-success mt-1" id="pop-not-moved">He was here: mark P</button> '
+                      + '<button type="button" class="btn btn-sm btn-outline-danger mt-1" id="pop-move-cancel">Cancel move</button>' : '')
+                  + (away.overtime_id ? '<div class="text-muted mt-1">He can\'t be at two posts on one shift. If he was here for the ' + shift + ' shift, correct '
+                      + '<a href="' + overtimeUrl + '/' + encodeURIComponent(away.overtime_id) + '/open">the overtime entry</a>. If he worked here on the '
+                      + (shift === 'day' ? 'night' : 'day') + ' shift, choose ' + (shift === 'day' ? 'Night' : 'Day') + ' above, then P.</div>' : '');
+          } else if (!r && dayOpen === shift) {
+              const all = Object.assign({}, JSON.parse(current.td.dataset.away || '{}'), recs), other = all[shift === 'day' ? 'night' : 'day'];
+              html = '<strong>His own ' + shift + ' shift is not marked yet.</strong>'
+                  + (other ? ' He covered the ' + (shift === 'day' ? 'night' : 'day') + (other.client ? ' at ' + esc(other.client) : ' here')
+                      + (other.overtime_id ? ' on <a href="' + overtimeUrl + '/' + encodeURIComponent(other.overtime_id) + '/open">overtime #' + esc(other.overtime_id) + '</a>' : '') + '.' : '')
+                  + '<div class="text-muted mt-1">Press P if he was here. The overtime stays as it is.</div>';
           }
           if (current.virtual && r) {
               html += '<div class="text-muted mt-1">Off duty that shift: his own row keeps OFF. This O.T cover row only changes through the overtime entry.</div>';
@@ -517,6 +554,11 @@
           if (r && r.note) html += '<div class="text-muted mt-1">' + esc(r.note) + '</div>';
           document.getElementById('pop-info').innerHTML = html;
           const cancel = document.getElementById('pop-move-cancel');
+          const notMoved = document.getElementById('pop-not-moved');
+          notMoved && notMoved.addEventListener('click', () => {
+              post(markUrl, { employee_id: current.employee, date: current.date, shift, status: 'present', not_moved: true })
+                  .then(() => location.reload()).catch(err => { document.getElementById('pop-err').textContent = err.message; });
+          });
           cancel && cancel.addEventListener('click', () => {
               post(moveUrl, { employee_id: current.employee, date: current.date, shift, action: 'cancel' })
                   .then(() => location.reload()).catch(err => { document.getElementById('pop-err').textContent = err.message; });
@@ -539,7 +581,9 @@
           const recs = JSON.parse(td.dataset.recs || '{}');
           const own = tr.dataset.shift;
           const awayRecs = JSON.parse(td.dataset.away || '{}');
-          const shift = recs.day && !recs.night ? 'day' : recs.night && !recs.day ? 'night'
+          // Own shift still to be marked: open on it, so P marks the right shift.
+          const openShift = td.dataset.open && !recs[td.dataset.open] ? td.dataset.open : null;
+          const shift = openShift ? openShift : recs.day && !recs.night ? 'day' : recs.night && !recs.day ? 'night'
               : awayRecs.day && !awayRecs.night ? 'day' : awayRecs.night && !awayRecs.day ? 'night' : (own === 'night' ? 'night' : 'day');
           document.getElementById('pop-' + shift).checked = true;
           document.getElementById('pop-name').textContent = tr.dataset.name;
@@ -669,7 +713,9 @@
           return groups.some(terms => terms.every(t => tr._hay.includes(t) || (/^\d{2,}$/.test(t) && tr._num.includes(t))));
       }
       function emptyCell(td) {
-          if (td.classList.contains('off-post') || td.dataset.away) return false;
+          if (td.classList.contains('off-post')) return false;
+          if (td.dataset.open) { try { return !JSON.parse(td.dataset.recs || '{}')[td.dataset.open]; } catch (e) { return false; } }
+          if (td.dataset.moved) return false;
           try { return Object.keys(JSON.parse(td.dataset.recs || '{}')).length === 0; } catch (e) { return false; }
       }
       function blanks(tr) {

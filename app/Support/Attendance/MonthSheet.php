@@ -19,6 +19,8 @@ use Illuminate\Support\Collection;
  *    made a new recruit's days before joining (the "-" cells) count as absent.
  *  - OFF / SICK / PASS are kept apart from present but still count as paid days
  *    (the sheet's legend gives each of them 1).
+ *  - Overtime on the guard's other shift is extra work: his own shift that day still has to be
+ *    marked (OwnShift), so the day shows "-" and counts as blank, not "M".
  *  - Scans held for review ("?") count for nothing until operations approve them.
  */
 class MonthSheet
@@ -81,7 +83,7 @@ class MonthSheet
             ->groupBy('employee_id');
 
         $elapsed = collect($this->days)->reject(fn ($d) => $d['future'])->count();
-        $sum = ['worked' => 0, 'paid' => 0, 'absent' => 0, 'pending' => 0, 'unmarked' => 0, 'moved' => 0];
+        $sum = ['worked' => 0, 'paid' => 0, 'absent' => 0, 'pending' => 0, 'unmarked' => 0, 'moved' => 0, 'own_open' => 0];
 
         foreach ($guards as $guard) {
             /** @var Collection $mine */
@@ -97,10 +99,25 @@ class MonthSheet
             $p = $postings[$guard->id] ?? null;
             // No posting information (before the history, guard not posted here): every day as before.
             $here = $p ? $p['here'] : array_fill_keys(array_keys($this->days), true);
-            $awayCells = [];
+            // Days he worked at another client: "M" when that was instead of his own shift. Overtime
+            // on his other shift ($extraCells) is not: that day's own shift is still to be marked ($open).
+            $awayCells = $extraCells = $open = [];
+            $awayByDay = [];
             foreach ($away->get($guard->id, collect()) as $r) {
-                if (! isset($cells[$r->work_date->day]) && isset($here[$r->work_date->day])) {
-                    $awayCells[$r->work_date->day][$r->shift] = $r;
+                if (isset($here[$r->work_date->day])) {
+                    $awayByDay[$r->work_date->day][$r->shift] = $r;
+                }
+            }
+            foreach (array_keys($here) as $day) {
+                $elsewhere = $awayByDay[$day] ?? [];
+                $shift = OwnShift::openShift([...array_values($cells[$day] ?? []), ...array_values($elsewhere)], $guard->attendance_shift);
+                if ($shift) {
+                    $open[$day] = $shift;
+                }
+                if ($elsewhere && ! $shift && ! isset($cells[$day])) {
+                    $awayCells[$day] = $elsewhere;
+                } elseif ($elsewhere) {
+                    $extraCells[$day] = $elsewhere;
                 }
             }
             // Days that are not this guard's here: posted at another client, after the last day
@@ -123,6 +140,10 @@ class MonthSheet
             $row = [
                 'employee' => $guard,
                 'away' => $awayCells,
+                // Also worked elsewhere that day (shown on hover); and own shifts still to be marked: day => shift.
+                'extra' => $extraCells,
+                'open' => $open,
+                'own_open' => count(array_filter(array_keys($open), fn ($day) => ! $this->days[$day]['future'])),
                 'moved' => count(array_filter(array_keys($awayCells), fn ($day) => ! $this->days[$day]['future'])),
                 // Not posted here; worked here on shifts they were moved from their own post.
                 'relief' => (bool) ($guard->former ?? false) && $mine->contains(fn ($r) => $r->moved_from_client_id),
@@ -140,7 +161,7 @@ class MonthSheet
             ];
             // Unmarked: this guard's own days here so far with nothing on them.
             $row['unmarked'] = collect(array_keys($here))
-                ->filter(fn ($day) => ! $this->days[$day]['future'] && ! isset($cells[$day]) && ! isset($awayCells[$day]))->count();
+                ->filter(fn ($day) => ! $this->days[$day]['future'] && (isset($open[$day]) || (! isset($cells[$day]) && ! isset($awayCells[$day]))))->count();
 
             foreach ($sum as $k => $_) {
                 $sum[$k] += $row[$k];
@@ -192,7 +213,7 @@ class MonthSheet
                 }
             }
             $row = [
-                'employee' => $guard, 'away' => [], 'moved' => 0, 'relief' => false, 'shift' => null, 'former' => true,
+                'employee' => $guard, 'away' => [], 'extra' => [], 'open' => [], 'own_open' => 0, 'moved' => 0, 'relief' => false, 'shift' => null, 'former' => true,
                 'ot_cover' => true, 'offduty_cover' => true,
                 'cells' => $cells, 'off' => $offCells, 'span' => null,
                 'worked' => $worked, 'paid' => 0, 'absent' => 0, 'pending' => $pending, 'unmarked' => 0,
@@ -238,6 +259,31 @@ class MonthSheet
 
     /** Code for a day the guard worked at another client: "M" (moved / relief / cover elsewhere). */
     public const AWAY_CODE = 'M';
+
+    /** In place of the guard's own shift while it is not marked and only his overtime is on the day. */
+    public const OPEN_CODE = '-';
+
+    /** What one day shows for a row: "M", "P", "-" (own shift to be marked), "-/P?" (and overtime here that night), ... */
+    public static function text(array $row, int $day): string
+    {
+        if (! empty($row['away'][$day])) {
+            return self::AWAY_CODE;
+        }
+        $code = self::code($row['cells'][$day] ?? []);
+        $open = $row['open'][$day] ?? null;
+        if (! $open) {
+            return $code;
+        }
+
+        return $code === '' ? self::OPEN_CODE : ($open === 'day' ? self::OPEN_CODE . '/' . $code : $code . '/' . self::OPEN_CODE);
+    }
+
+    /** Hover text for a day whose own shift is still to be marked. */
+    public static function openTitle(string $shift, array $extra): string
+    {
+        return 'His own ' . $shift . ' shift here is not marked yet'
+            . ($extra ? '. ' . self::awayTitle($extra) : ' (only his overtime is)') . '. Click to mark it.';
+    }
 
     /** Hover text for an away day: "Moved to DVLA HQ: present, day shift". */
     public static function awayTitle(array $away): string

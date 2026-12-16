@@ -9,7 +9,9 @@ use App\Models\employee;
 use App\Models\Field;
 use App\Models\Attendance;
 use App\Models\Overtime;
+use App\Support\Attendance\OwnShift;
 use App\Support\Attendance\Roster;
+use App\Support\Attendance\SheetMarker;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -83,6 +85,10 @@ class OvertimeController extends Controller
 
         $reasons = Overtime::REASONS;
 
+        // O.T guards whose own shift that day is still not marked: asked for on the row.
+        $ownOpen = collect(OwnShift::openForEntries($day->concat($night)))
+            ->map(fn ($o) => $o + ['can_mark' => self::canMarkFor($user, $o['client'])])->all();
+
         // quick KPI strip: today / this week / this month for the visible field(s)
         $scopeIds = $fields->pluck('id');
         $weekTotal = Overtime::whereIn('field_id', $scopeIds)
@@ -104,12 +110,12 @@ class OvertimeController extends Controller
             {
             return view('hr.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
-            'reasons', 'weekTotal', 'monthTotal', 'voided'
+            'reasons', 'weekTotal', 'monthTotal', 'voided', 'ownOpen'
         ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
             }
         return view('overtime.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
-            'reasons', 'weekTotal', 'monthTotal', 'voided'
+            'reasons', 'weekTotal', 'monthTotal', 'voided', 'ownOpen'
         ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
     }
 
@@ -307,6 +313,66 @@ class OvertimeController extends Controller
         ])->values());
     }
 
+    /** May this user set marks on that client's attendance sheet? */
+    private static function canMarkFor($user, Client $client): bool
+    {
+        return $user->canDo('attendance.edit') && Roster::canManage($user, $client);
+    }
+
+    /**
+     * Step 3, once a guard is picked: is his own shift that day still not marked? Then the form
+     * asks, so the day is not left open on his own client's sheet. {"ask": null} = nothing to ask.
+     */
+    public function ownShift(Request $request)
+    {
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'shift' => ['required', 'in:day,night'],
+        ]);
+        $guard = employee::findOrFail($data['employee_id']);
+        $ask = OwnShift::toAsk($guard, $data['date'], $data['shift']);
+
+        return response()->json(['ask' => $ask ? [
+            'name' => $guard->name,
+            'client' => $ask['client']->business_name ?: $ask['client']->name,
+            'shift' => $ask['shift'],
+            'fixed' => $ask['fixed'],
+            'started' => $ask['started'],
+            'can_mark' => self::canMarkFor(Auth::user(), $ask['client']),
+        ] : null]);
+    }
+
+    /**
+     * Mark the O.T guard's own shift, from the form (with the entry) or from the entry's row.
+     * Returns why it was refused, or null.
+     */
+    private static function markOwn(employee $guard, Client $client, Carbon $date, string $shift, string $status): ?string
+    {
+        if (! self::canMarkFor(Auth::user(), $client)) {
+            return 'You cannot take attendance for ' . ($client->business_name ?: $client->name) . ': leave his own shift for them to mark.';
+        }
+
+        return SheetMarker::mark($client, $guard, $date, $shift, $status, Auth::id(), 'Own shift, marked from the overtime page');
+    }
+
+    /** An entry already saved: mark its O.T guard's own shift that day. */
+    public function markOwnShift(Request $request, Overtime $overtime)
+    {
+        $data = $request->validate(['own_status' => ['required', \Illuminate\Validation\Rule::in(StoreOvertimeRequest::OWN_STATUSES)]]);
+        $open = OwnShift::openForEntries(collect([$overtime]))[$overtime->id] ?? null;
+        if (! $open) {
+            return redirect()->route('overtime.open', $overtime->id)->with('error', 'His own shift that day is already marked.');
+        }
+        if ($why = self::markOwn($overtime->otEmployee, $open['client'], $overtime->entry_date, $open['shift'], $data['own_status'])) {
+            return redirect()->route('overtime.open', $overtime->id)->with('error', $why);
+        }
+        $overtime->touch();   // its warnings look at his own shift ("No own shift found ..."): work them out again
+
+        return redirect()->route('overtime.open', $overtime->id)->with('success', $overtime->otEmployee->name . ': ' . $open['shift'] . ' shift at '
+            . ($open['client']->business_name ?: $open['client']->name) . ' marked ' . strtolower(Attendance::LABELS[$data['own_status']]) . '.');
+    }
+
     /** The O.T guard can't already be working that date and shift. */
     private function ensureOtGuardIsFree(array $data, ?int $exceptOvertime = null): void
     {
@@ -384,11 +450,25 @@ class OvertimeController extends Controller
     {
         $data = self::offDutySelfCover($request->validated());
         $this->ensureOtGuardIsFree($data);
-        $overtime = Overtime::create(array_merge($data, [
-            'user_1' => Auth::id(),
-            'status_1' => 'approved', // creator's own confirmation, same convention as Expense
-            'date_1' => now(),
-        ]));
+        $ownStatus = $data['own_status'] ?? null;
+        unset($data['own_status']);
+        $overtime = DB::transaction(function () use ($data, $ownStatus) {
+            // His own shift that day, as answered in step 3. Before the entry: its checks look at it.
+            if ($ownStatus && $ownStatus !== 'later') {
+                $guard = employee::findOrFail($data['ot_employee_id']);
+                $date = Carbon::parse($data['entry_date']);
+                $ask = OwnShift::toAsk($guard, $date->toDateString(), $data['shift']);   // null: marked by someone else meanwhile
+                if ($ask && $ask['started'] && ($why = self::markOwn($guard, $ask['client'], $date, $ask['shift'], $ownStatus))) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['own_status' => $why]);
+                }
+            }
+
+            return Overtime::create(array_merge($data, [
+                'user_1' => Auth::id(),
+                'status_1' => 'approved', // creator's own confirmation, same convention as Expense
+                'date_1' => now(),
+            ]));
+        });
 
         if ($request->wantsJson()) {
             return response()->json([

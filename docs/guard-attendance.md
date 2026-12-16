@@ -273,7 +273,7 @@ where he went. He is never marked absent at his own post, so there is **no absen
   * **Supervisor kiosk** at the other client: a guard from another post can be marked present (relief), but not absent.
   * **QR scan** at the other client is held for review ("posted at ..."). Approving it records the move.
     Rejecting it removes the sign-in; it doesn't make an absence at a client he isn't posted to.
-  * **Overtime cover** at another client also shows as M at home on days he has no shift of his own there.
+  * **Overtime cover** on his own shift also shows as M at home. Overtime on his *other* shift does not (section 13).
 * **On the sheets:**
   * Home: an italic blue **M** cell, with the hover *"Moved to LEXTA AIRPORT: present, day shift"*. A badge on his row
     shows how many M days he has this month. Those days aren't blank, aren't absent, and don't count as cover for home.
@@ -376,7 +376,36 @@ Tests: `php artisan test --filter=OvertimeEditVoidOffDutyTest`.
 
 ---
 
-## 13. Next steps (not in this patch)
+## 13. A guard on overtime still has his own shift that day
+
+A day guard at Harbour House covers the night at Bank Annex. He was not moved: his day shift at Harbour House still has to
+be marked. It used to show **M** there, which hid the blank day from everyone, including *Fill*.
+
+| Overtime is on | His own post shows | Why |
+|---|---|---|
+| his own shift | **M** | he was taken off his post for it |
+| his other shift, own shift marked | **P** (or A, OFF, ...) | the overtime is extra work |
+| his other shift, own shift not marked | **-** (amber border), counted as *Blank* | somebody still has to say whether he was there |
+
+Nothing is stored for **-**: it is worked out from the rows (`App\Support\Attendance\OwnShift`), so past months are corrected too.
+
+* **Overtime form, step 3.** When the guard picked has an unmarked own shift that day, the form asks *Was he there?*: Present,
+  Off Duty, Absent, Sick, Pass or *Mark later*. The answer is saved with the entry. Not asked when the shift has not started yet,
+  or when the user may not take attendance for that client.
+* **Daily overtime page.** An entry whose O.T guard still has an unmarked own shift says so on its row, with buttons to mark it.
+  This covers older entries, *Mark later* and edited entries.
+* **Attendance sheet.** Click **-** and press **P**: it opens on the right shift. *Mark all present* does every **-** on the sheet at
+  once (guards with no Day or Night shift are named, not guessed). *Fill* now includes these days.
+* **An M that is wrong.** For a move made by hand or on the kiosk: click it, *He was here: mark P*. When it comes from overtime on
+  that same shift, the overtime entry has to be corrected instead: he can't be at two posts on one shift. A guard's own QR
+  sign-in at the other client is never overridden.
+* Deleting or rejecting the overtime leaves his own shift as it was marked.
+
+Tests: `php artisan test --filter=OvertimeOwnShiftTest`.
+
+---
+
+## 14. Next steps (not in this patch)
 
 * **Invoicing**: *uncovered guard-shifts* per client is the quantity for an `ABSENT DEDUCTION` line on the client's invoice.
 * **Import** Jan–May from the Excel file if history is wanted in ISSOBS.

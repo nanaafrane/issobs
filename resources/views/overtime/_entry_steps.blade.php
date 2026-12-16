@@ -37,6 +37,18 @@
         <select class="form-select form-select-sm ot-select-cover" name="ot_employee_id" required disabled></select>
         <div class="small text-muted mt-1">Only guards not already working this shift.</div>
         <div class="ot-move-note small mt-1 d-none" style="color:#0e7490"></div>
+        @unless($edit)
+        {{-- His own shift that day is not marked yet: ask now, so his own client's sheet isn't left open. --}}
+        <div class="ot-own d-none">
+            <div class="ot-own-text small"></div>
+            <div class="ot-own-pick d-flex flex-wrap gap-1 mt-1">
+                @foreach(['present' => 'Present', 'off' => 'Off Duty', 'absent' => 'Absent', 'sick' => 'Sick', 'pass' => 'Pass', 'later' => 'Mark later'] as $k => $label)
+                    <input type="radio" class="btn-check" name="own_status" value="{{ $k }}" id="own-{{ $p }}-{{ $k }}" autocomplete="off" disabled>
+                    <label class="btn btn-sm py-0 px-2 {{ $k === 'present' ? 'btn-outline-success' : ($k === 'absent' ? 'btn-outline-danger' : 'btn-outline-secondary') }}" for="own-{{ $p }}-{{ $k }}">{{ $label }}</label>
+                @endforeach
+            </div>
+        </div>
+        @endunless
     </div>
 
     <div class="ot-step ot-step-last">

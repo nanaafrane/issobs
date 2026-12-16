@@ -6,6 +6,9 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreOvertimeRequest extends FormRequest
 {
+    /** What the O.T guard's own shift that day can be marked as, from the overtime page. */
+    public const OWN_STATUSES = ['present', 'absent', 'off', 'sick', 'pass'];
+
     public function authorize(): bool
     {
         return true;
@@ -37,6 +40,9 @@ class StoreOvertimeRequest extends FormRequest
             'type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Support\OvertimePay::TYPES))],
             'pay_by' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\OvertimePay::PAY_BY))],
             'pay_note' => 'nullable|string|max:255',
+
+            // His own shift that day, when it is not marked yet (App\Support\Attendance\OwnShift); later = leave it.
+            'own_status' => ['nullable', \Illuminate\Validation\Rule::in([...self::OWN_STATUSES, 'later'])],
         ];
     }
 
