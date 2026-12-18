@@ -387,6 +387,8 @@ Route::get('salary-payments/people', [PaymentRunController::class, 'people'])->n
 Route::get('salary-payments/export', [PaymentRunController::class, 'export'])->name('salary-payments.export');
 Route::post('salary-payments/runs', [PaymentRunController::class, 'start'])->name('salary-payments.start');
 Route::put('salary-payments/runs/{run}', [PaymentRunController::class, 'update'])->whereNumber('run')->name('salary-payments.update');
+Route::get('salary-payments/runs/{run}/replace', [PaymentRunController::class, 'replaceForm'])->whereNumber('run')->name('salary-payments.replace');
+Route::post('salary-payments/runs/{run}/replace', [PaymentRunController::class, 'replace'])->whereNumber('run')->name('salary-payments.replace.store');
 Route::post('salary-payments/runs/{run}/close', [PaymentRunController::class, 'close'])->whereNumber('run')->name('salary-payments.close');
 Route::post('salary-payments/differences', [PaymentRunController::class, 'payDifferences'])->name('salary-payments.differences');
 Route::get('salaries-month/data', [SalaryController::class, 'salariesMonthData'])->name('salaries.salariesMonthData');

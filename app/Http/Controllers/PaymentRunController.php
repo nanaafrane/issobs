@@ -103,6 +103,40 @@ class PaymentRunController extends Controller
         return back()->with('success', 'Closed ' . PaymentRuns::label($row) . '.' . $done . ' Fund salaries again to start the next payment.' . $next);
     }
 
+    /** A closed payment: take out a guard ticked by mistake and put in the one really paid. */
+    public function replaceForm(int $run)
+    {
+        abort_unless(\App\Support\SalaryReplacement::allowed(Auth::user()), 403, 'Only a Finance Manager can replace a guard in a payment.');
+        $row = DB::table('payment_runs')->find($run) ?? abort(404);
+
+        return view('salaries.payment_replace', [
+            'run' => $row,
+            'label' => PaymentRuns::label($row),
+            'problem' => \App\Support\SalaryReplacement::runProblem($row),
+            'outs' => \App\Support\SalaryReplacement::outCandidates($row),
+            'ins' => \App\Support\SalaryReplacement::inCandidates($row),
+            'done' => \App\Support\SalaryUnapproval::history((int) $row->id)->whereNotNull('replaced_by'),
+        ]);
+    }
+
+    public function replace(Request $request, int $run)
+    {
+        abort_unless(\App\Support\SalaryReplacement::allowed(Auth::user()), 403, 'Only a Finance Manager can replace a guard in a payment.');
+        $row = DB::table('payment_runs')->find($run) ?? abort(404);
+        $data = $request->validate([
+            'out_salary' => ['required', 'integer'],
+            'in_salary' => ['required', 'integer'],
+            'note' => ['nullable', 'string', 'max:' . \App\Support\SalaryUnapproval::MAX_NOTE],
+        ], ['out_salary.required' => 'Choose the guard paid by mistake.', 'in_salary.required' => 'Choose the guard who was really paid.']);
+        $r = \App\Support\SalaryReplacement::replace($row, (int) $data['out_salary'], (int) $data['in_salary'], (string) ($data['note'] ?? ''));
+        $diff = round($r['in_amount'] - $r['out_amount'], 2);
+
+        return redirect()->route('salary-payments.replace', $row->id)->with('success', ($r['out']->employee?->name ?? 'Salary ' . $r['out']->id)
+            . ' (GH₵ ' . number_format($r['out_amount'], 2) . ') taken out of ' . PaymentRuns::label($row) . ' and pending again; '
+            . ($r['in']->employee?->name ?? 'Salary ' . $r['in']->id) . ' (GH₵ ' . number_format($r['in_amount'], 2) . ') recorded as paid in it instead.'
+            . (abs($diff) >= 0.005 ? ' The payment paid GH₵ ' . number_format(abs($diff), 2) . ($diff > 0 ? ' more' : ' less') . '.' : ''));
+    }
+
     public function update(Request $request, int $run)
     {
         $this->authorizeManage();

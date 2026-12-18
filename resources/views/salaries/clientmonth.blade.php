@@ -85,18 +85,16 @@
                         <input type="hidden" name="action_type" id="salary_action_type" value="" />
                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                         @include('salaries._funds_bar', ['month' => $month, 'channel' => null])
-@php $payListMap = \App\Support\PayList::statusMap($salariesClients); @endphp
+@php $payListMap = \App\Support\PayList::statusMap($salariesClients); $unapproved = \App\Support\SalaryUnapproval::latest($salariesClients->where('payment_status', 'pending')->pluck('id')); @endphp
                        @if(\App\Support\PayList::canSave(Auth::user()))
                            <button class="btn btn-success" data-action="save" onclick="document.getElementById('salary_action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
                        @endif
                        @if(Auth::user()->canDo('payroll.pay'))
                         <div class="form-check form-check-inline">
-                            <button class="btn btn-danger m-4" data-action="hold" onclick="document.getElementById('salary_action_type').value='hold'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Hold') }}</button>                   
-
-
-                            <button class="btn btn-primary" data-action="unapprove" onclick="document.getElementById('salary_action_type').value='unapprove'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('UnApprove') }}</button>                   
+                            <button class="btn btn-danger m-4" data-action="hold" onclick="document.getElementById('salary_action_type').value='hold'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Hold') }}</button>
                         </div>
                         @endif
+                        @include('salaries._unapprove', ['actionField' => 'salary_action_type'])
                         <div class="card">
                             <h5 class="card-header"> Client Employee Salaries  </h5>
                             <div class="card-body"> 
@@ -174,7 +172,7 @@
                                             <td> {{ employee_no($salary->employee?->id) }} </td>
 
                                                     @if ($salary->payment_status == 'pending')
-                                                    <td>    <span class="badge bg-label-info"> {{ $salary->payment_status }} </span> <br> {{ $salary->status2 }} <br> {{$salary->approval_date?->format('F l d, Y')}} <br> {{  $salary->user2?->name }}  </td>
+                                                    <td>    <span class="badge bg-label-info"> {{ $salary->payment_status }} </span> <br> {{ $salary->status2 }} <br> {{$salary->approval_date?->format('F l d, Y')}} <br> {{  $salary->user2?->name }} {!! \App\Support\SalaryUnapproval::hint($unapproved[$salary->id] ?? null) !!} </td>
                                                     @elseif($salary->payment_status == 'hold')
                                                     <td> <span class="badge bg-label-warning"> {{ $salary->payment_status }} </span> </td>
                                                     @elseif($salary->payment_status == 'rejected')

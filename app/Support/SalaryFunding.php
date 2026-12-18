@@ -528,6 +528,58 @@ class SalaryFunding
     }
 
     /**
+     * Salary payments just taken out of CLOSED payments (after unsettle()): a closed payment
+     * holds no money, so what came free is not kept in it.
+     *  Reserving payment   the money is back on the account already: the line is released, as at close.
+     *  Paid out at funding the money is returned to the account(s) now, as close() does with "return".
+     */
+    public static function releaseClosed($rows, string $why): void
+    {
+        foreach (collect($rows)->groupBy('payment_run_id') as $runId => $mine) {
+            $run = DB::table('payment_runs')->find($runId);
+            if (! $run || $run->status !== 'closed') {
+                continue;
+            }
+            $lines = DB::table('payment_run_funds')->where('payment_run_id', $runId)->orderByDesc('id')->lockForUpdate()->get();
+            $released = 0.0;
+            if (self::isReserve($run)) {
+                foreach ($lines->where('reserve', true) as $f) {
+                    $free = round((float) $f->amount - (float) $f->used - (float) $f->returned, 2);
+                    if ($free > 0.004) {
+                        DB::table('payment_run_funds')->where('id', $f->id)->update(['returned' => round((float) $f->returned + $free, 2), 'updated_at' => now()]);
+                        $released += $free;
+                    }
+                }
+            } elseif ($lines->isNotEmpty()) {
+                $remaining = round($mine->sum('amount'), 2);
+                foreach ($lines->where('kind', 'fund') as $f) {
+                    $part = round(min($remaining, (float) $f->amount - (float) $f->returned), 2);
+                    if ($part <= 0) {
+                        continue;
+                    }
+                    if ($f->account_payment_id) {
+                        app(AccountBook::class)->refundPart(AccountPayment::findOrFail($f->account_payment_id), Bank::findOrFail($f->bank_id), $part, $why);
+                    } else {
+                        app(AccountBook::class)->adjust(Bank::findOrFail($f->bank_id), $part, $why);
+                    }
+                    DB::table('payment_run_funds')->where('id', $f->id)->update(['returned' => round((float) $f->returned + $part, 2), 'updated_at' => now()]);
+                    if ($f->expense_id) {
+                        Expense::whereKey($f->expense_id)->decrement('amount', $part);
+                    }
+                    $released += $part;
+                    $remaining = round($remaining - $part, 2);
+                }
+                if ($remaining > 0.004) {
+                    // Came from money carried in from an older payment: no account to return it to.
+                    throw ValidationException::withMessages(['salary' => 'GH₵ ' . number_format($remaining, 2) . ' of it came from money carried into '
+                        . PaymentRuns::label($run) . ', so it cannot be put back on an account automatically.']);
+                }
+            }
+            DB::table('payment_runs')->where('id', $runId)->update(['returned' => round((float) ($run->returned ?? 0) + $released, 2), 'updated_at' => now()]);
+        }
+    }
+
+    /**
      * What the bank channel needs, per staff bank: pending net salaries of the month for staff
      * paid into each bank, next to that bank account's balance and what is free of it.
      */
@@ -697,6 +749,11 @@ class SalaryFunding
         $released = round($sources->sum('amount'), 2);
         $paid = self::paid($run);
         $back = round($sources->sum('back'), 2);
+        // Taken out after closing: the bank statement still has them, so they do not count as a difference.
+        $unapproved = SalaryUnapproval::history((int) $run->id);
+        // A replacement put the system right with the bank (the statement had the other guard).
+        $afterClose = $unapproved->where('after_close', true)->whereNull('replaced_by');
+        $bankPaid = self::paid($run, 'bank') + (float) $afterClose->where('channel', 'bank')->sum('amount');
 
         return [
             'open' => $open, 'reserve' => $reserve, 'funded' => $lines->isNotEmpty(),
@@ -707,7 +764,8 @@ class SalaryFunding
             'pct' => $released > 0 ? min(100, round($paid / $released * 100)) : 0,
             'channels' => $channels,
             'bank_reported' => $run->bank_reported !== null ? round((float) $run->bank_reported, 2) : null,
-            'bank_diff' => $run->bank_reported !== null ? round((float) $run->bank_reported - self::paid($run, 'bank'), 2) : null,
+            'bank_diff' => $run->bank_reported !== null ? round((float) $run->bank_reported - $bankPaid, 2) : null,
+            'unapproved' => $unapproved, 'unapproved_after_close' => round((float) $afterClose->sum('amount'), 2),
         ];
     }
 

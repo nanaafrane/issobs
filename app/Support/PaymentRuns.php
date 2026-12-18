@@ -21,8 +21,9 @@ use Illuminate\Support\Facades\DB;
  *    What is OWED is always the salary's CURRENT net. So a net changed after payment (an
  *    edit, an attendance deduction, a re-upload) shows as a difference: owed when it went
  *    up, overpaid when it went down. Underpaid differences can be paid in a later run.
- *  - A payment in a CLOSED run is history: it cannot be unapproved / reversed away.
- *    One in the OPEN run can (a mistake corrected before the payment is closed).
+ *  - A salary payment can be taken out again (unapproved), also out of a CLOSED run: its money
+ *    goes back on the account today, the run stays closed and shows what was taken out
+ *    (SalaryUnapproval). A top-up in a closed run cannot be reversed.
  */
 class PaymentRuns
 {
@@ -164,32 +165,33 @@ class PaymentRuns
     }
 
     /**
-     * Take a salary's payment out again (unapprove). Allowed only while every payment row of
-     * that salary is in an OPEN run. Returns null when done, or the closed run blocking it.
+     * Take a salary's payment out again (unapprove), whether its run is open or closed: the
+     * money goes back on the account it came from. A closed run stays closed.
      */
-    public static function removeSalaryPayment(int $salaryId): ?object
+    public static function removeSalaryPayment(int $salaryId, string $why = 'Salary unapproved'): void
     {
-        return self::removePayments('salary_id', $salaryId);
+        self::removePayments('salary_id', $salaryId, $why, true);
     }
 
     public static function removeTopUpPayment(int $topUpId): ?object
     {
-        return self::removePayments('salary_top_up_id', $topUpId);
+        return self::removePayments('salary_top_up_id', $topUpId, 'Top-up reversed');
     }
 
-    private static function removePayments(string $column, int $id): ?object
+    private static function removePayments(string $column, int $id, string $why, bool $evenClosed = false): ?object
     {
-        $closed = DB::table('salary_payments')->join('payment_runs', 'payment_runs.id', '=', 'salary_payments.payment_run_id')
+        $closed = $evenClosed ? null : DB::table('salary_payments')->join('payment_runs', 'payment_runs.id', '=', 'salary_payments.payment_run_id')
             ->where("salary_payments.{$column}", $id)->where('payment_runs.status', 'closed')
             ->orderByDesc('payment_runs.number')->first(['payment_runs.*']);
         if ($closed) {
             return $closed;
         }
         // Money already paid out for these rows goes back on the account it came from.
-        DB::transaction(function () use ($column, $id) {
-            SalaryFunding::unsettle(DB::table('salary_payments')->where($column, $id)->get(),
-                $column === 'salary_top_up_id' ? 'Top-up reversed' : 'Salary unapproved');
+        DB::transaction(function () use ($column, $id, $why) {
+            $rows = DB::table('salary_payments')->where($column, $id)->get();
+            SalaryFunding::unsettle($rows, $why);
             DB::table('salary_payments')->where($column, $id)->delete();
+            SalaryFunding::releaseClosed($rows, $why);
         });
 
         return null;

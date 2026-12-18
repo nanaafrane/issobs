@@ -217,7 +217,12 @@ same permissions (`canDo('banking.reverse')`).
 
 * **payroll, invoices, attendance, users**: no role checks left.
   - Pay lists: saving `payroll.create`, confirming / going beyond the funds
-    `payroll.approve_ho`. Holds, top-ups, unapprove, payment runs: `payroll.pay`.
+    `payroll.approve_ho`. Holds, top-ups, payment runs: `payroll.pay`.
+    Unapproving an approved salary: the Finance Manager only (`config/access.php`
+    `salary_unapprovers`, plus `payroll.pay`), with a note, on the Bank, MoMo and Client salary pages, whether
+    the payment is open or closed (`App\Support\SalaryUnapproval`; kept in `salary_unapprovals`).
+    Replacing a guard ticked by mistake in a closed payment with the one really paid: the
+    same people, from the payment's card (`App\Support\SalaryReplacement`).
     Deleting unpaid salary lines: `payroll.edit` (there was no check). Salary uploads:
     `payroll.create` to check, `payroll.edit` to apply.
   - Salary figures (the `view-salaries` gate): `employees.view_pay` (it was "not a Manager").

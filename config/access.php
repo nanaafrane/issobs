@@ -52,6 +52,13 @@ return [
     'head_office_approvers' => ['Finance Manager'],
 
     /*
+     | Roles that may unapprove a guard's approved salary, with a note
+     | (App\Support\SalaryUnapproval). They need payroll "Pay out" as well. A role list on
+     | purpose, so granting "Pay out" to someone else does not let them unapprove.
+     */
+    'salary_unapprovers' => ['Finance Manager'],
+
+    /*
      | Roles that see every office in the reports, with the per-office breakdowns
      | (App\Support\Access\ReportScope). System users always do.
      */
@@ -107,6 +114,9 @@ return [
         \App\Http\Controllers\PaymentRunController::class . '@start' => 'pay',
         \App\Http\Controllers\PaymentRunController::class . '@update' => 'pay',
         \App\Http\Controllers\PaymentRunController::class . '@close' => 'pay',
+        // Replacing a guard paid by mistake in a closed payment: Finance Manager only (SalaryReplacement).
+        \App\Http\Controllers\PaymentRunController::class . '@replaceForm' => 'pay',
+        \App\Http\Controllers\PaymentRunController::class . '@replace' => 'pay',
         // Saving to a pay list is open to Accounts staff; confirming and approving it are
         // still checked inside PayListController (Finance Manager / Director).
         \App\Http\Controllers\PayListController::class . '@act' => ['create', 'edit', 'pay', 'approve_ho'],
@@ -161,7 +171,7 @@ return [
         \App\Http\Controllers\EmployeeController::class . '@employeesCashVerify' => 'approve_ho',
 
         // Payroll (switched over): the salaries page's one form posts delete, save to the pay
-        // list, hold and unapprove; each action checks its own permission in the controller.
+        // list, hold and unapprove (Finance Manager only); each action checks its own permission in the controller.
         \App\Http\Controllers\SalaryController::class . '@deleteMultiple' => ['create', 'edit', 'delete', 'pay'],
         // Checking an upload file is part of adding salaries (SalaryUpload::canUse).
         \App\Http\Controllers\SalaryUploadController::class . '@check' => 'create',

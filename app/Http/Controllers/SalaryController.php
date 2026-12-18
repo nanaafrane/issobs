@@ -1759,38 +1759,16 @@ class SalaryController extends Controller
         }
         elseif ($action === 'unapprove')
         {
-            if (! $isFinanceManager) {
-                return back()->with('error', 'You need "Pay out" (Payroll) to unapprove salaries.');
+            if (! \App\Support\SalaryUnapproval::allowed(Auth::user())) {
+                return back()->with('error', 'Only a Finance Manager can unapprove salaries.');
             }
-            $alreadyProcessed = [];
-            $blocked = [];
-            foreach (Salary::with('employee')->findOrFail($salaryIds) as $salary)
-            {
-                if ($salary->payment_status !== 'approved') {
-                    $alreadyProcessed[] = $salary->employee?->name . " with Salary ID: " . $salary->id;
-                    continue;
-                }
-                // Paid in a closed payment: that is history, it cannot be taken back here.
-                if ($run = \App\Support\PaymentRuns::removeSalaryPayment($salary->id)) {
-                    $blocked[] = $salary->employee?->name . ' (ID ' . $salary->id . ', ' . \App\Support\PaymentRuns::label($run) . ')';
-                    continue;
-                }
-                $salary->payment_status = 'pending';
-                $salary->approval_date = null;
-                $salary->user_id2 = Auth::id();
-                $salary->save();
+            $note = (string) $request->input('unapprove_note');
+            if ($problem = \App\Support\SalaryUnapproval::noteProblem($note)) {
+                return back()->withInput()->with('error', $problem);
             }
-            $messages = [];
-            if ($blocked) {
-                $messages[] = 'Paid in a closed payment, so not unapproved: ' . implode(', ', $blocked) . '.';
-            }
-            if ($alreadyProcessed) {
-                $messages[] = 'Not approved, so skipped: ' . implode(', ', $alreadyProcessed) . '.';
-            }
-            if ($messages) {
-                return back()->with('error', implode(' ', $messages) . ' The remaining have been unapproved.');
-            }
-            return back()->with('success', 'Unapproved salaries with IDs: ' . implode(', ', $salaryIds));
+            [$level, $message] = \App\Support\SalaryUnapproval::message(\App\Support\SalaryUnapproval::run($salaryIds, $note));
+
+            return back()->with($level, $message);
         }
         elseif ($action === 'hold')
             {

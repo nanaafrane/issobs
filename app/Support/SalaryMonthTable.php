@@ -34,6 +34,8 @@ class SalaryMonthTable
     public static function build(Collection $salaries, bool $bank, Collection $categories, array $clientPayments): array
     {
         $payList = PayList::statusMap($salaries);
+        // Unapproved and waiting again: the note shows in the STATUS column.
+        $unapproved = SalaryUnapproval::latest($salaries->where('payment_status', 'pending')->pluck('id'));
         $shiftInfo = SalaryShifts::forSalaries($salaries);
         $catNames = $categories->groupBy('client_id')->map(fn ($c) => $c->pluck('name')->implode(' '));
         $levels = ['normal', 'priority', 'urgent'];
@@ -46,14 +48,15 @@ class SalaryMonthTable
             return $bank ? strtoupper((string) $name) : (string) $name;
         };
 
-        $rows = $salaries->values()->map(function ($s) use ($bank, $payList, $shiftInfo, $catNames, $levels, $invOrder, $clientPayments, $client) {
+        $rows = $salaries->values()->map(function ($s) use ($bank, $payList, $unapproved, $shiftInfo, $catNames, $levels, $invOrder, $clientPayments, $client) {
             $si = $shiftInfo[$s->id] ?? [];
             $inv = $clientPayments[$s->client_id] ?? null;
             $level = (int) $s->pay_priority;
             $text = [
                 2 => 'pay-' . ($levels[$level] ?? 'normal'),
                 3 => employee_no($s->employee?->id),
-                4 => trim($s->payment_status . ' ' . $s->status2 . ' ' . $s->approval_date?->format('F l d, Y') . ' ' . $s->user2?->name),
+                4 => trim($s->payment_status . ' ' . $s->status2 . ' ' . $s->approval_date?->format('F l d, Y') . ' ' . $s->user2?->name
+                    . (isset($unapproved[$s->id]) ? ' ' . $unapproved[$s->id]->note : '')),
                 5 => (string) ($catNames[$s->client_id] ?? ''),
                 6 => strtoupper((string) $s->employee?->name),
                 7 => ServerTable::text(SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null)),
@@ -105,7 +108,7 @@ class SalaryMonthTable
             ];
         });
 
-        $cells = function (array $row, int $number) use ($bank, $byId, $shiftInfo, $clientPayments, $catNames, $client) {
+        $cells = function (array $row, int $number) use ($bank, $byId, $unapproved, $shiftInfo, $clientPayments, $catNames, $client) {
             $s = $byId[$row['id']];
             $m = $row['meta'];
             $si = $shiftInfo[$s->id] ?? [];
@@ -120,7 +123,8 @@ class SalaryMonthTable
                 (string) $number,
                 PayPriority::badge($s->pay_priority, $s->pay_priority_reason),
                 e(employee_no($s->employee?->id)),
-                '<span class="badge ' . $badge . '">' . e($s->payment_status) . '</span> <br> ' . e($s->status2) . ' <br> ' . e($s->approval_date?->format('F l d, Y')) . ' <br> ' . e($s->user2?->name),
+                '<span class="badge ' . $badge . '">' . e($s->payment_status) . '</span> <br> ' . e($s->status2) . ' <br> ' . e($s->approval_date?->format('F l d, Y')) . ' <br> ' . e($s->user2?->name)
+                    . SalaryUnapproval::hint($unapproved[$s->id] ?? null),
                 e($catNames[$s->client_id] ?? ''),
                 e(strtoupper((string) $s->employee?->name)),
                 SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null),

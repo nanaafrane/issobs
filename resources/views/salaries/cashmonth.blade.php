@@ -70,14 +70,7 @@
                         @if(\App\Support\PayList::canSave(Auth::user()))
                             <button class="btn btn-success" data-action="save" onclick="document.getElementById('salary_action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
                         @endif
-                        @if(Auth::user()->canDo('payroll.pay'))
-                        <div class="form-check form-check-inline">
-                        </div>
-
-                        <div class="form-check form-check-inline">
-                            <button class="btn btn-primary" data-action="unapprove" onclick="document.getElementById('salary_action_type').value='unapprove'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('UnApprove') }}</button>                   
-                        </div>
-                        @endif
+                        @include('salaries._unapprove', ['actionField' => 'salary_action_type'])
                         <div class="card">
                             <h5 class="card-header"> Salaries Paid via Cash  </h5>
                             <div class="card-body"> 

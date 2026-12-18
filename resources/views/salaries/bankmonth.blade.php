@@ -76,9 +76,7 @@
                                  @if(\App\Support\PayList::canSave(Auth::user()))
                                      <button class="btn btn-success" data-action="save" onclick="document.getElementById('action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
                                  @endif
-                                 @if(Auth::user()->canDo('payroll.pay'))
-                                <button class="btn btn-primary" data-loading="true" onclick="document.getElementById('action_type').value='unapprove'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('UnApprove') }}</button>                   
-                                @endif
+                                 @include('salaries._unapprove', ['actionField' => 'action_type'])
                                 <a href="/exportBank/{{ $month }}/{{ $bank->id }}" class="btn btn-dark m-4" > <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Excel Bank Download') }}</a>                   
                             </div>
 

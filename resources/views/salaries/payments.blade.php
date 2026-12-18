@@ -303,7 +303,7 @@
                                   @if($cd['open'])
                                       <div><div class="lbl">Left to pay from</div><div class="val {{ $cd['left'] < 0 ? 'neg' : '' }}">{{ $money($cd['left']) }}</div><div class="sub">{{ $cd['left'] < 0 ? 'approved beyond the funds' : 'still reserved' }}</div></div>
                                   @else
-                                      <div><div class="lbl">{{ $cd['reserve'] ? 'Released back' : 'Returned' }}</div><div class="val">{{ $money($cd['back']) }}</div><div class="sub">{{ $cd['reserve'] ? 'never left the account' : 'to the accounts' }}</div></div>
+                                      <div><div class="lbl">{{ $cd['reserve'] ? 'Released back' : 'Returned' }}</div><div class="val">{{ $money($cd['back']) }}</div><div class="sub">{{ $cd['unapproved_after_close'] > 0 ? 'incl. ' . $money($cd['unapproved_after_close']) . ' unapproved after closing' : ($cd['reserve'] ? 'never left the account' : 'to the accounts') }}</div></div>
                                   @endif
                                   @if($cd['carried_out'] > 0)
                                       <div><div class="lbl">Carried on</div><div class="val">{{ $money($cd['carried_out']) }}</div><div class="sub">to the next payment</div></div>
@@ -363,11 +363,35 @@
                               @if($run->notes || $run->bank_note)
                                   <div class="small text-muted mt-2"><i class="bx bx-note"></i> {{ $run->notes }}{{ $run->notes && $run->bank_note ? ' · ' : '' }}{{ $run->bank_note }}</div>
                               @endif
+                              {{-- Guards a Finance Manager unapproved from this payment (App\Support\SalaryUnapproval) --}}
+                              @if($cd['unapproved']->isNotEmpty())
+                                  <details class="small mt-2">
+                                      <summary>Unapproved: {{ $cd['unapproved']->count() }} · GH₵ {{ $money($cd['unapproved']->sum('amount')) }}</summary>
+                                      <div class="table-responsive"><table class="table table-sm mb-0">
+                                          <thead><tr><th>Guard</th><th class="num">Amount</th><th>Note</th><th>Unapproved by</th><th>Was approved by</th></tr></thead>
+                                          <tbody>
+                                          @foreach($cd['unapproved'] as $u)
+                                              <tr>
+                                                  <td>{{ $u->employee_name ?? 'Salary ' . $u->salary_id }} <span class="text-muted">{{ employee_no($u->employee_id) }}</span>
+                                                      @if($u->replaced_by)<div class="text-muted">replaced by {{ $u->replaced_name }} {{ employee_no($u->replaced_employee_id) }} ({{ $money($u->replaced_amount) }})</div>@endif</td>
+                                                  <td class="num">{{ $money($u->amount) }}</td>
+                                                  <td class="text-wrap">{{ $u->note }}</td>
+                                                  <td>{{ $u->by_name }} · {{ \Carbon\Carbon::parse($u->created_at)->format('d M Y H:i') }}{{ $u->after_close ? ' · after closing' : '' }}</td>
+                                                  <td>{{ $u->approver_name }}{{ $u->approved_on ? ' · ' . \Carbon\Carbon::parse($u->approved_on)->format('d M Y') : '' }}</td>
+                                              </tr>
+                                          @endforeach
+                                          </tbody>
+                                      </table></div>
+                                  </details>
+                              @endif
                               <div class="pc-actions">
                               @php $plN = \App\Support\PayList::listed($run); @endphp
                               <a href="{{ route('pay-list.show', $run->id) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-list-ul"></i> Pay list · {{ $plN['saved']['n'] }} saved · {{ $plN['confirmed']['n'] }} confirmed</a>
                               @if($canManage)
                                       <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#spEdit{{ $run->id }}"><i class="bx bx-edit"></i> Edit</button>
+                                      @if($run->status !== 'open' && $cd['reserve'] && \App\Support\SalaryReplacement::allowed(Auth::user()))
+                                          <a href="{{ route('salary-payments.replace', $run->id) }}" class="btn btn-sm btn-outline-warning"><i class="bx bx-transfer"></i> Replace a guard</a>
+                                      @endif
                                       @if($run->status === 'open')
                                           <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#spClose{{ $run->id }}"><i class="bx bx-lock"></i> Close payment</button>
                                       @endif
@@ -376,7 +400,7 @@
                               @if($canManage)
                                   @if($run->status === 'open')
                                       <form method="POST" action="{{ route('salary-payments.close', $run->id) }}" class="collapse mt-2 border rounded p-2 pc-form" id="spClose{{ $run->id }}"
-                                            onsubmit="return confirm('Close Payment {{ $run->number }}? What it paid can no longer be unapproved.')">
+                                            onsubmit="return confirm('Close Payment {{ $run->number }}?')">
                                           @csrf
                                           @if($reserve)
                                               @if($fLeft > 0.004)
