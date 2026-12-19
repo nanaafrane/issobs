@@ -269,17 +269,30 @@ class ReceiptSalaries
     }
 
     /**
-     * Share the salaries over the ticked invoices, oldest first, within what each still owes
-     * after WHT, VAT and other deductions. Adds 'salary' to each line and to its 'deduction'.
+     * Put the salaries on the ticked invoices, oldest first. The receipt form writes them into
+     * each invoice's Deduction, so they are first taken out of the deductions sent (no double
+     * count); anything not covered there is added to the deduction, within what the invoice still
+     * owes after WHT and VAT. Adds 'salary' to each line ('deduction' stays the whole deduction).
      */
     public static function spread(array $lines, float $total): array
     {
         $left = round($total, 2);
+        // 1. Within the deductions entered.
         foreach ($lines as &$line) {
+            $take = min(round((float) ($line['deduction'] ?? 0), 2), $left);
+            $line['salary'] = $take;
+            $left = round($left - $take, 2);
+        }
+        unset($line);
+        // 2. The rest on top of the deductions, within what each invoice still owes.
+        foreach ($lines as &$line) {
+            if ($left <= 0) {
+                break;
+            }
             $credits = round((float) ($line['wht'] ?? 0) + (float) ($line['vat7'] ?? 0) + (float) ($line['deduction'] ?? 0), 2);
             $room = max(0.0, round((float) $line['outstanding'] - $credits, 2));
             $take = min($room, $left);
-            $line['salary'] = $take;
+            $line['salary'] = round($line['salary'] + $take, 2);
             $line['deduction'] = round((float) ($line['deduction'] ?? 0) + $take, 2);
             $left = round($left - $take, 2);
         }

@@ -102,8 +102,9 @@ class MultiInvoiceReceiptController extends Controller
             'applied' => (float) $a->amount_applied,
             'wht' => (float) $a->wht_amount,
             'vat7' => (float) $a->vat7_amount,
-            // Salaries the client paid are shown under "Pay salary", not as a deduction.
-            'deduction' => round((float) $a->deduction_amount - (float) $a->salary_amount, 2),
+            // The whole deduction, salaries the client paid included (they show in it); 'salary' is that part.
+            'deduction' => (float) $a->deduction_amount,
+            'salary' => (float) $a->salary_amount,
         ])->all();
         // A receipt from before allocations existed: its one invoice with the receipt's own figures.
         if (! $prefill && $receipt->invoice_id && $creditLines->isEmpty()) {
@@ -111,7 +112,8 @@ class MultiInvoiceReceiptController extends Controller
                 'applied' => null,
                 'wht' => (float) $receipt->wht_amount,
                 'vat7' => (float) $receipt->vat7_value,
-                'deduction' => round((float) $receipt->dAmount - (float) $receipt->salary_amount, 2),
+                'deduction' => (float) $receipt->dAmount,
+                'salary' => (float) $receipt->salary_amount,
             ];
         }
 

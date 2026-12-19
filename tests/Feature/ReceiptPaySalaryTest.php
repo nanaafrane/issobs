@@ -245,4 +245,36 @@ class ReceiptPaySalaryTest extends TestCase
         $this->assertNotContains('Salaries', $labels->all());
         $this->assertStringNotContainsString('Salary Summary', file_get_contents(resource_path('views/salaries/salariesmonth.blade.php')));
     }
+
+    public function test_salaries_written_into_the_deduction_are_not_counted_twice(): void
+    {
+        $a = $this->salary($this->guard(), 1500);
+        $inv = $this->invoice(10000);
+        // The form puts the salaries in the Deduction: 500 penalty + 1,500 salaries = 2,000.
+        $this->actingAs($this->fm)->post(route('receipt.multi.store'), $this->form($inv, ["s$a" => null],
+            ['cash_amount' => 8000, 'invoices' => [$inv => ['selected' => '1', 'deduction' => 2000]], 'description' => 'Late posting penalty']))
+            ->assertSessionHasNoErrors();
+        $receipt = Receipt::latest('id')->first();
+        $this->assertEquals(2000, (float) $receipt->dAmount);
+        $this->assertEquals(1500, (float) $receipt->salary_amount);
+        $this->assertSame('completed', DB::table('invoices')->where('id', $inv)->value('status'));
+
+        // The edit screen shows the whole deduction with the salaries in it, and the payment as saved.
+        $html = $this->get(route('receipt.multi.edit', $receipt->id))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/name="invoices\['.$inv.'\]\[deduction\]" value="2000.00"/', $html);
+        $this->assertMatchesRegularExpression('/data-sal="1500"/', $html);
+    }
+
+    public function test_the_edit_screen_shows_the_payment_of_an_older_receipt(): void
+    {
+        foreach (['cash', 'momo', 'cheque', 'transfer', 'other payments'] as $m) {
+            DB::table('receipt_mode')->insert(['name' => $m]);
+        }
+        $inv = $this->invoice(3000);
+        $id = DB::table('receipts')->insertGetId(['client_id' => $this->client->id, 'invoice_id' => $inv, 'mode' => 'Cash', 'cash_amount' => 3000,
+            'from' => 'Acme', 'receipt_month' => '2026-11-20', 'total' => 3000, 'status' => 'completed', 'created_at' => now(), 'updated_at' => now()]);
+        $html = $this->actingAs($this->fm)->get(route('receipt.multi.edit', $id))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="mode_cash" class="form-check-input mi-mode" value="cash"\s+checked/', $html);
+        $this->assertStringContainsString('value="3000"', $html);
+    }
 }

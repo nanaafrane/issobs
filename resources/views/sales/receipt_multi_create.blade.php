@@ -165,8 +165,7 @@
                                         <th class="text-end">Outstanding</th>
                                         <th class="text-end">WHT</th>
                                         <th class="text-end">7% VAT</th>
-                                        <th class="text-end">Deduction</th>
-                                        <th class="text-end ps-col" title="Salaries the client paid guards (Pay salary below), shared over the ticked invoices oldest first">Salaries</th>
+                                        <th class="text-end" title="Other deductions, plus the salaries the client paid guards (Pay salary below)">Deduction</th>
                                         <th class="text-end">Amount applied</th>
                                         <th class="text-end">Left to pay</th>
                                     </tr>
@@ -191,7 +190,8 @@
                                             data-id="{{ $inv->id }}"
                                             data-outstanding="{{ $outstanding }}"
                                             data-wht="{{ $whtDefault }}"
-                                            data-vat="{{ $vatDefault }}">
+                                            data-vat="{{ $vatDefault }}"
+                                            data-sal="{{ (float) ($pre['salary'] ?? 0) }}">
                                             <td><input type="checkbox" class="form-check-input mi-pick" name="invoices[{{ $inv->id }}][selected]" value="1" {{ $checked ? 'checked' : '' }}></td>
                                             <td><strong>{{ invoice_no($inv->id) }}</strong>@if($inv->isOpening() && $inv->legacy_number)<br><span class="small text-muted">old {{ $inv->legacy_number }}</span>@endif<br>
                                                 @if($editing && isset($prefill[$inv->id]))<span class="badge bg-label-primary">on this receipt</span>
@@ -204,8 +204,8 @@
                                                 @if((float) $inv->wht_taken > 0) title="GH₵{{ number_format($inv->wht_taken, 2) }} WHT already withheld on this invoice" @endif></td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-vat" name="invoices[{{ $inv->id }}][vat7]" value="{{ old($key . '.vat7', $amt($pre['vat7'] ?? 0)) }}" placeholder="0.00"
                                                 @if((float) $inv->vat_taken > 0) title="GH₵{{ number_format($inv->vat_taken, 2) }} VAT already withheld on this invoice" @endif></td>
-                                            <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-ded" name="invoices[{{ $inv->id }}][deduction]" value="{{ old($key . '.deduction', $amt($pre['deduction'] ?? 0)) }}" placeholder="0.00"></td>
-                                            <td class="text-end mi-num mi-sal ps-col">–</td>
+                                            <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-ded" name="invoices[{{ $inv->id }}][deduction]" value="{{ old($key . '.deduction', $amt($pre['deduction'] ?? 0)) }}" placeholder="0.00">
+                                                <div class="small text-end text-info mi-sal-line" style="display:none">incl. salaries <span class="mi-sal">0.00</span></div></td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-applied" name="invoices[{{ $inv->id }}][applied]" value="{{ old($key . '.applied', isset($pre['applied']) ? number_format((float) $pre['applied'], 2, '.', '') : null) }}" placeholder="auto"></td>
                                             <td class="text-end mi-num mi-remaining">{{ number_format($outstanding, 2) }}</td>
                                         </tr>
@@ -280,12 +280,24 @@
                             <label class="form-label d-block">MODE <small class="text-muted">(tick one or more)</small></label>
                             @php
                                 $modeInputId = fn ($name) => 'mode_' . str_replace(' ', '_', strtolower($name));
-                                $selectedModes = old('mode', $editing ? array_values((array) $editing->mode) : []);
+                                // Editing: the modes saved on the receipt (older receipts may have them in another case,
+                                // or not as a list), and any mode that has an amount on it.
+                                $editingModes = [];
+                                if ($editing) {
+                                    $rawMode = $editing->mode ?? json_decode((string) $editing->getRawOriginal('mode'), true) ?? $editing->getRawOriginal('mode');
+                                    $editingModes = is_array($rawMode) ? $rawMode : preg_split('/\s*,\s*/', (string) $rawMode, -1, PREG_SPLIT_NO_EMPTY);
+                                    foreach (['cash' => 'cash_amount', 'momo' => 'momo_amount', 'cheque' => 'cheque_amount', 'transfer' => 'transfer_amount', 'other payments' => 'other_payment_amnt'] as $mk => $mf) {
+                                        if ((float) $editing->{$mf} > 0) {
+                                            $editingModes[] = $mk;
+                                        }
+                                    }
+                                }
+                                $selectedModes = array_map(fn ($v) => strtolower(trim((string) $v)), (array) old('mode', $editingModes));
                             @endphp
                             <div class="d-flex flex-wrap gap-4 mb-3">
                                 @foreach ($mode as $m)
                                     <div class="form-check">
-                                        <input type="checkbox" name="mode[]" id="{{ $modeInputId($m->name) }}" class="form-check-input mi-mode" value="{{ $m->name }}" {{ in_array($m->name, $selectedModes) ? 'checked' : '' }}>
+                                        <input type="checkbox" name="mode[]" id="{{ $modeInputId($m->name) }}" class="form-check-input mi-mode" value="{{ $m->name }}" {{ in_array(strtolower(trim($m->name)), $selectedModes, true) ? 'checked' : '' }}>
                                         <label class="form-check-label" for="{{ $modeInputId($m->name) }}">{{ $m->name }}</label>
                                     </div>
                                 @endforeach
@@ -590,9 +602,12 @@
             let pool = Math.max(0, r2(money - reserved - explicit));
 
             let applied = 0, credits = 0, settled = 0, picked = 0, paid = 0;
-            // Salaries the client paid: a deduction on the ticked invoices, oldest first (ReceiptSalaries::spread).
+            // Salaries the client paid go into the Deduction of the ticked invoices, oldest first, on top
+            // of any other deduction typed there (ReceiptSalaries::spread). Each row remembers the salaries
+            // it holds (data-sal) so the other deduction is what is typed less those.
             const salaries = salaryTotal();
             let salaryPool = salaries;
+            const psReadyNow = psReady();
             rows.forEach(tr => {
                 const $tr = $(tr);
                 const on = $tr.find('.mi-pick').is(':checked');
@@ -602,16 +617,26 @@
 
                 if (!on) {
                     $tr.find('.mi-remaining').text(fmt(outstanding));
-                    $tr.find('.mi-sal').text('–');
+                    $tr.data('sal', 0);
+                    $tr.find('.mi-sal-line').hide();
                     $tr.removeClass('mi-paid');
                     return;
                 }
                 picked++;
-                const c0 = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()) + r2($tr.find('.mi-ded').val()));
-                const sal = Math.min(Math.max(0, r2(outstanding - c0)), salaryPool);
-                salaryPool = r2(salaryPool - sal);
-                $tr.find('.mi-sal').text(sal ? fmt(sal) : '–');
-                const c = r2(c0 + sal);
+                const $ded = $tr.find('.mi-ded');
+                if (psReadyNow) {
+                    const held = r2($tr.data('sal'));
+                    const other = Math.max(0, r2(r2($ded.val()) - held));
+                    const room = Math.max(0, r2(outstanding - r2($tr.find('.mi-wht').val()) - r2($tr.find('.mi-vat').val()) - other));
+                    const sal = Math.min(room, salaryPool);
+                    salaryPool = r2(salaryPool - sal);
+                    if (sal !== held) $ded.val(r2(other + sal) > 0 ? r2(other + sal).toFixed(2) : '');
+                    $tr.data('sal', sal);
+                }
+                const sal = r2($tr.data('sal'));
+                $tr.find('.mi-sal').text(fmt(sal));
+                $tr.find('.mi-sal-line').toggle(sal > 0);
+                const c = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()) + r2($ded.val()));
                 const $applied = $tr.find('.mi-applied');
                 let a;
                 if ($applied.data('typed')) {
@@ -641,6 +666,11 @@
             $('#overBox').toggle(unapplied < -0.009);
             $('.ps-sum').toggle(salaries > 0);
             $('#sumSalaries').text(fmt(salaries));
+            // The deduction description says what it is when it is only salaries.
+            const $desc = $('#description');
+            if (salaries > 0 && !$desc.val()) { $desc.val('Salaries paid by client').data('auto', true); }
+            else if (salaries <= 0 && $desc.data('auto')) { $desc.val('').data('auto', false); }
+            if (!psReadyNow) salaryPool = 0;
             $('#psOver').toggle(salaryPool > 0.009).text(salaryPool > 0.009
                 ? 'The salaries (' + fmt(salaries) + ') are ' + fmt(salaryPool) + ' more than the ticked invoice(s) still owe. Tick the invoice(s) the client deducted them from.' : '');
         }
@@ -653,6 +683,10 @@
         let psOld = {!! json_encode(session()->hasOldInput() ? ['pick' => (array) old('pay_salary.pick', []), 'amount' => (array) old('pay_salary.amount', [])] : null) !!};
         const esc = t => $('<div>').text(t ?? '').html();
 
+        // Salaries are written into the deductions only once the guard list is loaded (or Pay salary is
+        // off), so a receipt being edited keeps its saved deductions while the list loads.
+        var psLoaded = false;
+        function psReady() { return !$('#paySalaryOn').is(':checked') || psLoaded; }
         function salaryTotal() {
             if (!$('#paySalaryOn').is(':checked')) return 0;
             let t = 0;
@@ -662,7 +696,6 @@
         function psSync() {
             const on = $('#paySalaryOn').is(':checked');
             $('.ps-body').each(function () { this.style.setProperty('display', on ? '' : 'none', on ? '' : 'important'); });
-            $('.ps-col').toggle(on);
             $('.ps-pick, .ps-amount').prop('disabled', !on);
             $('#paySalaryMonth').prop('disabled', !on);
             if (on) $('.ps-pick').each(function () { $(this).closest('tr').find('.ps-amount').prop('disabled', !this.checked); });
@@ -674,11 +707,12 @@
         }
         function psLoad() {
             if (!$('#paySalaryOn').is(':checked')) { psSync(); recalc(); return; }
+            psLoaded = false;
             $('#psRows').html('<tr><td colspan="5" class="text-muted small">Loading guards…</td></tr>');
             $.getJSON(psUrl, { client_id: psClient, month: $('#paySalaryMonth').val(), receipt_id: psReceipt || undefined }).done(function (d) {
                 if (!d.guards.length) {
                     $('#psRows').html('<tr><td colspan="5" class="text-muted small">No guard was posted at this client in ' + esc(d.label) + '.</td></tr>');
-                    psSync(); recalc(); return;
+                    psLoaded = true; psSync(); recalc(); return;
                 }
                 let h = '', shift = null;
                 d.guards.forEach(g => {
@@ -701,7 +735,7 @@
                 });
                 $('#psRows').html(h);
                 psOld = null;      // only the first list after an error
-                psSync(); recalc();
+                psLoaded = true; psSync(); recalc();
             }).fail(function () {
                 $('#psRows').html('<tr><td colspan="5" class="text-danger small">Could not load the guards. Check your connection and switch Pay salary off and on again.</td></tr>');
             });
@@ -711,6 +745,7 @@
         $(document).on('change', '.ps-pick', function () { psSync(); recalc(); });
         $(document).on('input', '.ps-amount', function () { psSync(); recalc(); });
         $('#psAll').on('change', function () { $('.ps-pick').prop('checked', this.checked); psSync(); recalc(); });
+        $('#description').on('input', function () { $(this).data('auto', false); });
         psSync();
         if ($('#paySalaryOn').is(':checked')) psLoad();
 
@@ -725,6 +760,7 @@
                 if ($('#applyVat').is(':checked') && !$tr.find('.mi-vat').val()) $tr.find('.mi-vat').val(r2($tr.data('vat')).toFixed(2));
             } else {
                 $tr.find('input[type=number]').val('').data('typed', false);
+                $tr.data('sal', 0);
             }
             recalc();
         });
