@@ -165,9 +165,9 @@
                                         <th class="text-end">Outstanding</th>
                                         <th class="text-end">WHT</th>
                                         <th class="text-end">7% VAT</th>
-                                        <th class="text-end">Deduction <span class="fw-normal text-muted d-block small">incl. salaries paid by client</span></th>
+                                        <th class="text-end">Deduction</th>
+                                        <th class="text-end ps-col" title="Salaries the client paid guards (Pay salary below), shared over the ticked invoices oldest first">Salaries</th>
                                         <th class="text-end">Amount applied</th>
-                                        <th class="text-end" title="What is still to be received on this invoice after WHT, VAT, deductions and salaries paid by the client">To receive</th>
                                         <th class="text-end">Left to pay</th>
                                     </tr>
                                 </thead>
@@ -204,10 +204,9 @@
                                                 @if((float) $inv->wht_taken > 0) title="GH₵{{ number_format($inv->wht_taken, 2) }} WHT already withheld on this invoice" @endif></td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-vat" name="invoices[{{ $inv->id }}][vat7]" value="{{ old($key . '.vat7', $amt($pre['vat7'] ?? 0)) }}" placeholder="0.00"
                                                 @if((float) $inv->vat_taken > 0) title="GH₵{{ number_format($inv->vat_taken, 2) }} VAT already withheld on this invoice" @endif></td>
-                                            <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-ded" name="invoices[{{ $inv->id }}][deduction]" value="{{ old($key . '.deduction', $amt($pre['deduction'] ?? 0)) }}" placeholder="0.00">
-                                                <div class="small text-end mi-sal-line" style="display:none" title="Salaries the client paid guards (Pay salary below): deducted from this invoice">+ salaries <strong class="mi-sal">0.00</strong></div></td>
+                                            <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-ded" name="invoices[{{ $inv->id }}][deduction]" value="{{ old($key . '.deduction', $amt($pre['deduction'] ?? 0)) }}" placeholder="0.00"></td>
+                                            <td class="text-end mi-num mi-sal ps-col">–</td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-applied" name="invoices[{{ $inv->id }}][applied]" value="{{ old($key . '.applied', isset($pre['applied']) ? number_format((float) $pre['applied'], 2, '.', '') : null) }}" placeholder="auto"></td>
-                                            <td class="text-end mi-num mi-expect">{{ number_format($outstanding, 2) }}</td>
                                             <td class="text-end mi-num mi-remaining">{{ number_format($outstanding, 2) }}</td>
                                         </tr>
                                     @endforeach
@@ -253,7 +252,7 @@
                                         <th>Guard</th><th>Salary</th><th class="text-end">Net salary</th><th class="text-end">Paid by client</th>
                                     </tr></thead>
                                     <tbody id="psRows"><tr><td colspan="5" class="text-muted small">Loading guards…</td></tr></tbody>
-                                    <tfoot><tr><th colspan="4" class="text-end">Salaries paid by the client <span class="fw-normal text-muted" id="psCount"></span> <span class="d-block fw-normal small text-muted">deducted from the ticked invoice(s): less money to receive</span></th><th class="text-end mi-num" id="psTotal">0.00</th></tr></tfoot>
+                                    <tfoot><tr><th colspan="4" class="text-end">Salaries paid by the client <span class="fw-normal text-muted" id="psCount"></span></th><th class="text-end mi-num" id="psTotal">0.00</th></tr></tfoot>
                                 </table>
                             </div>
                             <div class="alert alert-danger m-3 py-2 small" id="psOver" style="display:none"></div>
@@ -433,12 +432,10 @@
                                 <h5 class="mb-1">{{ $client->business_name ?: $client->name }}</h5>
                                 <p class="text-muted small mb-3">{{ $client->name }} · {{ $client->phone_number }} · {{ $client->field?->name }}</p>
                                 <dl>
-                                    <dt>Expected to receive <span class="d-block small">invoices less WHT, VAT, deductions and salaries paid by client</span></dt><dd class="mi-num mi-big text-primary" id="sumExpected">0.00</dd>
                                     <dt>Money received</dt><dd class="mi-num mi-big" id="sumMoney">0.00</dd>
-                                    <dt></dt><dd class="small" id="sumStatus"></dd>
                                     <dt>Applied to invoices</dt><dd class="mi-num" id="sumApplied">0.00</dd>
                                     <dt>WHT + VAT + deductions</dt><dd class="mi-num" id="sumCredits">0.00</dd>
-                                    <dt class="ps-sum" style="display:none">&nbsp;incl. salaries paid by client</dt><dd class="mi-num ps-sum text-info" id="sumSalaries" style="display:none">0.00</dd>
+                                    <dt class="ps-sum" style="display:none">&nbsp;incl. salaries paid by client</dt><dd class="mi-num ps-sum mi-sal" id="sumSalaries" style="display:none">0.00</dd>
                                     <dt>Total settled on invoices</dt><dd class="mi-num"><strong id="sumSettled">0.00</strong></dd>
                                     <dt>Invoices ticked / fully paid</dt><dd class="mi-num" id="sumCount">0 / 0</dd>
                                 </dl>
@@ -596,7 +593,6 @@
             // Salaries the client paid: a deduction on the ticked invoices, oldest first (ReceiptSalaries::spread).
             const salaries = salaryTotal();
             let salaryPool = salaries;
-            let expected = 0;
             rows.forEach(tr => {
                 const $tr = $(tr);
                 const on = $tr.find('.mi-pick').is(':checked');
@@ -605,8 +601,8 @@
                 $tr.find('input[type=number]').prop('disabled', !on);
 
                 if (!on) {
-                    $tr.find('.mi-remaining, .mi-expect').text(fmt(outstanding));
-                    $tr.find('.mi-sal-line').hide();
+                    $tr.find('.mi-remaining').text(fmt(outstanding));
+                    $tr.find('.mi-sal').text('–');
                     $tr.removeClass('mi-paid');
                     return;
                 }
@@ -614,12 +610,8 @@
                 const c0 = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()) + r2($tr.find('.mi-ded').val()));
                 const sal = Math.min(Math.max(0, r2(outstanding - c0)), salaryPool);
                 salaryPool = r2(salaryPool - sal);
-                $tr.find('.mi-sal').text(fmt(sal));
-                $tr.find('.mi-sal-line').toggle(sal > 0);
+                $tr.find('.mi-sal').text(sal ? fmt(sal) : '–');
                 const c = r2(c0 + sal);
-                const toReceive = Math.max(0, r2(outstanding - c));
-                $tr.find('.mi-expect').text(fmt(toReceive));
-                expected = r2(expected + toReceive);
                 const $applied = $tr.find('.mi-applied');
                 let a;
                 if ($applied.data('typed')) {
@@ -647,12 +639,6 @@
             $('#sumUnapplied').text(fmt(Math.max(0, unapplied)));
             $('#creditBox').toggle(unapplied > 0.009 || ($('.mi-row').length === 0 && money > 0));
             $('#overBox').toggle(unapplied < -0.009);
-            $('#sumExpected').text(fmt(expected));
-            const short = r2(expected - (money - reserved));
-            $('#sumStatus').html(picked === 0 ? ''
-                : short > 0.009 ? '<span class="text-warning">' + fmt(short) + ' short: the invoice(s) stay part paid</span>'
-                : short < -0.009 ? '<span class="text-info">' + fmt(-short) + ' more than expected</span>'
-                : '<span class="text-success">completes the invoice(s)</span>');
             $('.ps-sum').toggle(salaries > 0);
             $('#sumSalaries').text(fmt(salaries));
             $('#psOver').toggle(salaryPool > 0.009).text(salaryPool > 0.009
@@ -676,6 +662,7 @@
         function psSync() {
             const on = $('#paySalaryOn').is(':checked');
             $('.ps-body').each(function () { this.style.setProperty('display', on ? '' : 'none', on ? '' : 'important'); });
+            $('.ps-col').toggle(on);
             $('.ps-pick, .ps-amount').prop('disabled', !on);
             $('#paySalaryMonth').prop('disabled', !on);
             if (on) $('.ps-pick').each(function () { $(this).closest('tr').find('.ps-amount').prop('disabled', !this.checked); });
