@@ -36,6 +36,8 @@ use Illuminate\Validation\ValidationException;
  *   from, receipt_month, staff, description
  *   keep_credit            bool
  *   invoices               [invoice_id => ['applied' => ?float, 'wht' => float, 'vat7' => float, 'deduction' => float]]
+ *   pay_salary             guards the client paid out of this payment (ReceiptSalaries::input):
+ *                          their total is shared over the ticked invoices as a deduction.
  */
 class ReceiptRecorder
 {
@@ -59,6 +61,7 @@ class ReceiptRecorder
         private BankPosting $bankPosting,
         private ReceiptWorkflow $workflow,
         private ClientLedger $ledger,
+        private ReceiptSalaries $salaries,
     ) {
     }
 
@@ -77,6 +80,7 @@ class ReceiptRecorder
             'description' => $request->input('description'),
             'keep_credit' => in_array($request->input('keep_credit'), ['1', 'on', 1, true], true),
             'confirm_duplicate' => $request->input('confirm_duplicate') === '1',
+            'pay_salary' => ReceiptSalaries::input($request),
         ];
         foreach (self::MODE_FIELDS as $fields) {
             foreach ($fields as $field) {
@@ -135,7 +139,8 @@ class ReceiptRecorder
                 $this->refuseLikelyDuplicate($client, $payment, $money);
             }
             $invoices = $this->lockOpenInvoices($client->id, array_keys($input['invoices']));
-            $plan = $this->plan($invoices, $input, $money);
+            $salaries = $this->salaries->resolve($client->id, $input['pay_salary'] ?? []);
+            $plan = $this->plan($invoices, $input, $money, 0.0, $salaries['total']);
 
             $receipt = new Receipt();
             $receipt->client_id = $client->id;
@@ -146,6 +151,9 @@ class ReceiptRecorder
             $receipt->save();
 
             $this->allocate($receipt, $invoices, $plan, false);
+            if ($salaries['lines']) {
+                $this->salaries->apply($receipt, $salaries);
+            }
             $this->writeCollection($receipt, $client);
             $this->bankPosting->sync($receipt);
             $this->ledger->sync($client->id);
@@ -169,6 +177,7 @@ class ReceiptRecorder
                 throw ValidationException::withMessages(['receipt' => 'Money on this receipt has already been deposited, so it cannot be changed. Reverse the deposit first.']);
             }
             [$payment, $money] = $this->payment($input);
+            $salaries = $this->salaries->resolve((int) $receipt->client_id, $input['pay_salary'] ?? [], $receipt->id);
 
             // Credit from this receipt already applied to other invoices stays applied;
             // the edited receipt must still cover it.
@@ -180,7 +189,7 @@ class ReceiptRecorder
                 throw ValidationException::withMessages(['invoices' => 'GH₵' . number_format($creditUsed, 2)
                     . ' of this receipt\'s credit is already applied to other invoices, so the money received cannot be less than that.']);
             }
-            $plan = $this->plan($invoices, $input, round($money - $creditUsed, 2), $creditUsed);
+            $plan = $this->plan($invoices, $input, round($money - $creditUsed, 2), $creditUsed, $salaries['total']);
 
             $this->fill($receipt, $input, $payment, $money, $plan, $invoices);
             // Finance Manager / Director: takes effect at once. Anyone else: back for approval
@@ -195,6 +204,8 @@ class ReceiptRecorder
             $receipt->save();
 
             $this->allocate($receipt, $invoices, $plan, true);
+            // The guards paid with this receipt: the old ones go back to pending, the ticked ones are paid.
+            $this->salaries->apply($receipt, $salaries);
             if ($creditUsed > 0) {
                 // Completed only when every invoice it pays (including through its credit) is paid.
                 $receipt->status = Invoice::whereIn('id', $receipt->allocations()->pluck('invoice_id'))
@@ -321,7 +332,7 @@ class ReceiptRecorder
         return round((float) \App\Models\ReceiptAllocation::where('receipt_id', $receipt->id)->where('source', 'credit')->sum('amount_applied'), 2);
     }
 
-    private function plan($invoices, array $input, float $money, float $creditUsed = 0.0): array
+    private function plan($invoices, array $input, float $money, float $creditUsed = 0.0, float $salaryTotal = 0.0): array
     {
         $lines = $invoices->map(function (Invoice $invoice) use ($input) {
             $row = $input['invoices'][$invoice->id] ?? $input['invoices'][(string) $invoice->id] ?? [];
@@ -336,7 +347,16 @@ class ReceiptRecorder
             ];
         })->values()->all();
 
+        // Salaries the client paid: a deduction on the ticked invoices, oldest first.
+        if ($salaryTotal > 0) {
+            $lines = ReceiptSalaries::spread($lines, $salaryTotal);
+        }
+
         $plan = $this->allocator->plan($lines, $money);
+        foreach ($plan['lines'] as $i => &$planned) {
+            $planned['salary_amount'] = round((float) ($lines[$i]['salary'] ?? 0), 2);
+        }
+        unset($planned);
         $credits = array_sum(array_column($plan['lines'], 'wht_amount'))
             + array_sum(array_column($plan['lines'], 'vat7_amount'))
             + array_sum(array_column($plan['lines'], 'deduction_amount'));
@@ -372,6 +392,7 @@ class ReceiptRecorder
         $wht = round($lines->sum('wht_amount'), 2);
         $vat = round($lines->sum('vat7_amount'), 2);
         $ded = round($lines->sum('deduction_amount'), 2);
+        $sal = round($lines->sum('salary_amount'), 2);   // part of $ded
 
         $receipt->fill($payment);
         $this->fillCheque($receipt, $input);
@@ -381,7 +402,8 @@ class ReceiptRecorder
         $receipt->receipt_month = $input['receipt_month'];
         $receipt->unapplied_amount = $plan['unapplied'];
         $receipt->dAmount = $ded > 0 ? $ded : null;
-        $receipt->description = $ded > 0 ? ($input['description'] ?? null) : null;
+        $receipt->salary_amount = $sal > 0 ? $sal : null;
+        $receipt->description = $ded > 0 ? (($input['description'] ?? null) ?: ($sal > 0 && $ded - $sal < 0.005 ? 'Salaries paid by client' : null)) : null;
         $receipt->wht_amount = $wht > 0 ? $wht : null;
         // Legacy meaning kept for the dashboards: "after WHT" is only filled when WHT applies.
         $receipt->amount_received = $wht > 0 ? $money : null;

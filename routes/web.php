@@ -182,6 +182,10 @@ Route::post('receipt-multi', [MultiInvoiceReceiptController::class, 'store'])->n
 Route::get('receipt-multi/{receipt}/edit', [MultiInvoiceReceiptController::class, 'edit'])->name('receipt.multi.edit');
 Route::delete('receipt/{receipt}/pending', [ReceiptController::class, 'deletePending'])->name('receipt.deletePending');
 Route::post('receipt/{receipt}/apply-credit', [MultiInvoiceReceiptController::class, 'applyCredit'])->name('receipt.applyCredit')->middleware('once');
+// Pay salary with a receipt: the client paid guards at its location and deducted it (ReceiptSalaries).
+Route::get('receipt-salaries/guards', [MultiInvoiceReceiptController::class, 'salaryGuards'])->name('receipt.salaries.guards');
+Route::get('receipt/{receipt}/salaries', [MultiInvoiceReceiptController::class, 'editSalaries'])->whereNumber('receipt')->name('receipt.salaries.edit');
+Route::post('receipt/{receipt}/salaries', [MultiInvoiceReceiptController::class, 'saveSalaries'])->whereNumber('receipt')->name('receipt.salaries.save')->middleware('once');
 // Drafts kept on the device ask whether their form has since been saved (public/offline/drafts.js).
 Route::get('forms/saved', [\App\Http\Controllers\FormDraftController::class, 'saved'])->middleware('auth')->name('forms.saved');
 Route::get('receipt-voided', [ReceiptController::class, 'voided'])->name('receipt.voided');

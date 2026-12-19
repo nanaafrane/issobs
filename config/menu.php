@@ -136,7 +136,6 @@ return [
         'items' => [
             ['label' => 'Payroll', 'icon' => 'bx bx-money-withdraw', 'items' => [
                 ['label' => 'Add to Salaries', 'url' => 'salaries', 'except' => ['salaries/create']],
-                ['label' => 'Salaries', 'url' => 'salaries/create', 'active' => ['salaries/create', 'salariesCreate*']],
                 ['label' => 'Upload salaries', 'url' => 'salary-upload'],
                 // ['label' => 'Invoice to Payroll', 'url' => 'salariesInvPayroll'],
                 ['label' => 'Transactions', 'url' => 'salariesTransaction', 'active' => ['salariesTransaction', 'salariesMonth*']],

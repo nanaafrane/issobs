@@ -29,6 +29,7 @@ class ReceiptVoider
         private BankPosting $bankPosting,
         private InvoiceSettlement $settlement,
         private ClientLedger $ledger,
+        private ReceiptSalaries $salaries,
     ) {
     }
 
@@ -68,6 +69,7 @@ class ReceiptVoider
                     'allocations' => $receipt->allocations()->get()->map->getAttributes()->all(),
                     'collection' => $collection?->getAttributes(),
                     'bank_lines' => BankTransaction::where('receipt_id', $receipt->id)->get()->map->getAttributes()->all(),
+                    'salaries_paid' => DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->get()->map(fn ($l) => (array) $l)->all(),
                 ],
             ]);
 
@@ -78,6 +80,8 @@ class ReceiptVoider
             };
             $this->bankPosting->reverse($receipt, "Receipt $label: " . $reason);
             $collection?->delete();
+            // Guards paid with this receipt go back to pending: they are paid from a bank or wallet again.
+            $this->salaries->release($receipt);
             $this->settlement->release($receipt);
             $clientId = $receipt->client_id;
             $receipt->delete();

@@ -16,7 +16,9 @@ trait PaymentModeRules
         $when = fn (string $mode) => Rule::requiredIf(fn () => in_array($mode, (array) $this->input('mode', []), true));
 
         return [
-            'mode' => ['required', 'array', 'min:1'],
+            // No money at all is allowed only when the client paid guards' salaries for the whole
+            // amount (pay salary with a receipt, App\Services\Receipts\ReceiptSalaries).
+            'mode' => [Rule::requiredIf(fn () => ! $this->paysSalariesOnly()), 'nullable', 'array'],
             'mode.*' => ['string', 'in:cheque,transfer,momo,cash,other payments'],
 
             'cheque_reference' => [$when('cheque')],
@@ -78,5 +80,13 @@ trait PaymentModeRules
             'cheque_date' => 'date on the cheque',
             'cheque_deposit_on' => 'deposit date',
         ];
+    }
+
+    /** Guards ticked under "Pay salary" on the receipt form. */
+    protected function paysSalariesOnly(): bool
+    {
+        $in = (array) $this->input('pay_salary', []);
+
+        return in_array($in['on'] ?? null, ['1', 'on'], true) && ! empty(array_filter((array) ($in['pick'] ?? [])));
     }
 }

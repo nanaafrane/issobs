@@ -145,6 +145,11 @@ return [
         \App\Http\Controllers\ReceiptController::class . '@update' => ['create', 'edit'],
         \App\Http\Controllers\MultiInvoiceReceiptController::class . '@edit' => ['create', 'edit'],
         \App\Http\Controllers\MultiInvoiceReceiptController::class . '@applyCredit' => ['create', 'edit'],
+        // Pay salary with a receipt: the guards of the client (on the receipt form), and on a saved
+        // receipt (even deposited) which part of its deduction is salaries the client paid.
+        \App\Http\Controllers\MultiInvoiceReceiptController::class . '@salaryGuards' => ['create', 'edit'],
+        \App\Http\Controllers\MultiInvoiceReceiptController::class . '@editSalaries' => ['create', 'edit'],
+        \App\Http\Controllers\MultiInvoiceReceiptController::class . '@saveSalaries' => ['create', 'edit'],
         // ... and delete one head office has not approved yet (ReceiptController::deletePending).
         \App\Http\Controllers\ReceiptController::class . '@deletePending' => ['create', 'edit'],
         // The pending list: makers follow their receipts, approvers work it.

@@ -18,6 +18,11 @@
         .mi-summary .mi-big { font-size: 1.35rem; font-weight: 600; }
         .mi-credit-box { border: 1px dashed var(--bs-warning, #ffab00); border-radius: .5rem; padding: .75rem; }
         .mi-mode-row { border-left: 3px solid var(--bs-primary, #696cff); padding-left: .75rem; margin-bottom: 1rem; }
+        .ps-table td, .ps-table th { vertical-align: middle; }
+        .ps-table tr.ps-shift td { background: var(--bs-light, #f5f5f9); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; }
+        .ps-table tr.ps-no td:not(.ps-note-cell) { opacity: .5; }
+        .ps-table input[type=number] { max-width: 130px; text-align: right; margin-left: auto; }
+        .mi-sal { color: var(--bs-info, #03c3ec); }
     </style>
     @endsection
 
@@ -35,6 +40,11 @@
         $prefilled = fn (string $k) => collect($prefill)->contains(fn ($r) => (float) ($r[$k] ?? 0) > 0);
         $whtOn = session()->hasOldInput() ? old('apply_wht') === '1' : ($editing && $prefilled('wht'));
         $vatOn = session()->hasOldInput() ? old('apply_vat') === '1' : ($editing && $prefilled('vat7'));
+        // Pay salary with this receipt (App\Services\Receipts\ReceiptSalaries).
+        $salaryMonths = $salaryMonths ?? [];
+        $salaryPrefill = $salaryPrefill ?? ['on' => false, 'month' => array_key_first($salaryMonths)];
+        $salaryOn = session()->hasOldInput() ? in_array(old('pay_salary.on'), ['1', 'on'], true) : (bool) $salaryPrefill['on'];
+        $salaryMonth = old('pay_salary.month', $salaryPrefill['month']);
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
         @if($editing)
@@ -156,6 +166,7 @@
                                         <th class="text-end">WHT</th>
                                         <th class="text-end">7% VAT</th>
                                         <th class="text-end">Deduction</th>
+                                        <th class="text-end ps-col" title="Salaries the client paid guards (Pay salary below), shared over the ticked invoices oldest first">Salaries</th>
                                         <th class="text-end">Amount applied</th>
                                         <th class="text-end">Left to pay</th>
                                     </tr>
@@ -194,6 +205,7 @@
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-vat" name="invoices[{{ $inv->id }}][vat7]" value="{{ old($key . '.vat7', $amt($pre['vat7'] ?? 0)) }}" placeholder="0.00"
                                                 @if((float) $inv->vat_taken > 0) title="GH₵{{ number_format($inv->vat_taken, 2) }} VAT already withheld on this invoice" @endif></td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-ded" name="invoices[{{ $inv->id }}][deduction]" value="{{ old($key . '.deduction', $amt($pre['deduction'] ?? 0)) }}" placeholder="0.00"></td>
+                                            <td class="text-end mi-num mi-sal ps-col">–</td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-applied" name="invoices[{{ $inv->id }}][applied]" value="{{ old($key . '.applied', isset($pre['applied']) ? number_format((float) $pre['applied'], 2, '.', '') : null) }}" placeholder="auto"></td>
                                             <td class="text-end mi-num mi-remaining">{{ number_format($outstanding, 2) }}</td>
                                         </tr>
@@ -206,6 +218,45 @@
                             <input type="text" class="form-control" name="description" id="description" value="{{ $val('description') }}" placeholder="e.g. Penalty for late guard posting">
                         </div>
                         @endif
+                    </div>
+
+                    {{-- Pay salary: the client paid guards at its location out of this payment --}}
+                    <div class="card mb-4" id="paySalaryCard">
+                        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="paySalaryOn" name="pay_salary[on]" value="1" @checked($salaryOn)>
+                                    <label class="form-check-label fw-semibold" for="paySalaryOn">Pay salary</label>
+                                </div>
+                                <small class="text-muted">The client paid guards at its location their salary and deducted it from this payment.</small>
+                            </div>
+                            <div class="ps-body d-flex align-items-center gap-2" @unless($salaryOn) style="display:none !important" @endunless>
+                                <label class="form-label mb-0 small" for="paySalaryMonth">Salary month</label>
+                                <select class="form-select form-select-sm" id="paySalaryMonth" name="pay_salary[month]" style="width:auto">
+                                    @foreach($salaryMonths as $ym => $label)
+                                        <option value="{{ $ym }}" @selected($ym === $salaryMonth)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                        <div class="ps-body" @unless($salaryOn) style="display:none" @endunless>
+                            <div class="card-body pb-2 small text-muted">
+                                Guards posted at {{ $client->business_name ?: $client->name }} in the month, by shift. A generated salary is paid with its net
+                                (earnings and deductions already on it). Not generated yet: type what the client paid; it is matched when the month's salaries are generated.
+                                The ticked guards are paid with this receipt: no bank or MoMo money goes out for them.
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-sm ps-table mb-0">
+                                    <thead><tr>
+                                        <th style="width:2rem"><input type="checkbox" class="form-check-input" id="psAll" title="Tick every guard that can be paid"></th>
+                                        <th>Guard</th><th>Salary</th><th class="text-end">Net salary</th><th class="text-end">Paid by client</th>
+                                    </tr></thead>
+                                    <tbody id="psRows"><tr><td colspan="5" class="text-muted small">Loading guards…</td></tr></tbody>
+                                    <tfoot><tr><th colspan="4" class="text-end">Salaries paid by the client <span class="fw-normal text-muted" id="psCount"></span></th><th class="text-end mi-num" id="psTotal">0.00</th></tr></tfoot>
+                                </table>
+                            </div>
+                            <div class="alert alert-danger m-3 py-2 small" id="psOver" style="display:none"></div>
+                        </div>
                     </div>
 
                     {{-- Step 3: the money received, once --}}
@@ -384,6 +435,7 @@
                                     <dt>Money received</dt><dd class="mi-num mi-big" id="sumMoney">0.00</dd>
                                     <dt>Applied to invoices</dt><dd class="mi-num" id="sumApplied">0.00</dd>
                                     <dt>WHT + VAT + deductions</dt><dd class="mi-num" id="sumCredits">0.00</dd>
+                                    <dt class="ps-sum" style="display:none">&nbsp;incl. salaries paid by client</dt><dd class="mi-num ps-sum mi-sal" id="sumSalaries" style="display:none">0.00</dd>
                                     <dt>Total settled on invoices</dt><dd class="mi-num"><strong id="sumSettled">0.00</strong></dd>
                                     <dt>Invoices ticked / fully paid</dt><dd class="mi-num" id="sumCount">0 / 0</dd>
                                 </dl>
@@ -538,6 +590,9 @@
             let pool = Math.max(0, r2(money - reserved - explicit));
 
             let applied = 0, credits = 0, settled = 0, picked = 0, paid = 0;
+            // Salaries the client paid: a deduction on the ticked invoices, oldest first (ReceiptSalaries::spread).
+            const salaries = salaryTotal();
+            let salaryPool = salaries;
             rows.forEach(tr => {
                 const $tr = $(tr);
                 const on = $tr.find('.mi-pick').is(':checked');
@@ -547,11 +602,16 @@
 
                 if (!on) {
                     $tr.find('.mi-remaining').text(fmt(outstanding));
+                    $tr.find('.mi-sal').text('–');
                     $tr.removeClass('mi-paid');
                     return;
                 }
                 picked++;
-                const c = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()) + r2($tr.find('.mi-ded').val()));
+                const c0 = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()) + r2($tr.find('.mi-ded').val()));
+                const sal = Math.min(Math.max(0, r2(outstanding - c0)), salaryPool);
+                salaryPool = r2(salaryPool - sal);
+                $tr.find('.mi-sal').text(sal ? fmt(sal) : '–');
+                const c = r2(c0 + sal);
                 const $applied = $tr.find('.mi-applied');
                 let a;
                 if ($applied.data('typed')) {
@@ -579,7 +639,80 @@
             $('#sumUnapplied').text(fmt(Math.max(0, unapplied)));
             $('#creditBox').toggle(unapplied > 0.009 || ($('.mi-row').length === 0 && money > 0));
             $('#overBox').toggle(unapplied < -0.009);
+            $('.ps-sum').toggle(salaries > 0);
+            $('#sumSalaries').text(fmt(salaries));
+            $('#psOver').toggle(salaryPool > 0.009).text(salaryPool > 0.009
+                ? 'The salaries (' + fmt(salaries) + ') are ' + fmt(salaryPool) + ' more than the ticked invoice(s) still owe. Tick the invoice(s) the client deducted them from.' : '');
         }
+
+        // ---- Pay salary: guards of the client for the month (App\Services\Receipts\ReceiptSalaries) ----
+        const psUrl = {!! json_encode(route('receipt.salaries.guards')) !!};
+        const psClient = {{ (int) $client->id }};
+        const psReceipt = {{ $editing ? (int) $editing->id : 'null' }};
+        // After a validation error: what was ticked and typed.
+        let psOld = {!! json_encode(session()->hasOldInput() ? ['pick' => (array) old('pay_salary.pick', []), 'amount' => (array) old('pay_salary.amount', [])] : null) !!};
+        const esc = t => $('<div>').text(t ?? '').html();
+
+        function salaryTotal() {
+            if (!$('#paySalaryOn').is(':checked')) return 0;
+            let t = 0;
+            $('.ps-pick:checked').each(function () { t += r2($(this).closest('tr').find('.ps-amount').val()); });
+            return r2(t);
+        }
+        function psSync() {
+            const on = $('#paySalaryOn').is(':checked');
+            $('.ps-body').each(function () { this.style.setProperty('display', on ? '' : 'none', on ? '' : 'important'); });
+            $('.ps-col').toggle(on);
+            $('.ps-pick, .ps-amount').prop('disabled', !on);
+            $('#paySalaryMonth').prop('disabled', !on);
+            if (on) $('.ps-pick').each(function () { $(this).closest('tr').find('.ps-amount').prop('disabled', !this.checked); });
+            const n = $('.ps-pick:checked').length;
+            $('#psCount').text(n ? '(' + n + ' guard' + (n === 1 ? '' : 's') + ')' : '');
+            $('#psTotal').text(fmt(salaryTotal()));
+            const $p = $('.ps-pick');
+            $('#psAll').prop('checked', $p.length > 0 && $p.filter(':checked').length === $p.length);
+        }
+        function psLoad() {
+            if (!$('#paySalaryOn').is(':checked')) { psSync(); recalc(); return; }
+            $('#psRows').html('<tr><td colspan="5" class="text-muted small">Loading guards…</td></tr>');
+            $.getJSON(psUrl, { client_id: psClient, month: $('#paySalaryMonth').val(), receipt_id: psReceipt || undefined }).done(function (d) {
+                if (!d.guards.length) {
+                    $('#psRows').html('<tr><td colspan="5" class="text-muted small">No guard was posted at this client in ' + esc(d.label) + '.</td></tr>');
+                    psSync(); recalc(); return;
+                }
+                let h = '', shift = null;
+                d.guards.forEach(g => {
+                    if (g.shift !== shift) { shift = g.shift; h += '<tr class="ps-shift"><td colspan="5">' + esc(shift ? shift + ' shift' : 'Shift not set') + '</td></tr>'; }
+                    const ticked = psOld ? !!psOld.pick[g.key] : g.checked;
+                    const amount = g.locked ? (g.net ?? 0).toFixed(2) : (psOld && psOld.amount[g.key] !== undefined ? psOld.amount[g.key] : (g.amount !== null ? g.amount.toFixed(2) : ''));
+                    const status = g.state === 'awaiting' || (g.state === 'mine' && !g.salary_id) ? '<span class="badge bg-label-warning">not generated</span>'
+                        : g.state === 'mine' ? '<span class="badge bg-label-primary">paid with this receipt</span>'
+                        : g.state === 'open' ? '<span class="badge bg-label-secondary">' + esc(g.status) + '</span>'
+                        : '<span class="badge bg-label-dark">' + esc(g.state === 'paid' ? 'paid' : (g.state === 'rejected' ? 'rejected' : 'other receipt')) + '</span>';
+                    h += '<tr class="' + (g.pickable ? '' : 'ps-no') + '" data-key="' + esc(g.key) + '">'
+                        + '<td>' + (g.pickable ? '<input type="checkbox" class="form-check-input ps-pick" name="pay_salary[pick][' + esc(g.key) + ']" value="1"' + (ticked ? ' checked' : '') + '>' : '') + '</td>'
+                        + '<td><strong>' + esc(g.name) + '</strong> <span class="text-muted small">' + esc(g.staff_no) + '</span>'
+                        + (g.elsewhere ? ' <span class="badge bg-label-info" title="This salary is under another client">other client</span>' : '')
+                        + (g.note ? '<div class="small text-muted ps-note-cell">' + esc(g.note) + '</div>' : '') + '</td>'
+                        + '<td>' + status + '</td>'
+                        + '<td class="text-end mi-num">' + (g.net !== null ? fmt(g.net) : '–') + '</td>'
+                        + '<td>' + (g.pickable ? '<input type="number" step="0.01" min="0" class="form-control form-control-sm ps-amount" name="pay_salary[amount][' + esc(g.key) + ']" value="' + esc(amount) + '"' + (g.locked ? ' readonly title="The net salary: earnings and deductions are already on it"' : ' placeholder="amount"') + '>' : '') + '</td>'
+                        + '</tr>';
+                });
+                $('#psRows').html(h);
+                psOld = null;      // only the first list after an error
+                psSync(); recalc();
+            }).fail(function () {
+                $('#psRows').html('<tr><td colspan="5" class="text-danger small">Could not load the guards. Check your connection and switch Pay salary off and on again.</td></tr>');
+            });
+        }
+        $('#paySalaryOn').on('change', psLoad);
+        $('#paySalaryMonth').on('change', function () { psOld = null; psLoad(); });
+        $(document).on('change', '.ps-pick', function () { psSync(); recalc(); });
+        $(document).on('input', '.ps-amount', function () { psSync(); recalc(); });
+        $('#psAll').on('change', function () { $('.ps-pick').prop('checked', this.checked); psSync(); recalc(); });
+        psSync();
+        if ($('#paySalaryOn').is(':checked')) psLoad();
 
         // typing an amount pins it; clearing it hands the row back to auto
         $('.mi-applied').on('input', function () { $(this).data('typed', this.value !== ''); recalc(); });
@@ -623,16 +756,23 @@
         });
 
         $('#multiForm').on('submit', function (e) {
-            if (!$('.mi-mode:checked').length) {
+            const salaries = salaryTotal();
+            if (!$('.mi-mode:checked').length && salaries <= 0) {
                 e.preventDefault();
                 alert('Tick at least one payment mode.');
                 return;
             }
+            if (salaries > 0 && $('#psOver').is(':visible')) {
+                e.preventDefault();
+                alert($('#psOver').text());
+                return;
+            }
             const picked = $('.mi-pick:checked').length;
+            const withSalaries = salaries > 0 ? ' and salaries of ' + $('.ps-pick:checked').length + ' guard(s) paid by the client (GH₵ ' + fmt(salaries) + ')' : '';
             const msg = editing
-                ? 'Save the changes to this receipt (GH₵ ' + $('#sumMoney').text() + ', ' + picked + ' invoice(s))?'
+                ? 'Save the changes to this receipt (GH₵ ' + $('#sumMoney').text() + withSalaries + ', ' + picked + ' invoice(s))?'
                 : picked
-                ? 'Generate ONE receipt for GH₵ ' + $('#sumMoney').text() + ' covering ' + picked + ' invoice(s)?'
+                ? 'Generate ONE receipt for GH₵ ' + $('#sumMoney').text() + withSalaries + ' covering ' + picked + ' invoice(s)?'
                 : 'Record GH₵ ' + $('#sumMoney').text() + ' as an advance (client credit) with no invoice?';
             if (!confirm(msg)) e.preventDefault();
         });

@@ -199,7 +199,7 @@
               <a class="sp-metric sp-open" data-title="Paid · {{ $month->format('F Y') }}" data-q="filter=paid">
                   <span class="go"><i class="bx bx-list-ul"></i></span>
                   <div class="label">Paid</div><div class="v">{{ $money($t['paid_total']) }}</div>
-                  <div class="small text-muted">in {{ $r['runs']->count() }} {{ $r['runs']->count() === 1 ? 'payment' : 'payments' }}{{ collect($cols)->firstWhere('key', 'before') ? ' + before runs' : '' }}</div>
+                  <div class="small text-muted">in {{ $r['runs']->count() }} {{ $r['runs']->count() === 1 ? 'payment' : 'payments' }}{{ collect($cols)->firstWhere('key', 'before') ? ' + before runs' : '' }}{{ collect($cols)->firstWhere('key', 'receipt') ? ' + paid with receipts' : '' }}</div>
                   <div class="split"><span>Main salaries <strong>{{ $money($sp['main']['paid'] + $sp['hold']['paid']) }}</strong></span><br><span>Top-ups <strong>{{ $money($sp['topup']['paid']) }}</strong></span></div>
               </a>
           </div>
@@ -219,6 +219,17 @@
                   <div class="split"><span>Still owed <strong>{{ $money($sp['hold']['outstanding']) }}</strong></span></div>
               </a>
           </div>
+          @php $rc = $r['by_receipt'] ?? ['paid' => 0, 'staff' => 0]; $byReceipt = $byReceipt ?? collect(); @endphp
+          @if($rc['paid'] > 0 || $byReceipt->isNotEmpty())
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric sp-open" data-title="Paid with receipts · {{ $month->format('F Y') }}" data-q="run=receipt" title="The client paid these guards and deducted it from our invoice: no bank or MoMo money went out">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Paid with receipts</div><div class="v">{{ $money($rc['paid']) }}</div>
+                  <div class="small text-muted">{{ number_format($rc['staff']) }} {{ $rc['staff'] === 1 ? 'guard' : 'guards' }} paid by clients</div>
+                  <div class="split"><span>No funding, no pay list</span>@if($byReceipt->where('status', 'awaiting')->count())<br><span class="text-warning">{{ $byReceipt->where('status', 'awaiting')->count() }} awaiting salary</span>@endif</div>
+              </a>
+          </div>
+          @endif
           <div class="col-xl col-md-4 col-6"><div class="sp-metric"><div class="label">Changed after payment</div><div class="v">{{ $r['changed']->count() }}</div><div class="small text-muted">{{ $money($b['owed_after_change']) }} owed · {{ $money(abs($b['overpaid_after_change'])) }} overpaid</div></div></div>
       </div>
 
@@ -463,7 +474,7 @@
                           <th class="num" rowspan="2">Staff</th>
                           <th class="num" rowspan="2">Total salaries</th>
                           @foreach($cols as $c)
-                              <th class="text-center paycol pay-grp" colspan="4"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : 'Approved before payment runs' }} · all offices" data-q="run={{ $c['key'] }}">{{ $c['label'] }}{{ $c['run'] && \App\Support\SalaryFunding::channelLabel($c['run']) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($c['run']) : '' }}</a>@if(! empty($c['date']))<span class="small fw-normal ms-1">{{ $c['date'] }}</span>@endif</th>
+                              <th class="text-center paycol pay-grp" colspan="4"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : (! empty($c['receipt']) ? 'Paid with receipts (client paid the guards)' : 'Approved before payment runs') }} · all offices" data-q="run={{ $c['key'] }}" @if(! empty($c['receipt'])) title="The client paid these guards and deducted it from our invoice: no bank or MoMo money went out" @endif>{{ $c['label'] }}{{ $c['run'] && \App\Support\SalaryFunding::channelLabel($c['run']) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($c['run']) : '' }}</a>@if(! empty($c['date']))<span class="small fw-normal ms-1">{{ $c['date'] }}</span>@endif</th>
                           @endforeach
                           <th class="num" rowspan="2">Total paid</th>
                           <th class="num" rowspan="2">Outstanding</th>
@@ -572,6 +583,45 @@
           </div>
           </div>
       </div>
+
+      {{-- Salaries paid with receipts: the client paid the guards and deducted it (App\Services\Receipts\ReceiptSalaries) --}}
+      @if($byReceipt->isNotEmpty())
+      <div class="card sp-card mb-3">
+          <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldByReceipt" aria-expanded="false">
+              <i class="bx bx-chevron-right pc-chev"></i> Paid with receipts
+              <span class="sp-fold-figs">{{ $byReceipt->count() }} {{ $byReceipt->count() === 1 ? 'guard' : 'guards' }} · <strong>{{ $money($byReceipt->sum('amount')) }}</strong> paid by {{ $byReceipt->pluck('client_id')->unique()->count() }} {{ $byReceipt->pluck('client_id')->unique()->count() === 1 ? 'client' : 'clients' }}
+                  @if($byReceipt->where('status', '!=', 'paid')->count())<span class="badge bg-warning text-dark ms-1"><i class="bx bx-error"></i> {{ $byReceipt->where('status', '!=', 'paid')->count() }} to check</span>@endif</span>
+          </button>
+          <div class="collapse sp-fold" id="foldByReceipt">
+              <div class="small text-muted px-3 pt-2">The client paid these guards their salary and deducted it from what it paid on our invoice. They are counted in total salaries and paid in the "Paid with receipts" column; no money left a bank or wallet, so they are not in any payment's funding. To change one, open its receipt.</div>
+              <div class="table-responsive" style="max-height: 24rem">
+                  <table class="table table-sm sp-table mb-0">
+                      <thead><tr><th>Client</th><th>Guard</th><th>Office</th><th>Shift</th><th>Receipt</th><th>Status</th><th class="num">Net salary</th><th class="num">Paid by client</th></tr></thead>
+                      <tbody>
+                      @foreach($byReceipt as $l)
+                          <tr>
+                              <td>{{ $l->business_name ?: $l->client_contact }}</td>
+                              <td>{{ $l->name }} <span class="text-muted small">{{ employee_no($l->employee_id) }}</span></td>
+                              <td>{{ $l->office ?? '—' }}</td>
+                              <td>{{ $l->shift ?: '—' }}</td>
+                              <td><a href="{{ route('receipt.show', $l->receipt_id) }}">{{ receipt_no($l->receipt_id) }}</a>
+                                  <span class="small text-muted">{{ $l->receipt_month ? \Carbon\Carbon::parse($l->receipt_month)->format('d M') : '' }}</span></td>
+                              <td>
+                                  @if($l->status === 'paid')<span class="badge bg-label-success">paid</span>
+                                  @elseif($l->status === 'awaiting')<span class="badge bg-label-warning" title="Matched when his salary for the month is generated">awaiting salary</span>
+                                  @else<span class="badge bg-label-danger" title="{{ $l->note }}">paid twice — recover</span>@endif
+                              </td>
+                              <td class="num">{{ $l->net_salary !== null ? $money($l->net_salary) : '—' }}</td>
+                              <td class="num">{{ $money($l->amount) }}</td>
+                          </tr>
+                      @endforeach
+                      </tbody>
+                      <tfoot><tr><th colspan="7">Total</th><th class="num">{{ $money($byReceipt->sum('amount')) }}</th></tr></tfoot>
+                  </table>
+              </div>
+          </div>
+      </div>
+      @endif
 
       <div class="row g-3 mb-3">
           <div class="col-12">

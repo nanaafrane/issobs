@@ -71,6 +71,16 @@ class Salary extends Model
      */
     protected static function booted(): void
     {
+        // A receipt may be waiting for this salary (pay salary with a receipt before the
+        // month's salaries were generated): it is paid with that receipt now.
+        static::created(function (self $salary) {
+            try {
+                app(\App\Services\Receipts\ReceiptSalaries::class)->linkSalary($salary);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Pay salary with receipt: salary ' . $salary->id . ' not linked: ' . $e->getMessage());
+            }
+        });
+
         static::saving(function (self $salary) {
             if (in_array($salary->getOriginal('payment_status'), \App\Support\PayPriority::FROZEN_STATUSES, true)) {
                 return;

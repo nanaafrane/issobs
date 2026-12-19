@@ -704,3 +704,42 @@ Now (`App\Services\Receipts\ChequeBook`, *Accounts › Cheques*):
   "deposited" ones were not really at the bank yet, *Undo* puts them back in hand.
 * The MoMo transaction ID on receipts is optional.
 
+
+## Pay salary with a receipt (December 2026)
+
+Rarely a client pays guards at its location their salary itself and deducts it from what it pays
+on our invoice. The invoice is still fully paid (money + the salaries, as a deduction) and the guards
+are fully paid (by the client, not from our bank or wallet). `App\Services\Receipts\ReceiptSalaries`.
+
+**On a new receipt or when editing one** (Receipts › New Receipt): switch on **Pay salary**, pick the
+salary month (defaults to the latest month with salaries) and tick the guards. The list is the guards
+posted at the client in that month (`guard_postings`), by shift:
+
+| Guard's salary for the month | On the list |
+|---|---|
+| generated, pending or on hold | pickable; paid with its **net** (earnings and deductions already on it), not typed |
+| not generated yet | pickable as *awaiting*; type what the client paid. Linked when the salary is generated |
+| already approved, paid with another receipt, or rejected | shown, not pickable |
+
+The ticked total is shared over the ticked invoices, oldest first, as a deduction (shown in the
+invoice table's *Salaries* column). A receipt can be salaries only, with no money and no payment mode.
+
+**On a receipt already saved**, even when its invoice is fully paid and its money deposited:
+the receipt page › **Pay salary**. Part or all of the receipt's existing deduction becomes salaries;
+its money and what it settles do not change. The salaries must fit within the deduction.
+
+**What happens to a ticked salary:** approved at once, `salaries.paid_by_receipt_id` set, recorded in
+`salary_payments` with `payment_run_id` null, `receipt_id` set and source `receipt`. No funding, no
+pay list, no Accounts payment: no money leaves a bank or wallet. It stays in gross, deductions, SSNIT,
+PAYE and cost to company. Unapproving it from payroll is refused: it is changed from the receipt.
+Editing the receipt or voiding it takes the salaries back to pending (they are paid from Bank / MoMo
+again). If the net changes after it was paid with a receipt, it shows under *Changed after payment*.
+
+**Where it shows:**
+* Salary payments: a **Paid with receipts** card, a *Paid with receipts* column in the payment report
+  (before the payments, with staff paid, balance and staff left), and a **Paid with receipts** list
+  (client, guard, shift, receipt, net, paid by client; awaiting and paid-twice lines flagged).
+* The receipt: *Salaries paid by client* in its details and a list of the guards it paid.
+* The client's statement: *Salaries paid by client on R… — Nov 2026, 3 guards*, apart from other deductions.
+* Columns: `receipts.salary_amount` and `receipt_allocations.salary_amount` are the part of `dAmount` /
+  `deduction_amount` that is salaries; `receipt_salary_payments` holds one line per guard.

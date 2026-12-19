@@ -136,12 +136,18 @@
                 @if(Auth::user()->canDo('receipts.void'))
                 <div class="d-flex gap-2 receipt-header-actions">
                     <a href="/receipt/{{$receipt->id}}/edit" class="btn btn-danger"><i class="bx bx-edit-alt me-1"></i> Edit</a>
+                    @if(! $receipt->isOpening())
+                    <a href="{{ route('receipt.salaries.edit', $receipt->id) }}" class="btn btn-outline-primary" title="The client paid guards' salaries out of this payment"><i class="bx bx-user-check me-1"></i> Pay salary</a>
+                    @endif
                     <button class="btn btn-outline-secondary" onclick="window.print()"><i class="bx bx-printer me-1"></i> Print</button>
                     <button class="btn btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#voidBox"><i class="bx bx-block me-1"></i> Void</button>
                 </div>
                 @elseif($receipt->ho_status !== 'approved' && (Auth::user()->canDo('receipts.create') || Auth::user()->canDo('receipts.edit')))
                 {{-- Not approved by head office yet: whoever makes receipts can still delete it. --}}
                 <div class="d-flex gap-2 receipt-header-actions">
+                    @if(! $receipt->isOpening())
+                    <a href="{{ route('receipt.salaries.edit', $receipt->id) }}" class="btn btn-outline-primary"><i class="bx bx-user-check me-1"></i> Pay salary</a>
+                    @endif
                     <button class="btn btn-outline-secondary" onclick="window.print()"><i class="bx bx-printer me-1"></i> Print</button>
                     <button class="btn btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#deleteBox"><i class="bx bx-trash me-1"></i> Delete</button>
                 </div>
@@ -362,9 +368,15 @@
                                         <td class="text-muted">After VAT</td>
                                         <td class="text-end">GH&#8373; {{number_format($receipt->vat7_amount,2)}}</td>
                                     </tr>
+                                    @if((float) $receipt->salary_amount > 0)
+                                    <tr>
+                                        <td class="text-muted">Salaries paid by client</td>
+                                        <td class="text-end">GH&#8373; {{ number_format($receipt->salary_amount, 2) }}</td>
+                                    </tr>
+                                    @endif
                                     <tr>
                                         <td class="text-muted">Other Deductions <br> Description </td>
-                                        <td class="text-end">GH&#8373; {{number_format($receipt->dAmount,2)}} <br> {{ strtoupper($receipt->description) }} </td>
+                                        <td class="text-end">GH&#8373; {{number_format((float) $receipt->dAmount - (float) $receipt->salary_amount,2)}} <br> {{ strtoupper($receipt->description) }} </td>
 
                                     </tr>
                                     <tr class="table-active">
@@ -424,6 +436,44 @@
                 </div>
 
             </div>
+
+            @php $salaryLines = app(\App\Services\Receipts\ReceiptSalaries::class)->linesOf($receipt->id); @endphp
+            @if($salaryLines->isNotEmpty())
+            <div class="card mt-3 border border-primary">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h5 class="mb-0"><i class="bx bx-user-check text-primary me-1"></i> Salaries paid with this receipt
+                            <span class="badge bg-label-primary ms-1">{{ \Carbon\Carbon::parse($salaryLines->first()->salary_month)->format('F Y') }}</span></h5>
+                        <small class="text-muted">The client paid these guards and deducted it. They are paid: no bank or MoMo money goes out for them (Salary payments › "Paid with receipts").</small>
+                    </div>
+                    <a href="{{ route('receipt.salaries.edit', $receipt->id) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-edit-alt me-1"></i> Change</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Guard</th><th>Shift</th><th>Status</th><th class="text-end">Net salary</th><th class="text-end">Paid by client</th></tr></thead>
+                        <tbody>
+                        @foreach($salaryLines as $l)
+                            <tr>
+                                <td>{{ $l->name }} <span class="text-muted small">{{ employee_no($l->employee_id) }}</span></td>
+                                <td>{{ $l->shift ?: '—' }}</td>
+                                <td>
+                                    @if($l->status === 'paid')<span class="badge bg-label-success">salary paid</span>
+                                    @elseif($l->status === 'awaiting')<span class="badge bg-label-warning">awaiting salary</span>
+                                    @else<span class="badge bg-label-danger" title="{{ $l->note }}">already paid — check</span>@endif
+                                    @if($l->status === 'paid' && $l->net_salary !== null && abs((float) $l->net_salary - (float) $l->amount) >= 0.01)
+                                        <div class="small text-muted">net is now {{ number_format($l->net_salary, 2) }}: see Changed after payment</div>
+                                    @endif
+                                </td>
+                                <td class="text-end">{{ $l->net_salary !== null ? number_format($l->net_salary, 2) : '—' }}</td>
+                                <td class="text-end">{{ number_format($l->amount, 2) }}</td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                        <tfoot><tr><th colspan="4" class="text-end">{{ $salaryLines->count() }} {{ $salaryLines->count() === 1 ? 'guard' : 'guards' }}</th><th class="text-end">{{ number_format($salaryLines->sum('amount'), 2) }}</th></tr></tfoot>
+                    </table>
+                </div>
+            </div>
+            @endif
 
             @if($receipt->hasUnappliedCredit() && Auth::user()->canDo('receipts.create'))
             <div class="card mt-3 border border-warning">

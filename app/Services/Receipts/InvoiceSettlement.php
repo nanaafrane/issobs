@@ -36,6 +36,7 @@ class InvoiceSettlement
             'wht_amount' => $line['wht_amount'],
             'vat7_amount' => $line['vat7_amount'],
             'deduction_amount' => $line['deduction_amount'],
+            'salary_amount' => $line['salary_amount'] ?? 0,
             'settled' => $line['settled'],
             'source' => $source,
             'user_id' => Auth::id(),

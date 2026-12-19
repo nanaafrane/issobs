@@ -31,6 +31,21 @@ class PaymentRuns
     public const ROW_HOLD = 'hold';
     public const ROW_TOPUP = 'topup';
 
+    /**
+     * The report column of salaries paid with receipts (the client paid the guards and deducted
+     * it from our invoice, App\Services\Receipts\ReceiptSalaries): recorded with no payment run.
+     */
+    public const RECEIPT = 'receipt';
+
+    /** The run key of a salary_payments row: its run, or "receipt" when it was paid with a receipt. */
+    public static function runKeyOf(object $row): string
+    {
+        return $row->payment_run_id === null ? self::RECEIPT : (string) $row->payment_run_id;
+    }
+
+    /** SQL for the same key, for grouped queries. */
+    private const RUN_KEY_SQL = "CASE WHEN salary_payments.payment_run_id IS NULL THEN 'receipt' ELSE salary_payments.payment_run_id END";
+
     /* ------------------------------------------------------------------
      | Runs
      * ------------------------------------------------------------------ */
@@ -303,12 +318,12 @@ class PaymentRuns
         // Paid per run (FIXED amounts), allocated to the salary's current row / office / bank.
         $salaryPaid = $scope(DB::table('salary_payments')->join('salaries', 'salaries.id', '=', 'salary_payments.salary_id')
             ->where('salary_payments.salary_month', $from), 'salaries.field_id')
-            ->selectRaw("salaries.field_id, salaries.bank_id, {$chSql('salaries')} as ch, {$rowSql} as row_key, salary_payments.payment_run_id as run_id, SUM(salary_payments.amount) as paid, COUNT(DISTINCT salary_payments.salary_id) as staff")
+            ->selectRaw("salaries.field_id, salaries.bank_id, {$chSql('salaries')} as ch, {$rowSql} as row_key, " . self::RUN_KEY_SQL . " as run_id, SUM(salary_payments.amount) as paid, COUNT(DISTINCT salary_payments.salary_id) as staff")
             ->groupBy('salaries.field_id', 'salaries.bank_id', 'ch', 'row_key', 'run_id')->get();
         $topUpPaid = $scope(DB::table('salary_payments')->join('salary_top_ups', 'salary_top_ups.id', '=', 'salary_payments.salary_top_up_id')
             ->leftJoin('salaries as tus', 'tus.id', '=', 'salary_top_ups.salary_id')
             ->where('salary_payments.salary_month', $from), 'salary_top_ups.field_id')
-            ->selectRaw("salary_top_ups.field_id, tus.bank_id, {$tuChSql} as ch, 'topup' as row_key, salary_payments.payment_run_id as run_id, SUM(salary_payments.amount) as paid, COUNT(*) as staff")
+            ->selectRaw("salary_top_ups.field_id, tus.bank_id, {$tuChSql} as ch, 'topup' as row_key, " . self::RUN_KEY_SQL . " as run_id, SUM(salary_payments.amount) as paid, COUNT(*) as staff")
             ->groupBy('salary_top_ups.field_id', 'tus.bank_id', 'ch', 'run_id')->get();
 
         // Paid before payment runs existed: approved with no payment row (their current net / amount).
@@ -326,6 +341,11 @@ class PaymentRuns
         $columns = [];
         if ($beforeSalaries->sum('paid') + $beforeTopUps->sum('paid') > 0) {
             $columns[] = ['key' => 'before', 'label' => 'Before payment runs', 'run' => null];
+        }
+        // Paid with receipts: the client paid them, no money left a bank or wallet.
+        $byReceipt = round((float) $salaryPaid->where('run_id', self::RECEIPT)->sum('paid'), 2);
+        if ($byReceipt > 0) {
+            $columns[] = ['key' => self::RECEIPT, 'label' => 'Paid with receipts', 'run' => null, 'receipt' => true];
         }
         foreach ($runs as $run) {
             $columns[] = ['key' => (string) $run->id, 'label' => 'Payment ' . $run->number, 'date' => Carbon::parse($run->run_date)->format('d.m.y'), 'run' => $run];
@@ -416,7 +436,7 @@ class PaymentRuns
         foreach (DB::table('salary_payments')->where('salary_month', $from)
             ->selectRaw('salary_id, salary_top_up_id, payment_run_id, SUM(amount) as paid')->groupBy('salary_id', 'salary_top_up_id', 'payment_run_id')->get() as $pp) {
             $pk = $pp->salary_top_up_id ? 'topup|' . $pp->salary_top_up_id : 'salary|' . $pp->salary_id;
-            $paidBy[$pk][(string) $pp->payment_run_id] = ($paidBy[$pk][(string) $pp->payment_run_id] ?? 0) + (float) $pp->paid;
+            $paidBy[$pk][self::runKeyOf($pp)] = ($paidBy[$pk][self::runKeyOf($pp)] ?? 0) + (float) $pp->paid;
         }
         $staffBal = fn () => array_fill_keys(array_column($columns, 'key'), 0);
         foreach ($rows as &$row) {
@@ -496,6 +516,7 @@ class PaymentRuns
             'funds' => $funds,
             'changed' => $changed,
             'breakdown' => $breakdown,
+            'by_receipt' => ['paid' => $byReceipt, 'staff' => (int) $salaryPaid->where('run_id', self::RECEIPT)->sum('staff')],
         ];
     }
 
@@ -632,7 +653,8 @@ class PaymentRuns
      */
     private static function cumulative(Carbon $m, $rows, string $run)
     {
-        $order = ['before' => 0];
+        // Approved before runs first, then salaries paid with receipts (no money from us), then the runs.
+        $order = ['before' => -1, self::RECEIPT => 0];
         foreach (self::runs($m) as $r) {
             $order[(string) $r->id] = (int) $r->number;
         }
@@ -645,7 +667,7 @@ class PaymentRuns
         $paid = [];
         foreach ($by as $b) {
             $key = $b->salary_top_up_id ? 'topup|' . $b->salary_top_up_id : 'salary|' . $b->salary_id;
-            $paid[$key][(string) $b->payment_run_id] = ($paid[$key][(string) $b->payment_run_id] ?? 0) + (float) $b->paid;
+            $paid[$key][self::runKeyOf($b)] = ($paid[$key][self::runKeyOf($b)] ?? 0) + (float) $b->paid;
         }
 
         return $rows->map(function ($r) use ($paid, $order, $pos, $run) {
@@ -745,7 +767,7 @@ class PaymentRuns
                     ->whereNotExists(fn ($s) => $s->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_top_up_id', 'salary_top_ups.id'))
                     ->selectRaw("employees.id as employee_id, employees.name, 'topup' as kind, salary_top_ups.top_up_amount as amount");
             } else {
-                $q->join('salary_payments', 'salary_payments.salary_top_up_id', '=', 'salary_top_ups.id')->where('salary_payments.payment_run_id', (int) $runKey)
+                $q->join('salary_payments', 'salary_payments.salary_top_up_id', '=', 'salary_top_ups.id')->tap(fn ($j) => self::whereRunKey($j, $runKey))
                     ->selectRaw('employees.id as employee_id, employees.name, salary_payments.kind, salary_payments.amount');
             }
 
@@ -760,10 +782,18 @@ class PaymentRuns
                 ->whereNotExists(fn ($s) => $s->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id'))
                 ->selectRaw("employees.id as employee_id, employees.name, 'salary' as kind, salaries.net_salary as amount");
         } else {
-            $q->join('salary_payments', 'salary_payments.salary_id', '=', 'salaries.id')->where('salary_payments.payment_run_id', (int) $runKey)
+            $q->join('salary_payments', 'salary_payments.salary_id', '=', 'salaries.id')->tap(fn ($j) => self::whereRunKey($j, $runKey))
                 ->selectRaw('employees.id as employee_id, employees.name, salary_payments.kind, salary_payments.amount');
         }
 
         return $q->orderBy('employees.name')->get();
+    }
+
+    /** salary_payments of one report column: a run, or those paid with receipts. */
+    private static function whereRunKey($q, string $runKey)
+    {
+        return $runKey === self::RECEIPT
+            ? $q->whereNull('salary_payments.payment_run_id')->whereNotNull('salary_payments.receipt_id')
+            : $q->where('salary_payments.payment_run_id', (int) $runKey);
     }
 }

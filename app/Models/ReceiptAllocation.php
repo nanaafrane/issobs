@@ -20,6 +20,7 @@ class ReceiptAllocation extends Model
         'wht_amount',
         'vat7_amount',
         'deduction_amount',
+        'salary_amount',          // part of deduction_amount: salaries the client paid (ReceiptSalaries)
         'settled',
         'source',
         'user_id',
@@ -30,6 +31,7 @@ class ReceiptAllocation extends Model
         'wht_amount' => 'float',
         'vat7_amount' => 'float',
         'deduction_amount' => 'float',
+        'salary_amount' => 'float',
         'settled' => 'float',
     ];
 

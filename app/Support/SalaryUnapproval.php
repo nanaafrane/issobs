@@ -89,6 +89,11 @@ class SalaryUnapproval
         if (! $salary || $salary->payment_status !== 'approved') {
             return null;
         }
+        if ($salary->paid_by_receipt_id) {
+            // The client paid him (pay salary with a receipt): changed from the receipt, not here.
+            throw ValidationException::withMessages(['salary' => 'paid with receipt ' . receipt_no($salary->paid_by_receipt_id)
+                . ' (the client paid him). Edit that receipt, or untick him under Pay salary on it.']);
+        }
         $payments = DB::table('salary_payments')->where('salary_id', $id)->get();
         $closed = DB::table('payment_runs')->whereIn('id', $payments->pluck('payment_run_id')->all() ?: [0])->where('status', 'closed')->pluck('id')->all();
 

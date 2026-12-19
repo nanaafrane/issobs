@@ -167,11 +167,16 @@ class ClientLedger
             foreach ([
                 'wht' => [(float) $r->wht_amount, 'Withholding tax (WHT) on ' . receipt_prefix() . $r->id],
                 'vat' => [(float) $r->vat7_value, '7% VAT withheld on ' . receipt_prefix() . $r->id],
-                'deduction' => [(float) $r->dAmount, 'Deduction on ' . receipt_prefix() . $r->id . ($r->description ? ' — ' . $r->description : '')],
+                'deduction' => [(float) $r->dAmount - (float) $r->salary_amount, 'Deduction on ' . receipt_prefix() . $r->id . ($r->description ? ' — ' . $r->description : '')],
             ] as $kind => [$amount, $label]) {
                 if ($amount > 0.004) {
                     $out['receipt:' . $r->id . ':' . $kind] = $this->row($kind, $date, $label, $money > 0 ? null : $how, 0, round($amount, 2), $r->invoice_id, $r->id);
                 }
+            }
+            // Salaries the client paid our guards out of this payment (ReceiptSalaries): a deduction of its own.
+            if ((float) $r->salary_amount > 0.004) {
+                $out['receipt:' . $r->id . ':salaries'] = $this->row('deduction', $date, 'Salaries paid by client on ' . receipt_prefix() . $r->id . $this->salaryNote($r->id),
+                    $money > 0 ? null : $how, 0, round((float) $r->salary_amount, 2), $r->invoice_id, $r->id);
             }
         }
 
@@ -183,6 +188,18 @@ class ClientLedger
         }
 
         return $out;
+    }
+
+    /** " — Nov 2026, 3 guards" */
+    private function salaryNote(int $receiptId): string
+    {
+        $lines = DB::table('receipt_salary_payments')->where('receipt_id', $receiptId)->get(['salary_month']);
+        if ($lines->isEmpty()) {
+            return '';
+        }
+        $months = $lines->pluck('salary_month')->unique()->map(fn ($m) => Carbon::parse($m)->format('M Y'))->implode(', ');
+
+        return ' — ' . $months . ', ' . $lines->count() . ' ' . ($lines->count() === 1 ? 'guard' : 'guards');
     }
 
     private function row(string $kind, $date, string $description, ?string $details, float $debit, float $credit, ?int $invoiceId, ?int $receiptId): array

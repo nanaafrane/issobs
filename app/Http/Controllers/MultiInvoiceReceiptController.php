@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Models\Wht;
 use App\Services\Receipts\ReceiptRecorder;
 use App\Services\Receipts\CreditApplier;
+use App\Services\Receipts\ClientLedger;
+use App\Services\Receipts\ReceiptSalaries;
 use App\Support\SubmissionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -65,9 +67,12 @@ class MultiInvoiceReceiptController extends Controller
         $wallets = Bank::where('kind', 'momo')->operating()->orderBy('name')->get();
         $wht_rate = new Wht();
         $assign_staff = $this->assignableStaff();
+        [$salaryMonths, $salaryMonth] = ReceiptSalaries::months();
+        $salaryPrefill = ['on' => false, 'month' => $salaryMonth];
 
         return view('sales.receipt_multi_create', compact(
-            'clients', 'client', 'invoices', 'creditReceipts', 'mode', 'banks', 'wallets', 'wht_rate', 'assign_staff', 'preselected'
+            'clients', 'client', 'invoices', 'creditReceipts', 'mode', 'banks', 'wallets', 'wht_rate', 'assign_staff', 'preselected',
+            'salaryMonths', 'salaryPrefill'
         ));
     }
 
@@ -85,7 +90,7 @@ class MultiInvoiceReceiptController extends Controller
 
         if (\App\Services\Banking\DepositBook::anyPartDeposited(\App\Models\Collection::where('receipt_id', $receipt->id)->first())) {
             return redirect()->route('receipt.show', ['receipt' => $receipt->id])
-                ->with('error', 'Money on this receipt has already been deposited, so it cannot be edited. Reverse the deposit first (Bank Deposit › the deposit › Reverse).');
+                ->with('error', 'Money on this receipt has already been deposited, so it cannot be edited. Reverse the deposit first (Bank Deposit › the deposit › Reverse). To pay guards\' salaries with its deduction, use "Pay salary" on this page.');
         }
 
         // What this receipt itself paid on each invoice (its credit applied elsewhere stays as it is).
@@ -97,7 +102,8 @@ class MultiInvoiceReceiptController extends Controller
             'applied' => (float) $a->amount_applied,
             'wht' => (float) $a->wht_amount,
             'vat7' => (float) $a->vat7_amount,
-            'deduction' => (float) $a->deduction_amount,
+            // Salaries the client paid are shown under "Pay salary", not as a deduction.
+            'deduction' => round((float) $a->deduction_amount - (float) $a->salary_amount, 2),
         ])->all();
         // A receipt from before allocations existed: its one invoice with the receipt's own figures.
         if (! $prefill && $receipt->invoice_id && $creditLines->isEmpty()) {
@@ -105,7 +111,7 @@ class MultiInvoiceReceiptController extends Controller
                 'applied' => null,
                 'wht' => (float) $receipt->wht_amount,
                 'vat7' => (float) $receipt->vat7_value,
-                'deduction' => (float) $receipt->dAmount,
+                'deduction' => round((float) $receipt->dAmount - (float) $receipt->salary_amount, 2),
             ];
         }
 
@@ -133,10 +139,16 @@ class MultiInvoiceReceiptController extends Controller
         $assign_staff = collect();     // the approval routing is not changed by an edit
         $preselected = array_keys($prefill);
         $editing = $receipt;
+        [$salaryMonths, $salaryMonth] = ReceiptSalaries::months();
+        $paidMonth = DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->value('salary_month');
+        $salaryPrefill = ['on' => (bool) $paidMonth, 'month' => $paidMonth ? substr($paidMonth, 0, 7) : $salaryMonth];
+        if ($paidMonth && ! isset($salaryMonths[$salaryPrefill['month']])) {
+            $salaryMonths[$salaryPrefill['month']] = \Carbon\Carbon::parse($paidMonth)->format('F Y');
+        }
 
         return view('sales.receipt_multi_create', compact(
             'clients', 'client', 'invoices', 'creditReceipts', 'mode', 'banks', 'wallets', 'wht_rate', 'assign_staff', 'preselected',
-            'editing', 'prefill', 'creditLines', 'creditUsed'
+            'editing', 'prefill', 'creditLines', 'creditUsed', 'salaryMonths', 'salaryPrefill'
         ));
     }
 
@@ -187,6 +199,74 @@ class MultiInvoiceReceiptController extends Controller
 
             return redirect()->route('receipt.show', ['receipt' => $receipt->id])
                 ->with('primary', 'Credit applied. Remaining credit on this receipt: GH₵' . number_format($receipt->fresh()->unapplied_amount, 2));
+        });
+    }
+
+    /* ------------------------------------------------------------------
+     | Pay salary with a receipt (App\Services\Receipts\ReceiptSalaries)
+     * ------------------------------------------------------------------ */
+
+    /** The guards of a client for a month, for the "Pay salary" list on the receipt form. */
+    public function salaryGuards(Request $request, ReceiptSalaries $salaries)
+    {
+        $client = $this->scopeToUserFields(Client::query())->findOrFail($request->integer('client_id'));
+        $month = ReceiptSalaries::monthOf($request->input('month')) ?? now()->startOfMonth();
+        $receiptId = $request->integer('receipt_id') ?: null;
+        if ($receiptId) {
+            abort_unless(Receipt::whereKey($receiptId)->where('client_id', $client->id)->exists(), 404);
+        }
+        $salaries->linkAwaiting($month);
+        $guards = $salaries->guards($client->id, $month, $receiptId);
+
+        return response()->json([
+            'month' => $month->format('Y-m'),
+            'label' => $month->format('F Y'),
+            'guards' => $guards->values(),
+            'counts' => ['all' => $guards->count(), 'open' => $guards->where('state', 'open')->count(), 'paid' => $guards->where('state', 'paid')->count(),
+                'awaiting' => $guards->where('state', 'awaiting')->count()],
+        ]);
+    }
+
+    /**
+     * Pay salary with a receipt already saved - an invoice paid earlier, deposited or not: part
+     * or all of the receipt's deduction becomes the salaries the client paid. Its money and what
+     * it settles do not change.
+     */
+    public function editSalaries(Request $request, Receipt $receipt, ReceiptSalaries $salaries)
+    {
+        abort_if($receipt->isOpening(), 404);
+        $client = $this->scopeToUserFields(Client::query())->with('field')->findOrFail($receipt->client_id);
+        [$salaryMonths, $default] = ReceiptSalaries::months();
+        $paidMonth = DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->value('salary_month');
+        $month = ReceiptSalaries::monthOf(old('pay_salary.month', $request->input('month'))) ?? ReceiptSalaries::monthOf($paidMonth) ?? ReceiptSalaries::monthOf($default);
+        $salaryMonths[$month->format('Y-m')] ??= $month->format('F Y');
+        $salaries->linkAwaiting($month);
+
+        $own = $receipt->allocations()->where(fn ($q) => $q->where('source', '!=', 'credit')->orWhereNull('source'))->with('invoice')->get();
+        $deductions = round((float) $own->sum('deduction_amount'), 2);
+
+        return view('sales.receipt_salaries', [
+            'receipt' => $receipt, 'client' => $client, 'month' => $month, 'salaryMonths' => $salaryMonths,
+            'guards' => $salaries->guards($client->id, $month, $receipt->id),
+            'allocations' => $own, 'deductions' => $deductions,
+            'otherMonths' => DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->where('salary_month', '!=', $month->toDateString())->count(),
+        ]);
+    }
+
+    public function saveSalaries(Request $request, Receipt $receipt, ReceiptSalaries $salaries, ClientLedger $ledger, SubmissionGuard $guard)
+    {
+        abort_if($receipt->isOpening(), 404);
+        $this->scopeToUserFields(Client::query())->findOrFail($receipt->client_id);
+        $request->validate(['pay_salary.month' => ['required', 'date_format:Y-m'], 'pay_salary.amount.*' => ['nullable', 'numeric', 'min:0']]);
+
+        return $guard->once($request, 'receipt_salaries', function () use ($request, $receipt, $salaries, $ledger) {
+            $resolved = $salaries->reassign($receipt, ReceiptSalaries::input($request), $ledger);
+            $n = count($resolved['lines']);
+
+            return redirect()->route('receipt.show', ['receipt' => $receipt->id])->with('primary', $n
+                ? 'Receipt ' . receipt_no($receipt->id) . ' pays the salary of ' . $n . ' ' . ($n === 1 ? 'guard' : 'guards') . ' for '
+                    . \Carbon\Carbon::parse($resolved['month'] . '-01')->format('F Y') . ' (GH₵' . number_format($resolved['total'], 2) . '). They show as "Paid with receipts" under Salary payments.'
+                : 'Receipt ' . receipt_no($receipt->id) . ' no longer pays any salary; its deduction stays as an ordinary deduction.');
         });
     }
 
