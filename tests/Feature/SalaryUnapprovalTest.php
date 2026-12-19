@@ -306,6 +306,16 @@ class SalaryUnapprovalTest extends TestCase
         $this->get(route('salary-payments.replace', $this->run->id))->assertSee('Replaced in this payment')->assertSee('Portal paid Ama, not Kofi');
     }
 
+    public function test_replacement_accepts_a_maximum_length_note_in_the_bank_narration(): void
+    {
+        $ama = $this->closeAndAdd('Ama Serwaa', 1300);
+        $note = str_repeat('x', SalaryUnapproval::MAX_NOTE);
+
+        $this->replace($this->a, $ama, $note)->assertSessionHas('success');
+
+        $this->assertSame($note, DB::table('salary_unapprovals')->value('note'));
+    }
+
     public function test_replace_with_someone_paid_more_uses_what_was_released(): void
     {
         $ama = $this->closeAndAdd('Ama Serwaa', 1700);
