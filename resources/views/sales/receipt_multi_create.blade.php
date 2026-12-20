@@ -443,12 +443,18 @@
                             <div class="card-body">
                                 <h5 class="mb-1">{{ $client->business_name ?: $client->name }}</h5>
                                 <p class="text-muted small mb-3">{{ $client->name }} · {{ $client->phone_number }} · {{ $client->field?->name }}</p>
+                                {{-- What the ticked invoices still owe, less what the client takes off, = what we should receive. --}}
                                 <dl>
+                                    <dt>Invoices ticked (owing)</dt><dd class="mi-num" id="sumOwing">0.00</dd>
+                                    <dt class="sum-tax">Less WHT + VAT</dt><dd class="mi-num sum-tax" id="sumTax">0.00</dd>
+                                    <dt class="sum-ded">Less deductions</dt><dd class="mi-num sum-ded" id="sumDed">0.00</dd>
+                                    <dt class="ps-sum" style="display:none">Less salaries paid by client</dt><dd class="mi-num ps-sum mi-sal" id="sumSalaries" style="display:none">0.00</dd>
+                                    <dt class="border-top pt-1"><strong>To receive</strong></dt><dd class="mi-num border-top pt-1"><strong id="sumExpected">0.00</strong></dd>
+                                </dl>
+                                <dl class="mt-3">
                                     <dt>Money received</dt><dd class="mi-num mi-big" id="sumMoney">0.00</dd>
-                                    <dt>Applied to invoices</dt><dd class="mi-num" id="sumApplied">0.00</dd>
-                                    <dt>WHT + VAT + deductions</dt><dd class="mi-num" id="sumCredits">0.00</dd>
-                                    <dt class="ps-sum" style="display:none">&nbsp;incl. salaries paid by client</dt><dd class="mi-num ps-sum mi-sal" id="sumSalaries" style="display:none">0.00</dd>
-                                    <dt>Total settled on invoices</dt><dd class="mi-num"><strong id="sumSettled">0.00</strong></dd>
+                                    <dt class="sum-res" style="display:none">Less used on other invoices</dt><dd class="mi-num sum-res" id="sumReserved" style="display:none">0.00</dd>
+                                    <dt></dt><dd class="small" id="sumStatus"></dd>
                                     <dt>Invoices ticked / fully paid</dt><dd class="mi-num" id="sumCount">0 / 0</dd>
                                 </dl>
                                 <div class="mi-credit-box mt-3" id="creditBox" style="display:none">
@@ -601,7 +607,8 @@
             });
             let pool = Math.max(0, r2(money - reserved - explicit));
 
-            let applied = 0, credits = 0, settled = 0, picked = 0, paid = 0;
+            let applied = 0, picked = 0, paid = 0;
+            let owing = 0, tax = 0, otherDed = 0, salApplied = 0, toReceive = 0;
             // Salaries the client paid go into the Deduction of the ticked invoices, oldest first, on top
             // of any other deduction typed there (ReceiptSalaries::spread). Each row remembers the salaries
             // it holds (data-sal) so the other deduction is what is typed less those.
@@ -636,7 +643,10 @@
                 const sal = r2($tr.data('sal'));
                 $tr.find('.mi-sal').text(fmt(sal));
                 $tr.find('.mi-sal-line').toggle(sal > 0);
-                const c = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()) + r2($ded.val()));
+                const t = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()));
+                const c = r2(t + r2($ded.val()));
+                owing += outstanding; tax += t; salApplied += sal; otherDed += Math.max(0, r2(r2($ded.val()) - sal));
+                toReceive += Math.max(0, r2(outstanding - c));
                 const $applied = $tr.find('.mi-applied');
                 let a;
                 if ($applied.data('typed')) {
@@ -652,20 +662,30 @@
                 $tr.toggleClass('mi-paid', left <= 0.01 && left >= -0.01);
                 $tr.find('.mi-remaining').toggleClass('text-danger', left < -0.01);
                 if (left <= 0.01) paid++;
-                applied += a; credits += c; settled += s;
+                applied += a;
             });
 
             const unapplied = r2(money - reserved - applied);
+            // Invoices owing − WHT/VAT − deductions − salaries paid by client = to receive; then the money.
+            const neg = v => (r2(v) > 0 ? '− ' : '') + fmt(v);
+            $('#sumOwing').text(fmt(owing));
+            $('#sumTax').text(neg(tax));
+            $('#sumDed').text(neg(otherDed));
+            $('#sumSalaries').text(neg(salApplied));
+            $('#sumExpected').text(fmt(toReceive));
             $('#sumMoney').text(fmt(money));
-            $('#sumApplied').text(fmt(applied));
-            $('#sumCredits').text(fmt(credits));
-            $('#sumSettled').text(fmt(settled));
+            $('#sumReserved').text(neg(reserved));
+            $('.sum-res').toggle(reserved > 0.009);
+            const diff = r2(money - reserved - toReceive);
+            $('#sumStatus').html(picked === 0 ? ''
+                : Math.abs(diff) <= 0.01 ? '<span class="text-success">Matches: the invoice(s) are fully paid</span>'
+                : diff < 0 ? '<span class="text-warning">' + fmt(-diff) + ' short: the invoice(s) stay part paid</span>'
+                : '<span class="text-info">' + fmt(diff) + ' more than to receive</span>');
             $('#sumCount').text(picked + ' / ' + paid);
             $('#sumUnapplied').text(fmt(Math.max(0, unapplied)));
             $('#creditBox').toggle(unapplied > 0.009 || ($('.mi-row').length === 0 && money > 0));
             $('#overBox').toggle(unapplied < -0.009);
-            $('.ps-sum').toggle(salaries > 0);
-            $('#sumSalaries').text(fmt(salaries));
+            $('.ps-sum').toggle(salApplied > 0);
             // The deduction description says what it is when it is only salaries.
             const $desc = $('#description');
             if (salaries > 0 && !$desc.val()) { $desc.val('Salaries paid by client').data('auto', true); }
