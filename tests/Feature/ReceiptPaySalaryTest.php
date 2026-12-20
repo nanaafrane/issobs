@@ -262,7 +262,7 @@ class ReceiptPaySalaryTest extends TestCase
         // The edit screen shows the whole deduction with the salaries in it, and the payment as saved.
         $html = $this->get(route('receipt.multi.edit', $receipt->id))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/name="invoices\['.$inv.'\]\[deduction\]" value="2000.00"/', $html);
-        $this->assertMatchesRegularExpression('/data-sal="1500"/', $html);
+        $this->assertMatchesRegularExpression('/class="mi-sal-held" name="invoices\['.$inv.'\]\[salary_held\]" value="1500"/', $html);
     }
 
     public function test_the_edit_screen_shows_the_payment_of_an_older_receipt(): void

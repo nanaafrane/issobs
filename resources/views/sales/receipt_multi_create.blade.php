@@ -191,7 +191,7 @@
                                             data-outstanding="{{ $outstanding }}"
                                             data-wht="{{ $whtDefault }}"
                                             data-vat="{{ $vatDefault }}"
-                                            data-sal="{{ (float) ($pre['salary'] ?? 0) }}">
+                                            >
                                             <td><input type="checkbox" class="form-check-input mi-pick" name="invoices[{{ $inv->id }}][selected]" value="1" {{ $checked ? 'checked' : '' }}></td>
                                             <td><strong>{{ invoice_no($inv->id) }}</strong>@if($inv->isOpening() && $inv->legacy_number)<br><span class="small text-muted">old {{ $inv->legacy_number }}</span>@endif<br>
                                                 @if($editing && isset($prefill[$inv->id]))<span class="badge bg-label-primary">on this receipt</span>
@@ -205,7 +205,9 @@
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-vat" name="invoices[{{ $inv->id }}][vat7]" value="{{ old($key . '.vat7', $amt($pre['vat7'] ?? 0)) }}" placeholder="0.00"
                                                 @if((float) $inv->vat_taken > 0) title="GH₵{{ number_format($inv->vat_taken, 2) }} VAT already withheld on this invoice" @endif></td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-ded" name="invoices[{{ $inv->id }}][deduction]" value="{{ old($key . '.deduction', $amt($pre['deduction'] ?? 0)) }}" placeholder="0.00">
-                                                <div class="small text-end text-info mi-sal-line" style="display:none">incl. salaries <span class="mi-sal">0.00</span></div></td>
+                                                <div class="small text-end text-info mi-sal-line" style="display:none">incl. salaries <span class="mi-sal">0.00</span></div>
+                                                {{-- How much of this deduction is salaries paid by client (kept by the form across a reload; not saved). --}}
+                                                <input type="hidden" class="mi-sal-held" name="invoices[{{ $inv->id }}][salary_held]" value="{{ old($key . '.salary_held', (float) ($pre['salary'] ?? 0)) }}"></td>
                                             <td><input type="number" step="0.01" min="0" class="form-control form-control-sm mi-applied" name="invoices[{{ $inv->id }}][applied]" value="{{ old($key . '.applied', isset($pre['applied']) ? number_format((float) $pre['applied'], 2, '.', '') : null) }}" placeholder="auto"></td>
                                             <td class="text-end mi-num mi-remaining">{{ number_format($outstanding, 2) }}</td>
                                         </tr>
@@ -593,7 +595,7 @@
             return r2(total);
         }
 
-        function recalc() {
+        function recalc(again) {
             const money = moneyReceived();
             const rows = $('.mi-row').toArray();
 
@@ -615,6 +617,8 @@
             const salaries = salaryTotal();
             let salaryPool = salaries;
             const psReadyNow = psReady();
+            let unpinned = false;
+            let over = [];
             rows.forEach(tr => {
                 const $tr = $(tr);
                 const on = $tr.find('.mi-pick').is(':checked');
@@ -622,9 +626,10 @@
                 $tr.toggleClass('mi-off', !on);
                 $tr.find('input[type=number]').prop('disabled', !on);
 
+                const $held = $tr.find('.mi-sal-held');
                 if (!on) {
                     $tr.find('.mi-remaining').text(fmt(outstanding));
-                    $tr.data('sal', 0);
+                    $held.val(0);
                     $tr.find('.mi-sal-line').hide();
                     $tr.removeClass('mi-paid');
                     return;
@@ -632,15 +637,20 @@
                 picked++;
                 const $ded = $tr.find('.mi-ded');
                 if (psReadyNow) {
-                    const held = r2($tr.data('sal'));
+                    const held = r2($held.val());
                     const other = Math.max(0, r2(r2($ded.val()) - held));
                     const room = Math.max(0, r2(outstanding - r2($tr.find('.mi-wht').val()) - r2($tr.find('.mi-vat').val()) - other));
                     const sal = Math.min(room, salaryPool);
                     salaryPool = r2(salaryPool - sal);
-                    if (sal !== held) $ded.val(r2(other + sal) > 0 ? r2(other + sal).toFixed(2) : '');
-                    $tr.data('sal', sal);
+                    if (sal !== held) {
+                        $ded.val(r2(other + sal) > 0 ? r2(other + sal).toFixed(2) : '');
+                        // The salaries changed what this invoice needs: its money is worked out again
+                        // (an amount saved on the receipt or typed earlier no longer fits).
+                        if ($tr.find('.mi-applied').data('typed')) { $tr.find('.mi-applied').data('typed', false); unpinned = true; }
+                    }
+                    $held.val(sal);
                 }
-                const sal = r2($tr.data('sal'));
+                const sal = r2($held.val());
                 $tr.find('.mi-sal').text(fmt(sal));
                 $tr.find('.mi-sal-line').toggle(sal > 0);
                 const t = r2(r2($tr.find('.mi-wht').val()) + r2($tr.find('.mi-vat').val()));
@@ -661,6 +671,7 @@
                 $tr.find('.mi-remaining').text(left < 0 ? 'over by ' + fmt(-left) : fmt(left));
                 $tr.toggleClass('mi-paid', left <= 0.01 && left >= -0.01);
                 $tr.find('.mi-remaining').toggleClass('text-danger', left < -0.01);
+                if (left < -0.01) over.push($tr.find('.mi-pick').closest('td').text().trim().split(/\s+/)[0] + ' (' + fmt(-left) + ')');
                 if (left <= 0.01) paid++;
                 applied += a;
             });
@@ -676,8 +687,12 @@
             $('#sumMoney').text(fmt(money));
             $('#sumReserved').text(neg(reserved));
             $('.sum-res').toggle(reserved > 0.009);
+            if (unpinned && !again) return recalc(true);
             const diff = r2(money - reserved - toReceive);
+            const overApplied = r2(applied - (money - reserved));
             $('#sumStatus').html(picked === 0 ? ''
+                : over.length ? '<span class="text-danger">More than owed on ' + $('<div>').text(over.join(', ')).html() + ': lower its Amount applied or press Auto-allocate</span>'
+                : overApplied > 0.01 ? '<span class="text-danger">Amounts applied are ' + fmt(overApplied) + ' more than the money received: press Auto-allocate</span>'
                 : Math.abs(diff) <= 0.01 ? '<span class="text-success">Matches: the invoice(s) are fully paid</span>'
                 : diff < 0 ? '<span class="text-warning">' + fmt(-diff) + ' short: the invoice(s) stay part paid</span>'
                 : '<span class="text-info">' + fmt(diff) + ' more than to receive</span>');
@@ -780,7 +795,7 @@
                 if ($('#applyVat').is(':checked') && !$tr.find('.mi-vat').val()) $tr.find('.mi-vat').val(r2($tr.data('vat')).toFixed(2));
             } else {
                 $tr.find('input[type=number]').val('').data('typed', false);
-                $tr.data('sal', 0);
+                $tr.find('.mi-sal-held').val(0);
             }
             recalc();
         });
