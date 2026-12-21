@@ -108,6 +108,17 @@
       #spPeopleModal .sp-bd-bank { border-color: #6366f1; }
       #spPeopleModal .sp-bd-momo { border-color: #f59e0b; }
       #spPeopleModal .sp-bd-all { border-color: #10b981; }
+      /* Breakdown tables (by bank, by office) scroll inside a fixed height, so a long list of banks
+         never pushes into or over the staff list; header and "All" row stay in view. */
+      #spPeopleModal .sp-bds { margin-bottom: .75rem; }
+      #spPeopleModal .sp-bd { margin-bottom: .75rem; }
+      #spPeopleModal .sp-bd .sp-bd-scroll { max-height: 15.5rem; overflow: auto; }
+      #spPeopleModal .sp-bd table { margin-bottom: 0; }
+      #spPeopleModal .sp-bd thead th { position: sticky; top: 0; z-index: 1; background: var(--bs-body-bg, #fff); }
+      #spPeopleModal .sp-bd tr.sp-total td { position: sticky; bottom: 0; z-index: 1; background: var(--bs-light, #f8f9fa); box-shadow: inset 0 1px 0 #d1d5db; }
+      /* The staff list's filters and Excel button: their own strip, above anything before them. */
+      #spPeopleModal .sp-toolbar { position: relative; z-index: 2; clear: both; background: var(--bs-body-bg, #fff);
+          border-top: 1px solid #e5e7eb; padding-top: .75rem; margin-bottom: .5rem; }
       #spPeopleModal td.num, #spPeopleModal th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
   @endsection
@@ -705,6 +716,7 @@
 
       // ---- People behind a number: cards, staff counts, field offices.
       var peopleUrl = {!! json_encode(route('salary-payments.people')) !!};
+      var peopleExportUrl = {!! json_encode(route('salary-payments.people.export')) !!};
       var pModal = document.getElementById('spPeopleModal');
       var pBody = document.getElementById('spPeopleBody');
       var rowNames = {main: 'Main', hold: 'Hold', topup: 'Top-ups'};
@@ -720,7 +732,7 @@
               .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
               .then(function (d) {
                   var tabs = ['main', 'hold', 'topup'].filter(function (k) { return d.totals.rows[k].staff > 0; });
-                  state = {d: d, tab: tabs.length > 1 ? 'all' : (tabs[0] || 'all'), tabs: tabs, pick: null, search: '',
+                  state = {d: d, q: q || '', title: title, tab: tabs.length > 1 ? 'all' : (tabs[0] || 'all'), tabs: tabs, pick: null, search: '',
                       show: d.scope.filter === 'paid' ? 'paid' : (d.scope.filter === 'outstanding' ? 'left' : 'all')};
                   renderPeople();
               })
@@ -757,7 +769,7 @@
       function breakdown(cls, title, note, groups, type, all) {
           var L = state.d.labels, pk = state.pick, firstCol = type === 'bank' ? 'Bank' : 'Field office';
           var h = '<div class="sp-bd sp-bd-' + cls + '"><div class="fw-semibold mb-1">' + title + ' <span class="small text-muted fw-normal">· ' + note + '</span></div>'
-              + '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr><th>' + firstCol + '</th>'
+              + '<div class="table-responsive sp-bd-scroll"><table class="table table-sm"><thead><tr><th>' + firstCol + '</th>'
               + '<th class="num">Staff</th><th class="num">' + L.base + '</th><th class="num">' + L.paid + '<div class="sp-sub">staff · amount</div></th>'
               + '<th class="num">' + L.left + '<div class="sp-sub">staff · amount</div></th>'
               + (all ? '<th class="num">All offices<div class="sp-sub">staff · ' + L.base.toLowerCase() + '</div></th>' : '') + '</tr></thead><tbody>';
@@ -773,12 +785,24 @@
               var t = groups.reduce(function (x, g) {
                   ['staff', 'base', 'paid_staff', 'paid', 'left_staff', 'left'].forEach(function (k) { x[k] = (x[k] || 0) + Number(g[k]); }); return x;
               }, {});
-              h += '<tr class="table-light fw-semibold"><td>All</td><td class="num">' + t.staff + '</td><td class="num">' + fmt(t.base) + '</td>'
+              h += '<tr class="table-light fw-semibold sp-total"><td>All</td><td class="num">' + t.staff + '</td><td class="num">' + fmt(t.base) + '</td>'
                   + '<td class="num">' + staffAmt(t.paid_staff, t.paid) + '</td><td class="num">' + staffAmt(t.left_staff, t.left) + '</td>' + (all ? '<td></td>' : '') + '</tr>';
           }
           h += '</tbody></table></div>';
-          if (pk && pk.type === type) { h += '<a href="#" class="small d-inline-block mb-2 sp-clear">Show everyone again</a>'; }
+          if (pk && pk.type === type) { h += '<a href="#" class="small d-inline-block mt-1 sp-clear">Show everyone again</a>'; }
           return h + '</div>';
+      }
+
+      // The list as it is filtered now, as Excel: the card's own query plus the tab, paid / outstanding, a clicked line and the search.
+      function excelUrl() {
+          var qs = new URLSearchParams(state.q);
+          qs.set('month', month);
+          qs.set('title', state.title);
+          if (state.tab !== 'all') { qs.set('tab', state.tab); }
+          if (state.show !== 'all') { qs.set('show', state.show); }
+          if (state.pick) { qs.set('pick_type', state.pick.type); qs.set('pick_key', state.pick.key); }
+          if (state.search) { qs.set('search', state.search); }
+          return peopleExportUrl + '?' + qs.toString();
       }
 
       function renderPeople() {
@@ -807,13 +831,15 @@
           // The overall view first: every member of staff in the list by field office (Bank and MoMo together).
           // Skipped where it would repeat a table below: a MoMo-only list, or one bank's own offices.
           var oneBank = sc.bank !== null && sc.bank !== undefined, momoOnly = !d.by_bank.length;
+          h += '<div class="sp-bds">';
           if (d.by_office.length && !momoOnly && !oneBank) {
               h += breakdown('all', 'By field office', 'everyone, Bank and MoMo; click one to list only its staff', d.by_office, 'office', null);
           }
           if (parts.length) { h += '<div class="row g-3">' + parts.map(function (x) { return '<div class="col-xl-' + (parts.length > 1 ? 6 : 12) + '">' + x + '</div>'; }).join('') + '</div>'; }
+          h += '</div>';
 
           // Filters: main / hold / top-ups, paid / outstanding, search.
-          h += '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><ul class="nav nav-pills nav-sm">';
+          h += '<div class="sp-toolbar d-flex flex-wrap gap-2 align-items-center"><ul class="nav nav-pills nav-sm">';
           (state.tabs.length > 1 ? ['all'].concat(state.tabs) : state.tabs).forEach(function (k) {
               var n = d.people.filter(function (p) { return (k === 'all' || p.row === k) && keep(p, 'tab'); }).length;
               h += '<li class="nav-item"><a href="#" class="nav-link py-1 px-2' + (state.tab === k ? ' active' : '') + '" data-tab="' + k + '">' + (k === 'all' ? 'All' : rowNames[k]) + ' <span class="badge bg-label-secondary">' + n + '</span></a></li>';
@@ -822,6 +848,7 @@
               + [['all', 'All'], ['paid', L.paid], ['left', L.left]].map(function (o) {
                   return '<button type="button" class="btn ' + (state.show === o[0] ? 'btn-primary' : 'btn-outline-primary') + '" data-show="' + o[0] + '">' + o[1] + '</button>';
               }).join('') + '</div>'
+              + '<a class="btn btn-sm btn-outline-success" id="spPeopleExcel" href="' + esc(excelUrl()) + '" title="Download this list as Excel, as filtered"><i class="bx bx-spreadsheet"></i> Excel</a>'
               + '<input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
 
           // The staff: the same columns in every list.

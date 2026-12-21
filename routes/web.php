@@ -389,6 +389,7 @@ Route::get('salary-payments', [PaymentRunController::class, 'index'])->name('sal
 Route::get('salary-payments/cell', [PaymentRunController::class, 'cell'])->name('salary-payments.cell');
 Route::get('salary-payments/people', [PaymentRunController::class, 'people'])->name('salary-payments.people');
 Route::get('salary-payments/export', [PaymentRunController::class, 'export'])->name('salary-payments.export');
+Route::get('salary-payments/people/export', [PaymentRunController::class, 'exportPeople'])->name('salary-payments.people.export');
 Route::post('salary-payments/runs', [PaymentRunController::class, 'start'])->name('salary-payments.start');
 Route::put('salary-payments/runs/{run}', [PaymentRunController::class, 'update'])->whereNumber('run')->name('salary-payments.update');
 Route::get('salary-payments/runs/{run}/replace', [PaymentRunController::class, 'replaceForm'])->whereNumber('run')->name('salary-payments.replace');
