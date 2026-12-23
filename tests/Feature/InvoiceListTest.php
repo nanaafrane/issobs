@@ -165,10 +165,10 @@ class InvoiceListTest extends TestCase
     {
         $this->assertSame(['dec', 'nov', 'oct'], $this->found(['search' => ['value' => 'TRF-77']]));
         $this->assertSame(['dec', 'nov', 'oct'], $this->found(['search' => ['value' => '2,500.00']]));
-        $this->assertSame(['port'], $this->found(['columns' => [11 => ['search' => ['value' => 'chq-9']]]]));
-        $this->assertSame(['port'], $this->found(['columns' => [11 => ['search' => ['value' => receipt_prefix() . $this->rec['mixed']]]]]));
-        $this->assertSame(['port'], $this->found(['columns' => [9 => ['search' => ['value' => '2026-12-05']]]]));
-        $this->assertSame(['dec'], $this->found(['columns' => [7 => ['search' => ['value' => '400']]], 'status' => 'part', 'client_type' => 'standard']));
+        $this->assertSame(['port'], $this->found(['columns' => [12 => ['search' => ['value' => 'chq-9']]]]));
+        $this->assertSame(['port'], $this->found(['columns' => [12 => ['search' => ['value' => receipt_prefix() . $this->rec['mixed']]]]]));
+        $this->assertSame(['port'], $this->found(['columns' => [10 => ['search' => ['value' => '2026-12-05']]]]));
+        $this->assertSame(['dec'], $this->found(['columns' => [8 => ['search' => ['value' => '400']]], 'status' => 'part', 'client_type' => 'standard']));
     }
 
     public function test_a_payment_not_approved_and_old_credit_say_so(): void
@@ -195,7 +195,7 @@ class InvoiceListTest extends TestCase
         foreach (range(0, 17) as $c) {
             $this->data(['order' => [['column' => $c, 'dir' => 'asc']]])->assertJsonCount(5, 'data');
         }
-        $this->assertStringContainsString((string) $this->inv['owed'], $this->data(['order' => [['column' => 7, 'dir' => 'desc']]])->json('data.0.invoice_id'));
+        $this->assertStringContainsString((string) $this->inv['owed'], $this->data(['order' => [['column' => 8, 'dir' => 'desc']]])->json('data.0.invoice_id'));
 
         $f = $this->get('/invoice?status=overdue&mode=cheque&bank=none&paid_from=2026-12-01&from=2026-13&to[]=x')->assertOk()->assertSee('GCB Main')->viewData('filters');
         $this->assertSame(['from' => '', 'to' => '', 'paid_from' => '2026-12-01', 'paid_to' => '', 'status' => 'overdue', 'mode' => 'cheque', 'bank' => 'none'], $f);

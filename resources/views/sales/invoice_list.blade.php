@@ -145,6 +145,7 @@
                                 <table id="myTable" class="invoice-table display" data-source="{{ route('invoice.data') }}">
                                     <thead>
                                         <tr>
+                                            <th>Action</th>
                                             <th>Invoice No.</th>
                                             <th>Invoice Month</th>
                                             <th>Client Name</th>
@@ -162,7 +163,6 @@
                                             <th>Phone No.</th>
                                             <th>Staff</th>
                                             <th>Date Created</th>
-                                            <th>Action</th>
                                         </tr>
                                     </thead>
                                     <tbody class="table-border-bottom-0"></tbody>
@@ -274,10 +274,11 @@
                 data: function (d) { range.append(d); Object.assign(d, chosen()); },
                 dataSrc: function (json) { renderSummary(json.summary); return json.data; },
             }),
-            order: [[16, 'desc']],
+            order: [[17, 'desc']],
             columnControl: [{ target: 1, content: ['search'] }],
             // The order here is the order in App\Support\InvoiceList (sorting and column searches).
             columns: [
+                { data: 'action', orderable: false, searchable: false, columnControl: none },
                 { data: 'invoice_id' },
                 { data: 'invoice_month' },
                 { data: 'client_name' },
@@ -295,7 +296,6 @@
                 { data: 'phone_number' },
                 { data: 'staff_name' },
                 { data: 'created_at' },
-                { data: 'action', orderable: false, searchable: false, columnControl: none },
             ],
             language: { emptyTable: 'No invoices for these filters.', zeroRecords: 'No invoices for these filters.', searchPlaceholder: 'Client, reference or amount paid' },
             lengthMenu: [10, 25, 50, 100, 250, 500, 1000, 2000],

@@ -37,11 +37,11 @@ final class InvoiceList
 
     public const OWED = '(invoices.total - COALESCE(s.settled, 0))';
 
-    /** Table columns: index => SQL to sort by. */
+    /** Table columns: index => SQL to sort by. Column 0 is the row actions. */
     private const SORT = [
-        0 => 'invoices.id', 1 => 'invoices.invoice_month', 2 => 'clients.business_name', 3 => 'fields.name', 4 => 'invoices.total',
-        5 => 's.received', 6 => 's.withheld', 7 => self::OWED, 8 => 'invoices.status', 9 => 's.last_paid',
-        13 => 'invoices.due_date', 14 => 'clients.phone_number', 15 => 'users.name', 16 => 'invoices.created_at',
+        1 => 'invoices.id', 2 => 'invoices.invoice_month', 3 => 'clients.business_name', 4 => 'fields.name', 5 => 'invoices.total',
+        6 => 's.received', 7 => 's.withheld', 8 => self::OWED, 9 => 'invoices.status', 10 => 's.last_paid',
+        14 => 'invoices.due_date', 15 => 'clients.phone_number', 16 => 'users.name', 17 => 'invoices.created_at',
     ];
 
     public readonly InvoicePayments $payments;
@@ -112,22 +112,22 @@ final class InvoiceList
             }
             $like = $this->likeTerm($value);
             match ((int) $i) {
-                0 => $q->where(function ($w) use ($value, $like) {
+                1 => $q->where(function ($w) use ($value, $like) {
                     $w->where(fn ($id) => $this->whereIdMatches($id, 'invoices.id', $value))->orWhere('invoices.legacy_number', 'like', $like);
                 }),
-                1 => $this->whereDateMatches($q, 'invoices.invoice_month', $value),
-                2 => $q->where(fn ($w) => $w->where('clients.business_name', 'like', $like)->orWhere('clients.name', 'like', $like)),
-                3 => $q->where('fields.name', 'like', $like),
-                4 => $this->whereNumberMatches($q, 'invoices.total', $value),
-                5 => $this->whereNumberMatches($q, 'COALESCE(s.received, 0)', $value),
-                6 => $this->whereNumberMatches($q, 'COALESCE(s.withheld, 0)', $value),
-                7 => $this->whereNumberMatches($q, self::OWED, $value),
-                9 => $this->wherePayment($q, fn ($r) => $this->whereReceiptDate($r, $value)),
-                11 => $this->wherePayment($q, fn ($r) => $this->whereReference($r, $value)),
-                13 => $this->whereDateMatches($q, 'invoices.due_date', $value),
-                14 => $q->where('clients.phone_number', 'like', $like),
-                15 => $q->where('users.name', 'like', $like),
-                16 => $this->whereDateMatches($q, 'invoices.created_at', $value),
+                2 => $this->whereDateMatches($q, 'invoices.invoice_month', $value),
+                3 => $q->where(fn ($w) => $w->where('clients.business_name', 'like', $like)->orWhere('clients.name', 'like', $like)),
+                4 => $q->where('fields.name', 'like', $like),
+                5 => $this->whereNumberMatches($q, 'invoices.total', $value),
+                6 => $this->whereNumberMatches($q, 'COALESCE(s.received, 0)', $value),
+                7 => $this->whereNumberMatches($q, 'COALESCE(s.withheld, 0)', $value),
+                8 => $this->whereNumberMatches($q, self::OWED, $value),
+                10 => $this->wherePayment($q, fn ($r) => $this->whereReceiptDate($r, $value)),
+                12 => $this->wherePayment($q, fn ($r) => $this->whereReference($r, $value)),
+                14 => $this->whereDateMatches($q, 'invoices.due_date', $value),
+                15 => $q->where('clients.phone_number', 'like', $like),
+                16 => $q->where('users.name', 'like', $like),
+                17 => $this->whereDateMatches($q, 'invoices.created_at', $value),
                 default => null,
             };
         }
@@ -220,14 +220,14 @@ final class InvoiceList
 
     public function ordered(Builder $q): Builder
     {
-        $column = (int) $this->request->input('order.0.column', 16);
+        $column = (int) $this->request->input('order.0.column', 17);
         $dir = $this->request->input('order.0.dir', 'desc') === 'asc' ? 'asc' : 'desc';
 
         return $q->select(['invoices.id', 'invoices.client_id', 'invoices.user_id', 'invoices.due_date', 'invoices.invoice_month', 'invoices.created_at',
             'invoices.total', 'invoices.status', 'invoices.origin', 'invoices.legacy_number',
             'clients.business_name as client_business_name', 'clients.name as client_name', 'clients.phone_number', 'clients.state_institution',
             'fields.name as field_name', 'users.name as staff_name', 's.settled', 's.received', 's.withheld', 's.wht', 's.vat7', 's.deducted'])
-            ->orderByRaw((self::SORT[$column] ?? self::SORT[16]) . ' ' . $dir)->orderBy('invoices.id', $dir);
+            ->orderByRaw((self::SORT[$column] ?? self::SORT[17]) . ' ' . $dir)->orderBy('invoices.id', $dir);
     }
 
     /** paid | part | unpaid, from the money, not the stored status word. */
