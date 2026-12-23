@@ -19,7 +19,7 @@ class ExpenseTypeSeeder extends Seeder
         $fields = collect(['Accra', 'Tema', 'Botwe', 'Koforidua', 'Takoradi', 'Kumasi'])
             ->mapWithKeys(fn ($name) => [$name => Field::firstOrCreate(['name' => $name])]);
 
-        // ---- Head Office / Corporate types (scope: corporate) ----
+        // ---- Types head office uses. One type per name for every office; the pivot says who usually uses it. ----
         $corporate = [
             'Office Expense', 'Rent', 'Loan', 'Salary', 'Repairs of Office Building',
             'Loan for Phone', 'Enterprise & Business Promotion', 'Print & Stationery',
@@ -37,11 +37,11 @@ class ExpenseTypeSeeder extends Seeder
         ];
 
         foreach ($corporate as $name) {
-            $type = ExpenseType::firstOrCreate(['name' => $name, 'scope' => 'corporate']);
+            $type = ExpenseType::named($name);
             $type->fields()->syncWithoutDetaching([$fields['Accra']->id]);
         }
 
-        // ---- Field-unit types (scope: field), canonical name => offices that use it ----
+        // ---- Types the offices use: canonical name => offices that use it ----
         // Office-name prefixes from the source doc (e.g. "Tema Vehicle Repairs &
         // Maintenance", "Kuamsi Vehicle Repairs & Maintenance") are stripped here;
         // the office is tracked via the field_expense_type pivot instead. This also
@@ -66,13 +66,13 @@ class ExpenseTypeSeeder extends Seeder
         ];
 
         foreach ($fieldTypes as $name => $officeNames) {
-            $type = ExpenseType::firstOrCreate(['name' => $name, 'scope' => 'field']);
+            $type = ExpenseType::named($name);
             $type->fields()->syncWithoutDetaching(
                 collect($officeNames)->map(fn ($n) => $fields[$n]->id)
             );
         }
 
-        // ---- Accommodation / hostel types (cross-cutting, scope: field, flagged) ----
+        // ---- Accommodation / hostel types (cross-cutting, flagged) ----
         $hostels = [
             'Mataheko Hostel'                       => [],                 // Accra-area, not tied to a field unit in the source doc
             'Asylum Down Hostel'                    => [],
@@ -84,10 +84,7 @@ class ExpenseTypeSeeder extends Seeder
         ];
 
         foreach ($hostels as $name => $officeNames) {
-            $type = ExpenseType::firstOrCreate(
-                ['name' => $name, 'scope' => 'field'],
-                ['is_accommodation' => true]
-            );
+            $type = ExpenseType::named($name);
             $type->update(['is_accommodation' => true]);
 
             if (! empty($officeNames)) {

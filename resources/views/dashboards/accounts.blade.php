@@ -120,7 +120,7 @@
               <a href="{{ route('receipt.pending') }}"><span class="chip warn">▲ {{ Fmt::int($k['awaiting']->cnt) }}</span> receipts ({{ Fmt::money($k['awaiting']->received) }}) waiting for head-office approval — not counted as collected yet</a>
             @endif
             @if($k['expenses_pending_count'])
-              <a href="{{ route('expense.list') }}"><span class="chip warn">▲ {{ Fmt::int($k['expenses_pending_count']) }}</span> expenses waiting for a decision</a>
+              <a href="{{ route('expense.list', ['status' => 'waiting']) }}"><span class="chip warn">▲ {{ Fmt::int($k['expenses_pending_count']) }}</span> expenses waiting for a decision</a>
             @endif
             @if($k['unpaid_invoices'])
               <a href="{{ route('invoices.outstanding', $ctx->query() + ['status' => 'unpaid']) }}"><span class="chip flat">■ {{ Fmt::int($k['unpaid_invoices']) }}</span> of the invoices for {{ $k['invoiced_months'] }} have nothing paid yet</a>
@@ -231,7 +231,7 @@
       </div>
       <div class="col-xl-4 col-md-6">
         <div class="panel">
-          <div class="panel-h"><h6>Expenses by type</h6><span class="hint">Approved, {{ $inPeriod }}</span></div>
+          <div class="panel-h"><h6>Expenses by type</h6><span class="hint">Approved costs, {{ $inPeriod }}</span></div>
           <div class="panel-b">
             @php($maxExp = max(array_column($d['expense_types'], 'value') ?: [0]))
             @forelse($d['expense_types'] as $e)

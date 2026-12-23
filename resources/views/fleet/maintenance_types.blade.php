@@ -30,7 +30,7 @@
                             <td><input form="mt{{ $t->id }}" name="name" class="form-control form-control-sm" value="{{ $t->name }}" maxlength="80" required @disabled(! $canManage)></td>
                             <td><select form="mt{{ $t->id }}" name="expense_type_id" class="form-select form-select-sm" @disabled(! $canManage)>
                                 <option value="">Vehicle Repairs &amp; Maintenance</option>
-                                @foreach($expenseTypes as $e)<option value="{{ $e->id }}" @selected($t->expense_type_id === $e->id)>{{ $e->name }}{{ $e->scope === 'corporate' ? ' (H.O)' : '' }}</option>@endforeach
+                                @foreach($expenseTypes as $e)<option value="{{ $e->id }}" @selected($t->expense_type_id === $e->id)>{{ $e->name }}</option>@endforeach
                             </select></td>
                             <td class="text-center"><input form="mt{{ $t->id }}" type="checkbox" name="is_document" value="1" class="form-check-input" @checked($t->is_document) @disabled(! $canManage)></td>
                             <td><input form="mt{{ $t->id }}" type="number" name="repeat_months" class="form-control form-control-sm" style="width:5.5rem" value="{{ $t->repeat_months }}" min="1" @disabled(! $canManage)></td>
@@ -52,7 +52,7 @@
                         @csrf
                         <div class="col-12"><label class="form-label small mb-0">Name</label><input name="name" class="form-control form-control-sm" value="{{ old('name') }}" placeholder="e.g. Fire extinguisher, Wheel alignment" required maxlength="80"></div>
                         <div class="col-12"><label class="form-label small mb-0">Paid under expense item</label>
-                            <select name="expense_type_id" class="form-select form-select-sm"><option value="">Vehicle Repairs &amp; Maintenance</option>@foreach($expenseTypes as $e)<option value="{{ $e->id }}" @selected((int) old('expense_type_id') === $e->id)>{{ $e->name }}{{ $e->scope === 'corporate' ? ' (H.O)' : '' }}</option>@endforeach</select></div>
+                            <select name="expense_type_id" class="form-select form-select-sm"><option value="">Vehicle Repairs &amp; Maintenance</option>@foreach($expenseTypes as $e)<option value="{{ $e->id }}" @selected((int) old('expense_type_id') === $e->id)>{{ $e->name }}</option>@endforeach</select></div>
                         <div class="col-6"><label class="form-label small mb-0">Repeat every (months)</label><input type="number" name="repeat_months" min="1" class="form-control form-control-sm" value="{{ old('repeat_months') }}"></div>
                         <div class="col-6"><label class="form-label small mb-0">Repeat every (km)</label><input type="number" name="repeat_km" min="100" class="form-control form-control-sm" value="{{ old('repeat_km') }}"></div>
                         <div class="col-12"><label class="small"><input type="checkbox" name="is_document" value="1" class="form-check-input me-1" @checked(old('is_document'))> Has an expiry date (certificate / policy)</label></div>

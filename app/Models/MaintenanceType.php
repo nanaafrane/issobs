@@ -45,8 +45,6 @@ class MaintenanceType extends Model
     /** The expense item to use: its own, or Vehicle Repairs & Maintenance. */
     public function resolveExpenseType(): ExpenseType
     {
-        return $this->expenseType
-            ?? ExpenseType::whereRaw('LOWER(TRIM(name)) = ?', ['vehicle repairs & maintenance'])->first()
-            ?? ExpenseType::create(['name' => 'Vehicle Repairs & Maintenance', 'scope' => 'field', 'created_by' => auth()->id()]);
+        return $this->expenseType?->successor() ?? ExpenseType::named('Vehicle Repairs & Maintenance');
     }
 }

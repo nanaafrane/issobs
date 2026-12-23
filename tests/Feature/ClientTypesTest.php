@@ -146,7 +146,7 @@ class ClientTypesTest extends TestCase
         $data = $this->actingAs($this->fm)->getJson('/invoice/data?client_type=state&draw=1')->assertOk()->json('data');
         $this->assertCount(1, $data);
         $this->assertStringContainsString('State</span>', $data[0]['client_name']);
-        $this->actingAs($this->fm)->get('/invoice?type=state')->assertOk()->assertSee('client_type: CLIENT_TYPE', false);
+        $this->actingAs($this->fm)->get('/invoice?type=state')->assertOk()->assertSee('const CLIENT_TYPE = "state"', false);
 
         $xlsx = $this->actingAs($this->fm)->get('/invoice/export?client_type=standard');
         $rows = $this->load($xlsx)->getActiveSheet()->toArray(null, true, false);

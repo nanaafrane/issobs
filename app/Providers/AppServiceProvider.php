@@ -41,6 +41,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-salaries', fn ($user) => $user->canDo('employees.view_pay'));
 
         // The access screens (/access): System users, HR Manager, or users.manage_access.
+        // Expense types are shared by every office: whoever edits expenses for all of them.
+        Gate::define('manage-expense-types', fn ($user) => \App\Support\Access\Access::for($user)->allowsAt('expenses.edit', \App\Support\Access\Access::ALL));
         Gate::define('manage-access', fn ($user) => \App\Policies\UserPolicy::canManageStaff($user));
 
         // One Gate per module permission: @can('receipts.create'), Gate::allows('payroll.pay').

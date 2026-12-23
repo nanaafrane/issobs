@@ -11,12 +11,13 @@ use App\Services\Receipts\InvoiceSettlement;
 use App\Http\Requests\StoreInvoiceRequest;
 use App\Http\Requests\UpdateInvoiceRequest;
 use App\Http\Requests\InvoiceToPayrollSearchRequest;
- use App\Exports\FilteredQueryExport;
-use App\Http\Controllers\Concerns\SearchesDates;
+use App\Exports\InvoiceListExport;
 use App\Models\Client;
 use App\Models\Field;
 use App\Models\Service;
 use App\Support\InvoiceGuards;
+use App\Support\InvoiceList;
+use App\Support\InvoicePayments;
 use App\Models\Transaction;
 use App\Models\Vat;
 use Illuminate\Http\Request;
@@ -27,9 +28,6 @@ use Carbon\Carbon;
 class InvoiceController extends Controller
 {
     use \App\Http\Controllers\Concerns\OfficeGroups;
-
-
-    use SearchesDates;
 
     /**
      * Create a new controller instance.
@@ -195,241 +193,99 @@ class InvoiceController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
         // Counts for the All / Standard / State switch.
-        $split = \App\Support\ClientType::totalsByType(Invoice::query()->leftJoin('clients', 'clients.id', '=', 'invoices.client_id')
-            ->selectRaw(\App\Support\ClientType::sql() . ' as client_type, COUNT(*) as cnt')->groupBy(DB::raw(\App\Support\ClientType::sql()))->get());
+        $list = new InvoiceList(Auth::user(), $request);
+        $type = \App\Support\ClientType::sql();
+        $split = \App\Support\ClientType::totalsByType($list->base()->toBase()
+            ->selectRaw($type . ' as client_type, COUNT(*) as cnt')->groupBy(DB::raw($type))->get());
 
-        return view('sales.invoice_list', ['typeCounts' => \App\Support\ClientType::counts($split), 'clientType' => \App\Support\ClientType::fromRequest()]);
-    }
+        // What the page opens with, from the address (sent back there as the filters change).
+        $text = fn (string $k, string $pattern) => is_string($v = $request->query($k)) && preg_match($pattern, $v) ? $v : '';
+        $filters = [
+            'from' => $text('from', '/^\d{4}-(0[1-9]|1[0-2])$/'), 'to' => $text('to', '/^\d{4}-(0[1-9]|1[0-2])$/'),
+            'paid_from' => $text('paid_from', '/^\d{4}-\d{2}-\d{2}$/'), 'paid_to' => $text('paid_to', '/^\d{4}-\d{2}-\d{2}$/'),
+            'status' => $text('status', '/^(' . implode('|', array_keys(InvoiceList::STATUSES)) . ')$/'),
+            'mode' => $text('mode', '/^(' . implode('|', array_keys(InvoicePayments::MODES)) . ')$/'),
+            'bank' => $text('bank', '/^(\d+|' . InvoicePayments::NOT_BANKED . ')$/'),
+        ];
 
-       private const INVOICE_ORDER_COLUMNS = [
-        1  => 'invoices.id',
-        2  => 'invoices.invoice_month',
-        3  => 'client_business_name',
-        4  => 'clients.phone_number',
-        5  => 'field_name',
-        6  => 'staff_name',
-        7  => 'invoices.created_at',
-        8  => 'invoices.due_date',
-        9  => 'invoices.total',
-        10 => 'invoices.status',
-    ];
- 
-    private function invoiceListBase()
-    {
-        return Invoice::query()
-            ->select([
-                'invoices.id',
-                'invoices.client_id',
-                'invoices.user_id',
-                'invoices.due_date',
-                'invoices.invoice_month',
-                'invoices.created_at',
-                'invoices.total',
-                'invoices.status',
-                'clients.business_name as client_business_name',
-                'clients.name as client_name',
-                'clients.phone_number',
-                'clients.state_institution',
-                'fields.name as field_name',
-                'users.name as staff_name',
-            ])
-            ->leftJoin('clients', 'clients.id', '=', 'invoices.client_id')
-            ->leftJoin('fields', 'fields.id', '=', 'clients.field_id')
-            ->leftJoin('users', 'users.id', '=', 'invoices.user_id');
-    }
- 
-    private function invoiceListFilters($query, Request $request): void
-    {
-        // Month-anchored column => wholeMonths: true (from snaps to the 1st, to snaps to month end).
-        $this->whereWithinRange(
-            $query,
-            'invoices.invoice_month',
-            $this->requestString($request, 'from'),
-            $this->requestString($request, 'to'),
-            true
-        );
-
-        // All / Standard / State switch (?client_type=, sent by the list and its export).
-        $type = $this->requestString($request, 'client_type');
-        if (in_array($type, [\App\Support\ClientType::STANDARD, \App\Support\ClientType::STATE], true)) {
-            \App\Support\ClientType::apply($query, $type);
-        }
- 
-        $search = trim((string) $this->requestString($request, 'search.value'));
-        if ($search !== '') {
-            $term = $this->likeTerm($search);
- 
-            $query->where(function ($q) use ($search, $term) {
-                $q->where('invoices.status', 'like', $term)
-                    ->orWhere('clients.business_name', 'like', $term)
-                    ->orWhere('clients.name', 'like', $term)
-                    ->orWhere('clients.phone_number', 'like', $term)
-                    ->orWhere('fields.name', 'like', $term)
-                    ->orWhere('users.name', 'like', $term)
-                    ->orWhere(function ($w) use ($search) {
-                        $this->whereDateMatches($w, 'invoices.invoice_month', $search);
-                    })
-                    ->orWhere(function ($w) use ($search) {
-                        $this->whereDateMatches($w, 'invoices.created_at', $search);
-                    })
-                    ->orWhere(function ($w) use ($search) {
-                        $this->whereDateMatches($w, 'invoices.due_date', $search);
-                    });
- 
-                if (\App\Support\Company::looksLikeAnyId($search)) {
-                    $q->orWhere('invoices.id', 'like', '%' . preg_replace('/\D/', '', $search) . '%');
-                }
-                // An invoice brought from the old system is found by its old number too ("INV-0453").
-                $q->orWhere('invoices.legacy_number', 'like', '%' . $search . '%');
-            });
-        }
- 
-        // Per-column filters. Indexes match the <thead> / columns[] order.
-        $columns = $request->input('columns', []);
-        foreach (is_array($columns) ? $columns : [] as $index => $column) {
-            $value = $this->columnFilterValue($column);
-            if ($value === '') {
-                continue;
-            }
- 
-            switch ((int) $index) {
-                case 1:
-                    $this->whereIdMatches($query, 'invoices.id', $value);
-                    break;
-                case 2:
-                    $this->whereDateMatches($query, 'invoices.invoice_month', $value);
-                    break;
-                case 3:
-                    $term = $this->likeTerm($value);
-                    $query->where(function ($q) use ($term) {
-                        $q->where('clients.business_name', 'like', $term)
-                            ->orWhere('clients.name', 'like', $term);
-                    });
-                    break;
-                case 4:
-                    $query->where('clients.phone_number', 'like', $this->likeTerm($value));
-                    break;
-                case 5:
-                    $query->where('fields.name', 'like', $this->likeTerm($value));
-                    break;
-                case 6:
-                    $query->where('users.name', 'like', $this->likeTerm($value));
-                    break;
-                case 7:
-                    $this->whereDateMatches($query, 'invoices.created_at', $value);
-                    break;
-                case 8:
-                    $this->whereDateMatches($query, 'invoices.due_date', $value);
-                    break;
-                case 9:
-                    $this->whereNumberMatches($query, 'invoices.total', $value);
-                    break;
-                case 10:
-                    $query->where('invoices.status', 'like', $this->likeTerm($value));
-                    break;
-                // 0 (row number) and 11 (action) are not filterable.
-            }
-        }
-    }
- 
-    private function invoiceListOrder($query, Request $request): void
-    {
-        $orderColumn = (int) $request->input('order.0.column', 7);
-        $orderDir = $request->input('order.0.dir', 'desc') === 'asc' ? 'asc' : 'desc';   // validated
-        $sortColumn = self::INVOICE_ORDER_COLUMNS[$orderColumn] ?? 'invoices.created_at'; // whitelisted
- 
-        $query->orderByRaw("{$sortColumn} {$orderDir}")->orderBy('invoices.id', 'desc');
-    }
- 
-    public function datatable(Request $request)
-    {
-        $query = $this->invoiceListBase();
-        $recordsTotal = Invoice::count();
- 
-        $this->invoiceListFilters($query, $request);
-        $recordsFiltered = (clone $query)->count();
- 
-        $this->invoiceListOrder($query, $request);
- 
-        $start = max(0, (int) $request->input('start', 0));
-        $length = (int) $request->input('length', 25);
-        $length = $length > 0 ? min($length, 2000) : 25;
- 
-        $rows = $query->offset($start)->limit($length)->get();
- 
-        $data = $rows->map(function ($invoice) {
-            $clientName = trim((string) ($invoice->client_business_name ?: $invoice->client_name));
-            $badgeClass = $invoice->status === 'completed' ? 'bg-label-success' : 'bg-label-danger';
- 
-            // Absolute dates are searchable; the relative label is a tooltip.
-            $createdCell = $invoice->created_at
-                ? '<span title="' . e($invoice->created_at->diffForHumans()) . '">'
-                    . e($invoice->created_at->format('d M Y, H:i')) . '</span>'
-                : '';
- 
-            $dueCell = $invoice->due_date
-                ? '<span title="' . e(Carbon::parse($invoice->due_date)->diffForHumans()) . '">'
-                    . e(Carbon::parse($invoice->due_date)->format('d M Y, H:i')) . '</span>'
-                : '';
- 
-            return [
-                'row_number' => '',
-                'invoice_id' => $invoice->id,
-                'invoice_month' => $invoice->invoice_month ? Carbon::parse($invoice->invoice_month)->format('F, Y') : '',
-                'client_name' => e($clientName) . (\App\Support\ClientType::isState($invoice) ? ' <span class="badge bg-label-danger" title="State institution">State</span>' : ''),
-                'phone_number' => $invoice->phone_number,
-                'field_name' => $invoice->field_name,
-                'staff_name' => $invoice->staff_name,
-                'created_at' => $createdCell,
-                'due_date' => $dueCell,
-                'amount' => 'GH₵ ' . number_format((float) $invoice->total, 2),
-                'status' => '<span class="badge ' . $badgeClass . '">' . e($invoice->status) . '</span>',
-                'action' => view('partials.invoice_row_actions', ['invoice' => $invoice])->render(),
-            ];
-        })->all();
- 
-        return response()->json([
-            'draw' => (int) $request->input('draw', 1),
-            'recordsTotal' => $recordsTotal,
-            'recordsFiltered' => $recordsFiltered,
-            'data' => $data,
+        return view('sales.invoice_list', [
+            'typeCounts' => \App\Support\ClientType::counts($split),
+            'clientType' => \App\Support\ClientType::fromRequest(),
+            'filters' => $filters,
+            'banks' => \App\Models\Bank::whereIn('id', self::accountsPaidInto())->orderBy('name')->get(['id', 'name']),
         ]);
     }
- 
-    /**
-     * Excel export of EVERY invoice matching the current filters.
-     */
+
+    /** Our accounts and wallets that client payments have gone into (the banks table also holds employees' banks). */
+    private static function accountsPaidInto(): array
+    {
+        return collect(['cheque_to_bank_id', 'transfer_to_bank_id', 'momo_to_bank_id'])
+            ->flatMap(fn ($c) => DB::table('receipts')->whereNotNull($c)->distinct()->pluck($c))
+            ->merge(DB::table('bank_deposits')->whereNotNull('bank_id')->distinct()->pluck('bank_id'))->unique()->values()->all();
+    }
+
+    /** One page of the invoice list, with the figures for the cards above it (InvoiceList). */
+    public function datatable(Request $request)
+    {
+        $list = new InvoiceList(Auth::user(), $request);
+        $query = $list->matching();
+        $filtered = (clone $query)->count();
+        $length = (int) $request->input('length', 25);
+
+        $rows = $list->ordered($query)->offset(max(0, (int) $request->input('start', 0)))
+            ->limit($length > 0 ? min($length, 2000) : 25)->get();
+        $payments = InvoicePayments::forInvoices($rows->pluck('id'));
+        $badge = ['paid' => 'success', 'part' => 'warning', 'unpaid' => 'danger'];
+
+        $data = $rows->map(function ($i) use ($payments, $badge) {
+            $state = InvoiceList::stateOf($i);
+            $owed = round((float) $i->total - (float) $i->settled, 2);
+            $mine = $payments[$i->id] ?? [];
+            $cell = fn (string $part) => $mine ? view('sales._invoice_payments', ['payments' => $mine, 'part' => $part])->render() : '';
+            // Absolute dates are searchable; the relative label is a tooltip.
+            $date = fn ($d, string $format) => $d ? '<span title="' . e(Carbon::parse($d)->diffForHumans()) . '">' . e(Carbon::parse($d)->format($format)) . '</span>' : '';
+            $money = fn ($v) => abs((float) $v) > 0.004 ? number_format((float) $v, 2) : '–';
+
+            return [
+                'invoice_id' => '<a href="' . e(url('invoice', $i->id)) . '">#' . e(invoice_prefix() . $i->id) . '</a>'
+                    . ($i->legacy_number ? '<div class="small text-muted">old ' . e($i->legacy_number) . '</div>' : ''),
+                'invoice_month' => $i->invoice_month ? Carbon::parse($i->invoice_month)->format('M Y') : '',
+                'client_name' => e(trim((string) ($i->client_business_name ?: $i->client_name)))
+                    . (\App\Support\ClientType::isState($i) ? ' <span class="badge bg-label-danger" title="State institution">State</span>' : ''),
+                'field_name' => e($i->field_name),
+                'amount' => number_format((float) $i->total, 2),
+                'received' => $money($i->received),
+                'withheld' => '<span title="WHT ' . number_format((float) $i->wht, 2) . ', VAT 7% ' . number_format((float) $i->vat7, 2) . ', other deductions ' . number_format((float) $i->deducted, 2) . '">' . $money($i->withheld) . '</span>',
+                'outstanding' => '<span class="' . ($owed > 0.004 ? 'text-danger fw-semibold' : '') . '">' . $money($owed) . '</span>',
+                'status' => '<span class="badge bg-label-' . $badge[$state] . '">' . e(InvoiceList::STATUSES[$state]) . '</span>',
+                'receipt_date' => $cell('date'),
+                'mode' => $cell('mode'),
+                'reference' => $cell('ref'),
+                'paid_into' => $cell('where'),
+                'due_date' => $date($i->due_date, 'd M Y'),
+                'phone_number' => e($i->phone_number),
+                'staff_name' => e($i->staff_name),
+                'created_at' => $date($i->created_at, 'd M Y, H:i'),
+                'action' => view('partials.invoice_row_actions', ['invoice' => $i])->render(),
+            ];
+        })->all();
+
+        return response()->json([
+            'draw' => (int) $request->input('draw', 1),
+            'recordsTotal' => $list->base()->count(),
+            'recordsFiltered' => $filtered,
+            'data' => $data,
+            'summary' => $list->summary(),
+        ]);
+    }
+
+    /** Excel of every invoice matching the filters, with a second sheet of the payments behind them. */
     public function export(Request $request)
     {
-        $query = $this->invoiceListBase();
-        $this->invoiceListFilters($query, $request);
-        $this->invoiceListOrder($query, $request);
- 
-        $headings = [
-            'Invoice No.', 'Invoice Month', 'Client', 'Client type', 'Phone', 'Field Office', 'Staff',
-            'Date Created', 'Due Date', 'Amount', 'Status',
-        ];
- 
-        $export = new FilteredQueryExport($query, $headings, function ($i) {
-            return [
-                invoice_prefix() . $i->id,
-                $i->invoice_month ? Carbon::parse($i->invoice_month)->format('F Y') : '',
-                trim((string) ($i->client_business_name ?: $i->client_name)),
-                \App\Support\ClientType::SHORT[\App\Support\ClientType::of($i)],
-                $i->phone_number,
-                $i->field_name,
-                $i->staff_name,
-                $i->created_at ? $i->created_at->format('Y-m-d H:i') : '',
-                $i->due_date ? Carbon::parse($i->due_date)->format('Y-m-d') : '',
-                (float) $i->total,
-                $i->status,
-            ];
-        });
- 
-        return $export->download('Invoices-' . now()->format('Ymd-His') . '.xlsx');
+        return (new InvoiceListExport(new InvoiceList(Auth::user(), $request)))->download('Invoices-' . now()->format('Ymd-His') . '.xlsx');
     }
 
     public function printInvoice($invoice_id)

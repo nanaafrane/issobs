@@ -115,6 +115,7 @@ class FuelPayouts
                 'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
                 'user_2' => Auth::id(), 'status_2' => 'approved', 'date_2' => now(),
                 'user_3' => Auth::id(), 'status_3' => 'approved',
+                'date_3' => now(), 'source_type' => 'fuel', 'source_id' => $payout->id,
             ]);
 
             $payment = $this->book->pay([
@@ -172,7 +173,6 @@ class FuelPayouts
 
     public static function fuelType(): ExpenseType
     {
-        return ExpenseType::whereRaw('LOWER(TRIM(name)) = ?', ['fuel'])->orderByRaw("CASE WHEN scope = 'field' THEN 0 ELSE 1 END")->first()
-            ?? ExpenseType::create(['name' => 'Fuel', 'scope' => 'field', 'created_by' => Auth::id()]);
+        return ExpenseType::named('Fuel');
     }
 }

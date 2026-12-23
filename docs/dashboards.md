@@ -70,7 +70,7 @@ and each tile links to that report.
 | Receivables | Invoice total − everything allocated to it, less unused client credit, **as of today** | `ReceivablesAging` / aged receivables / statements |
 | Debtor days | Receivables ÷ average daily billing over the last 3 months | – |
 | Over 90 days | Owed on invoices more than 90 days past due | Aged receivables |
-| Expenses | Expenses approved at head office (stage 3), by entry date; "awaiting approval" = not yet decided | Expense list |
+| Expenses | Expenses approved at head office (stage 3) under a type treated as a **cost**, by the date they happened (`expense_date`). Salaries, tax & SSNIT are already in payroll cost; loans and advances are not spend. "Awaiting approval" = not yet decided | Expense list |
 | Payroll | Salaries of the month with status pending/approved; paid = approved; held = hold/rejected | Salaries report |
 | Office contribution | Service revenue (`invoices.sub_amount`, before levies & VAT) − payroll cost to company − approved expenses. A management indicator, not profit: head-office overheads are not allocated. | – |
 

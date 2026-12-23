@@ -15,17 +15,17 @@
 @section('content')
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
-            <x-back-link :href="route('expense.list')" label="Expense list" />
+            <x-back-link :href="route('expense.show', $expense)" :label="'Expense #' . $expense->id" />
 
-            <!-- <div class="container py-4"> -->
-                <h4 class="mb-4">Edit Expense</h4>
+                <h4 class="mb-4">Edit expense #{{ $expense->id }}</h4>
+                <div class="alert alert-info py-2 small">Saving sends it through approval again.</div>
+                @include('expenses._errors')
             
                 <form action="{{ route('expense.update', $expense) }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     @method('PUT')
                     @include('expenses._form')
                 </form>
-            <!-- </div> -->
 
         </div>
     </div>

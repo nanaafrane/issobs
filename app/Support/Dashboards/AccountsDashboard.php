@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  *  - Receivable: ReceivablesAging (invoice total − everything settled against it,
  *                aged from the due date), less unused client credit. It is "as of today":
  *                it does not change with the period.
- *  - Expenses:   expenses approved at head office (stage 3), by the date they were entered.
+ *  - Expenses:   expenses approved at head office (stage 3) under a type treated as a cost, by the
+ *                date they happened. Not salaries, tax, loans or advances (ExpenseTypeBook::TREATMENTS).
  *  - Payroll:    salaries of the period's months in a live status (pending / approved), as on
  *                the salaries report; paid = approved.
  *  - Outstanding: invoices of the period's months not yet fully paid (unpaid + part paid), owed
@@ -136,10 +137,21 @@ class AccountsDashboard
             ->when($ctx->fieldIds !== null, fn ($q) => $q->whereIn('expenses.field_id', $ctx->fieldIds ?: [0]));
     }
 
+    /**
+     * Approved spend: only types treated as a cost (or no type). Salaries, tax and SSNIT are already in
+     * payroll cost, and loans and advances come back; counting them here would count them twice.
+     */
+    private static function costs(DashboardContext $ctx, string $from, string $to)
+    {
+        return self::expenseBase($ctx)->leftJoin('expense_types', 'expense_types.id', '=', 'expenses.expense_type_id')
+            ->where('expenses.status_3', 'approved')
+            ->where(fn ($q) => $q->whereNull('expense_types.id')->orWhere('expense_types.treatment', 'cost'))
+            ->whereBetween('expenses.expense_date', [$from . ' 00:00:00', $to . ' 23:59:59']);
+    }
+
     private static function expenseTotal(DashboardContext $ctx): float
     {
-        return round((float) self::expenseBase($ctx)->where('expenses.status_3', 'approved')
-            ->whereBetween('expenses.created_at', $ctx->dateTimeSpan())->sum('expenses.amount'), 2);
+        return round((float) self::costs($ctx, ...$ctx->span())->sum('expenses.amount'), 2);
     }
 
     /**
@@ -159,9 +171,8 @@ class AccountsDashboard
             ->selectRaw('DATE(' . ReceiptReport::DATE_SQL . ') as day_key, SUM(' . ReceiptReport::RECEIVED_SQL . ') as amount')
             ->groupBy('day_key')->pluck('amount', 'day_key')->all();
 
-        $exp = self::expenseBase($ctx)->where('expenses.status_3', 'approved')
-            ->whereBetween('expenses.created_at', [$first . ' 00:00:00', $last . ' 23:59:59'])
-            ->selectRaw('DATE(expenses.created_at) as day_key, SUM(expenses.amount) as amount')
+        $exp = self::costs($ctx, $first, $last)
+            ->selectRaw('DATE(expenses.expense_date) as day_key, SUM(expenses.amount) as amount')
             ->groupBy('day_key')->pluck('amount', 'day_key')->all();
 
         $out = [
@@ -190,9 +201,7 @@ class AccountsDashboard
             ->where(fn ($q) => $q->whereNull('expenses.status_1')->orWhere('expenses.status_1', '!=', 'rejected'))
             ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(expenses.amount),0) as amount')->first();
 
-        $byType = self::expenseBase($ctx)->where('expenses.status_3', 'approved')
-            ->whereBetween('expenses.created_at', $ctx->dateTimeSpan())
-            ->leftJoin('expense_types', 'expense_types.id', '=', 'expenses.expense_type_id')
+        $byType = self::costs($ctx, ...$ctx->span())
             ->selectRaw("COALESCE(expense_types.name, 'Uncategorised') as type_name, COUNT(*) as cnt, SUM(expenses.amount) as amount")
             ->groupBy('expense_types.name')->orderByDesc('amount')->limit(8)->get()
             ->map(fn ($r) => ['label' => $r->type_name, 'value' => round((float) $r->amount, 2), 'count' => (int) $r->cnt])->all();
@@ -268,8 +277,7 @@ class AccountsDashboard
             ->selectRaw('clients.field_id as office_id, SUM(' . ReceiptReport::RECEIVED_SQL . ') as amount')
             ->groupBy('clients.field_id')->pluck('amount', 'office_id');
 
-        $exp = self::expenseBase($ctx)->where('expenses.status_3', 'approved')
-            ->whereBetween('expenses.created_at', [$mFrom . ' 00:00:00', $mTo . ' 23:59:59'])
+        $exp = self::costs($ctx, $mFrom, $mTo)
             ->selectRaw('expenses.field_id as office_id, SUM(expenses.amount) as amount')
             ->groupBy('expenses.field_id')->pluck('amount', 'office_id');
 

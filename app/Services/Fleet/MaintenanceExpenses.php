@@ -47,7 +47,9 @@ class MaintenanceExpenses
                 'expense_type_id' => $m->type->resolveExpenseType()->id,
                 'user_1' => $m->user_1, 'status_1' => 'approved', 'date_1' => $m->date_1 ?? now(),
                 'user_2' => $m->user_2, 'status_2' => 'approved', 'date_2' => $m->date_2 ?? now(),
-                'user_3' => $m->user_3, 'status_3' => 'approved',
+                'user_3' => $m->user_3, 'status_3' => 'approved', 'date_3' => $m->date_3 ?? now(),
+                'payee' => $m->vendor, 'reference' => $m->reference ? mb_substr($m->reference, 0, 60) : null,
+                'source_type' => 'maintenance', 'source_id' => $m->id,
             ];
             if ($expense) {
                 if ($expense->trashed()) {

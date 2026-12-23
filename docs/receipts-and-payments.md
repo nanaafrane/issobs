@@ -765,3 +765,44 @@ MoMo again). If the net changes after it was fully paid, it shows under *Changed
 * The client's statement: *Salaries paid by client on R… — Nov 2026, 3 guards*, apart from other deductions.
 * Columns: `receipts.salary_amount` and `receipt_allocations.salary_amount` are the part of `dAmount` /
   `deduction_amount` that is salaries; `receipt_salary_payments` holds one line per guard.
+
+---
+
+## The invoice list, and reconciling with the bank
+
+### The list (`/invoice`, `App\Support\InvoiceList`)
+
+One row per invoice: **Amount − Received − Withheld = Outstanding**, from `receipt_allocations`, so it agrees with aged
+receivables and the statements. The payment columns (`App\Support\InvoicePayments`) show, for every payment on the invoice:
+receipt date and number, mode, reference and payer's bank, and where the money is (our account, deposit slip and date, cheque
+in hand, cash not banked yet, or awaiting approval).
+
+* The amount beside the mode is the **whole payment**, as the bank statement shows it. One transfer for three invoices appears on
+  all three rows, marked "(3 invoices)", and is counted **once** in the payments line and on the Excel *Payments* sheet.
+* The search box finds a statement line: a reference, or the exact amount paid.
+* *Payment not approved*: the invoice already counts as paid, but the money is not in the bank books until head office approves.
+* Only the offices the user's Invoices permission covers. Before, every office's invoices were listed to everyone with access.
+* Excel: *Invoices* (one row each) and *Payments* (one row per payment and mode, to tick against the statement).
+
+Tests: `tests/Feature/InvoiceListTest.php`.
+
+### Proposed: a bank reconciliation page (not built)
+
+The list answers "has this client paid, and how?". It cannot answer "is everything on this statement in our books, and is
+everything in our books on the statement?": an invoice is not a line on a statement, nothing records what has been checked, and
+bank charges, other income and unidentified payments never appear on it.
+
+1. **Get the dates and sizes right first.**
+   * Transfers and MoMo go into the bank books on the day the receipt is *approved* (`BankPosting::syncChannel`), not the day the client
+     paid, so they do not line up with the statement. Use the receipt date for new postings.
+   * `invoices.total` and the amounts on receipts are `decimal(8,2)`: GH₵ 1,000,000 or more is refused. Widen to `decimal(15,2)`.
+2. **Tick lines off** (Accounts › Bank & cash › account › Reconcile). The account's lines (`bank_transactions`: transfers, cheques,
+   deposit slips, payments, charges) for the statement's dates; tick each one seen. Type the statement's closing balance; the page
+   shows the difference until it is 0.00, then the month is closed. `bank_transactions.reconciled_at`, `reconciliation_id`; table
+   `bank_reconciliations` (account, statement date, closing balance, who, when). A line in a closed month cannot be reversed
+   without reopening it.
+3. **Import the statement** (Excel / CSV; one saved column layout per bank). Lines are matched by account, amount and reference,
+   then by amount within a few days. Sure matches are ticked; the rest are suggested.
+4. **Deal with what is left.** On the statement only: enter the charge, or make the receipt from the line, or park it as
+   *unidentified receipt* until the client is known. In the books only: cheque not cleared, transfer that never arrived.
+5. **Show it back on the invoice list**: a *Confirmed by bank* mark and filter, so "paid" can mean seen on the statement.

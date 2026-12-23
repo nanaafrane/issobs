@@ -173,15 +173,16 @@ class ApprovalInbox
             $fields = $headOffice ? [] : $this->fieldsFor("$module.approve_branch");
             if ($fields !== []) {
                 $out[] = $this->source($type, 'branch', 'Branch review',
-                    fn () => $this->inFields(self::atStage2($t['model']::query()), $this->table($type) . '.field_id', $fields));
+                    fn () => $this->mine($type, $this->inFields(self::atStage2($t['model']::query()), $this->table($type) . '.field_id', $fields)));
             }
             if ($headOffice) {
                 $out[] = $this->source($type, 'branch-ho', 'Branch review (no branch approver)',
-                    fn () => self::atStage2($t['model']::query())->where(fn ($q) => $q
+                    fn () => $this->mine($type, self::atStage2($t['model']::query())->where(fn ($q) => $q
                         ->whereNull($this->table($type) . '.field_id')
-                        ->orWhereNotIn($this->table($type) . '.field_id', self::coveredFieldIds($module) ?: [0])));
+                        ->orWhereNotIn($this->table($type) . '.field_id', self::coveredFieldIds($module) ?: [0])
+                        ->orWhereIn($this->table($type) . '.id', self::branchCannotDecideIds($type) ?: [0]))));
                 $out[] = $this->source($type, 'finance', 'Finance / H.O approval',
-                    fn () => self::atStage3($t['model']::query()), "COALESCE({$this->table($type)}.date_2, {$this->table($type)}.created_at)");
+                    fn () => $this->mine($type, self::atStage3($t['model']::query())), "COALESCE({$this->table($type)}.date_2, {$this->table($type)}.created_at)");
             }
         }
 
@@ -230,11 +231,41 @@ class ApprovalInbox
             $covered = self::coveredFieldIds($t['module']);
             if ($covered) {
                 $out[] = $this->source($type, 'at-branch', 'At branch review',
-                    fn () => self::atStage2($t['model']::query())->whereIn($this->table($type) . '.field_id', $covered));
+                    fn () => $this->mine($type, self::atStage2($t['model']::query())->whereIn($this->table($type) . '.field_id', $covered)
+                        ->whereNotIn($this->table($type) . '.id', self::branchCannotDecideIds($type) ?: [0])));
             }
         }
 
         return $out;
+    }
+
+    /** Without the expenses this user recorded, changed or already approved, when someone else can decide them. */
+    private function mine(string $type, Builder $q): Builder
+    {
+        $ids = $type === 'expense' ? Expense::leftToOthersIds($this->user) : [];
+
+        return $ids ? $q->whereNotIn('expenses.id', $ids) : $q;
+    }
+
+    /**
+     * Expenses at branch review that their office's branch approvers recorded or changed
+     * themselves, with no other branch approver there: head office's turn.
+     */
+    private static function branchCannotDecideIds(string $type): array
+    {
+        if ($type !== 'expense') {
+            return [];
+        }
+        $headOffice = Access::approverIds('expenses', 3, null);
+        $branch = array_diff(Access::holders('expenses.approve_branch')->pluck('id')->all(), $headOffice);
+        if (! $branch) {
+            return [];
+        }
+
+        return self::atStage2(Expense::query())->where(fn ($q) => $q->whereIn('user_1', $branch)->orWhereIn('edited_by', $branch))
+            ->get(['id', 'field_id', 'user_1', 'user_2', 'edited_by'])
+            ->filter(fn (Expense $e) => array_diff(Access::approverIds('expenses', 2, $e->field_id ? (int) $e->field_id : null), $headOffice, $e->involved(2)) === [])
+            ->pluck('id')->all();
     }
 
     private function source(string $type, string $stage, string $stageLabel, \Closure $query, ?string $since = null): array
@@ -416,11 +447,8 @@ class ApprovalInbox
                 'office' => $m->field?->name,
                 'amount' => (float) $m->amount,
                 'date' => $m->expense_date ?? $m->created_at,
-                'open' => route('expense.list', array_filter([
-                    'field_id' => $m->field_id,
-                    'from_month' => Carbon::parse($m->expense_date ?? $m->created_at)->format('Y-m'),
-                    'to_month' => Carbon::parse($m->expense_date ?? $m->created_at)->format('Y-m'),
-                ])),
+                'open' => route('expense.show', $m),
+                'reason' => true,   // a rejection says why
                 'approve' => route('expense.approve', $m),
                 'reject' => route('expense.reject', $m),
             ],

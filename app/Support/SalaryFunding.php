@@ -458,7 +458,7 @@ class SalaryFunding
 
         return DB::transaction(function () use ($run, $lines, $byLine) {
             $book = app(AccountBook::class);
-            $type = ExpenseType::firstOrCreate(['name' => 'Salaries', 'scope' => 'corporate'], ['created_by' => Auth::id()]);
+            $type = ExpenseType::named('Salaries');
             $fieldId = Auth::user()?->field_id ?: Field::min('id');
             $label = PaymentRuns::label($run);
             $month = PaymentRuns::month($run->salary_month);
@@ -477,6 +477,7 @@ class SalaryFunding
                     'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
                     'user_2' => Auth::id(), 'status_2' => 'approved', 'date_2' => now(),
                     'user_3' => Auth::id(), 'status_3' => 'approved',
+                    'date_3' => now(), 'source_type' => 'salary', 'source_id' => $run->id,
                 ]);
                 $payment = $book->pay([
                     'bank_id' => $bank->id,

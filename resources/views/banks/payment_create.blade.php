@@ -89,7 +89,7 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small mb-0" for="payee">Paid to <span class="text-danger">*</span></label>
-                                <input name="payee" id="payee" class="form-control" maxlength="150" value="{{ old('payee') }}" placeholder="supplier, person or institution" required>
+                                <input name="payee" id="payee" class="form-control" maxlength="150" value="{{ old('payee', ($supplier = $awaiting->whereIn('id', $ticked)->pluck('payee')->unique())->count() === 1 ? $supplier->first() : '') }}" placeholder="supplier, person or institution" required>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small mb-0" for="payment_date">Date <span class="text-danger">*</span></label>

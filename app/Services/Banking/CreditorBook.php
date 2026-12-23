@@ -172,10 +172,11 @@ class CreditorBook
                 'amount' => $amount,
                 'expense_date' => $entry->entry_date->toDateString(),
                 'field_id' => $salary->field_id ?: (Auth::user()?->field_id ?: Field::min('id')),
-                'expense_type_id' => ExpenseType::firstOrCreate(['name' => 'Salaries', 'scope' => 'corporate'], ['created_by' => Auth::id()])->id,
+                'expense_type_id' => ExpenseType::named('Salaries')->id,
                 'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
                 'user_2' => Auth::id(), 'status_2' => 'approved', 'date_2' => now(),
                 'user_3' => Auth::id(), 'status_3' => 'approved',
+                'date_3' => now(), 'source_type' => 'creditor', 'source_id' => $entry->id,
             ]);
             $expense->creditor_entry_id = $entry->id;
             $expense->save();

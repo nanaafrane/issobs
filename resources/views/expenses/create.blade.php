@@ -17,14 +17,13 @@
         <div class="container-xxl flex-grow-1 container-p-y">
             <x-back-link :href="route('expense.index')" label="Expenses" />
 
-            <!-- <div class="container py-4"> -->
-                <h4 class="mb-4">New Expense</h4>
+                <h4 class="mb-4">New expense</h4>
+                @include('expenses._errors')
             
                 <form action="{{ route('expense.store') }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     @include('expenses._form')
                 </form>
-            <!-- </div> -->
 
         </div>
     </div>

@@ -1,43 +1,61 @@
 <?php
-/**
- * Full replacement for app/Models/Expense.php.
- *
- * Approval chain, clarified:
- *   Stage 1 (status_1) = the creator's own submission. Set to 'approved'
- *                         automatically at creation -- it's a confirmation
- *                         that the record was submitted, not a review by
- *                         someone else. user_1 always stays the creator.
- *   Stage 2 (status_2) = Branch/Field Manager review.
- *   Stage 3 (status_3) = Head Office final approval (App\Support\Access\HeadOffice).
- *
- * This avoids the earlier bug where "approving stage 1" would have had to
- * overwrite user_1 (the creator) with the approver's id.
- */
 
 namespace App\Models;
 
+use App\Models\Concerns\HasApprovalStages;
+use App\Support\Access\Access;
+use App\Support\Access\Reach;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * One expense: what was spent, where, on what, and where it stands. docs/expenses.md
+ *
+ *  stages        1 recorded, 2 branch review, 3 head office (HasApprovalStages), decided by whoever
+ *                holds approve_branch / approve_ho for Expenses on the Access screen. Whoever recorded
+ *                or changed it leaves it to another approver when there is one (needsSomeoneElse()).
+ *  source        what made it (SOURCES), or empty when typed in. A made entry is changed at its source.
+ *  payment_id    the payment that paid it; creditor_entry_id: a creditor paid it for the company
+ *  expense_date  the day it happened: every report goes by this
+ */
 class Expense extends Model
 {
     /** Whose approve_branch / approve_ho decide its approval stages. */
     public const APPROVAL_MODULE = 'expenses';
 
     use SoftDeletes;
+    use HasApprovalStages {
+        canActOnStage as private permittedOnStage;
+    }
 
-    public const STAGE_LABELS = [
-        1 => 'Submitted',
-        2 => 'Branch Approval',
-        3 => 'Head Office Approval',
+    /** source_type => [what it is, route of its page]. */
+    public const SOURCES = [
+        'maintenance' => ['Vehicle maintenance', 'fleet.maintenance.edit'],
+        'overtime' => ['Overtime pay-out', 'overtime.payouts.show'],
+        'fuel' => ['Fuel pay-out', 'fleet.fuel.payouts.show'],
+        'salary' => ['Salary payment', 'pay-list.show'],
+        'creditor' => ['Creditor entry', 'creditors.entry'],
     ];
+
+    /** Where an entry stands: exactly one of these (statusKey() in PHP, STATUS_SQL in queries). */
+    public const STATUSES = [
+        'waiting'  => 'Waiting for approval',
+        'unpaid'   => 'Approved, to pay',
+        'paid'     => 'Paid',
+        'rejected' => 'Rejected',
+    ];
+
+    public const STATUS_SQL = "CASE WHEN expenses.payment_id IS NOT NULL OR expenses.creditor_entry_id IS NOT NULL THEN 'paid'"
+        . " WHEN expenses.status_1 = 'rejected' OR expenses.status_2 = 'rejected' OR expenses.status_3 = 'rejected' THEN 'rejected'"
+        . " WHEN expenses.status_3 = 'approved' THEN 'unpaid' ELSE 'waiting' END";
 
     protected $fillable = [
         'description', 'amount', 'expense_date',
         'field_id', 'expense_type_id',
         'user_1', 'status_1', 'date_1',
         'user_2', 'status_2', 'date_2',
-        'user_3', 'status_3', 'image',
+        'user_3', 'status_3', 'date_3', 'image',
+        'payee', 'reference', 'rejection_reason', 'edited_by', 'source_type', 'source_id',
     ];
 
     protected $casts = [
@@ -46,6 +64,11 @@ class Expense extends Model
         'date_2' => 'datetime',
         'date_3' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $e) => $e->expense_date ??= now()->toDateString());   // reports go by it
+    }
 
     public function type()
     {
@@ -75,123 +98,99 @@ class Expense extends Model
         return (bool) $this->payment_id || (bool) $this->creditor_entry_id;
     }
 
+    /** Key in STATUSES; the same rule as STATUS_SQL. */
+    public function statusKey(): string
+    {
+        return match (true) {
+            $this->isPaid() => 'paid',
+            $this->isRejected() => 'rejected',
+            $this->isFullyApproved() => 'unpaid',
+            default => 'waiting',
+        };
+    }
+
     /** Fully approved and not yet paid. */
     public function scopeAwaitingPayment($q)
     {
         return $q->where('status_3', 'approved')->whereNull('payment_id')->whereNull('creditor_entry_id');
     }
 
-    /**
-     * Which stage (2 or 3) is currently awaiting action, or null if
-     * fully approved, rejected, or (defensively) stage 1 isn't done yet.
-     */
-    public function currentStage(): ?int
+    public function isLockedForPay(): bool
     {
-        if ($this->status_1 !== 'approved') {
+        return $this->isPaid();
+    }
+
+    /** Made by another part of the system (a maintenance job, a pay-out…), not typed in. */
+    public function isMade(): bool
+    {
+        return $this->source_type !== null;
+    }
+
+    /** ['label' => what made it, 'url' => its page or null if the user cannot open it], or null. */
+    public function source(): ?array
+    {
+        if (! $this->isMade()) {
             return null;
         }
-        if (is_null($this->status_2)) {
-            return 2;
-        }
-        if ($this->status_2 === 'rejected') {
-            return null;
-        }
-        if (is_null($this->status_3)) {
-            return 3;
-        }
+        [$label, $route] = self::SOURCES[$this->source_type] ?? [ucfirst($this->source_type), null];
 
-        return null; // stage 3 already decided either way
+        return ['label' => $label . ' #' . $this->source_id,
+            'url' => $route && $this->source_id && Reach::route($route) ? route($route, $this->source_id) : null];
     }
 
-    public function isFullyApproved(): bool
+    /** The recorder until branch review starts, or a head-office approver until it is paid. Made entries: at their source. */
+    public function isEditableBy($user): bool
     {
-        return $this->status_3 === 'approved';
-    }
-
-    public function isRejected(): bool
-    {
-        return in_array('rejected', [$this->status_1, $this->status_2, $this->status_3], true);
-    }
-
-    /**
-     * Ordered timeline data for rendering the 3-stage pipeline in the UI.
-     * Each entry: ['label' => ..., 'status' => approved|rejected|pending|waiting, 'date' => ...]
-     */
-    public function approvalTimeline(): array
-    {
-        $stages = [];
-        foreach ([1, 2, 3] as $n) {
-            $status = $this->{"status_{$n}"};
-            $stages[] = [
-                'stage'  => $n,
-                'label'  => self::STAGE_LABELS[$n],
-                'status' => $status ?? ($n === 1 ? 'pending' : 'waiting'),
-                'date'   => $this->{"date_{$n}"},
-            ];
+        if (! $user || $this->isPaid() || $this->isMade()) {
+            return false;
         }
 
-        return $stages;
+        return Access::approvesAtHeadOffice($user, self::APPROVAL_MODULE)
+            || ((int) $this->user_1 === (int) $user->id && is_null($this->status_2));
     }
 
-    /**
-     * Editable only by the creator while no one has acted on stage 2 yet,
-     * or by a privileged approver at any time.
-     */
-    public function isEditableBy(User $user): bool
-    {
-        if ($this->isPaid()) {
-            return false;   // paid: cancel the payment first
-        }
-        if ($this->isPrivilegedApprover($user)) {
-            return true;
-        }
-
-        return $this->user_1 === $user->id && is_null($this->status_2);
-    }
-
-    public function isDeletableBy(User $user): bool
+    public function isDeletableBy($user): bool
     {
         return $this->isEditableBy($user);
     }
 
-
-    /**
-     * Stage 2 (branch review): whoever holds the module's approve_branch for this record's
-     * office, or a head-office approver. Stage 3: head-office approvers (approve_ho).
-     * docs/access-control.md
-     */
-    public function canActOnStage(User $user, int $stage): bool
+    /** Holds the permission for the stage, and nobody else has to decide it. */
+    public function canActOnStage($user, int $stage): bool
     {
-        if (! $user) {
-            return false;
-        }
-        $module = static::APPROVAL_MODULE;
-        $headOffice = \App\Support\Access\Access::approvesAtHeadOffice($user, $module);
-
-        return match ($stage) {
-            2 => $headOffice || \App\Support\Access\Access::for($user)->coversField("$module.approve_branch", $this->field_id ? (int) $this->field_id : null),
-            3 => $headOffice,
-            default => false,
-        };
+        return $this->permittedOnStage($user, $stage) && ! $this->needsSomeoneElse($user, $stage);
     }
 
     /**
-     * True if this expense's office and the user's own office belong to
-     * the same top-level group -- e.g. an expense on Shai Hills and a
-     * Field Manager based at Tema match, since Shai Hills is managed
-     * under Tema.
+     * Has this user already had a hand in the entry (recorded or changed it, or gave the earlier
+     * approval) while someone else also holds the permission to decide this stage? With nobody
+     * else, the permission alone decides, so an entry can never get stuck.
      */
-    protected function sameOfficeGroupAs(User $user): bool
+    public function needsSomeoneElse($user, int $stage): bool
     {
-        if (! $this->field || ! $user->field) {
-            return false;
-        }
+        $involved = $this->involved($stage);
 
-        return $this->field->groupId() === $user->field->groupId();
+        return in_array((int) $user->id, $involved, true)
+            && array_diff(Access::approverIds(self::APPROVAL_MODULE, $stage, $this->field_id ? (int) $this->field_id : null), $involved) !== [];
     }
 
-    protected function isPrivilegedApprover(User $user): bool
+    /** @return list<int> who recorded or changed it and, for head office, who gave branch approval */
+    public function involved(int $stage): array
     {
-        return \App\Support\Access\HeadOffice::isApprover($user);
+        return array_values(array_unique(array_map('intval', array_filter([$this->user_1, $this->edited_by, $stage === 3 ? $this->user_2 : null]))));
+    }
+
+    /** Ids of waiting entries this user has permission for but must leave to someone else (the approvals inbox). */
+    public static function leftToOthersIds(User $user): array
+    {
+        return static::query()->where('status_1', 'approved')->whereNull('status_3')
+            ->where(fn ($q) => $q->where('user_1', $user->id)->orWhere('edited_by', $user->id)->orWhere('user_2', $user->id))
+            ->get(['id', 'field_id', 'user_1', 'user_2', 'edited_by', 'status_1', 'status_2', 'status_3'])
+            ->filter(fn (self $e) => ($stage = $e->currentStage()) && $e->needsSomeoneElse($user, $stage))
+            ->pluck('id')->all();
+    }
+
+    public function editor()
+    {
+        return $this->belongsTo(User::class, 'edited_by');
     }
 }

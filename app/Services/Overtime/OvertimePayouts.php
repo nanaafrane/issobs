@@ -139,11 +139,12 @@ class OvertimePayouts
                 'amount' => $total,
                 'expense_date' => $to->toDateString(),
                 'field_id' => $field->id,
-                'expense_type_id' => ExpenseType::firstOrCreate(['name' => 'Overtime', 'scope' => 'field'], ['created_by' => Auth::id()])->id,
+                'expense_type_id' => ExpenseType::named('Overtime')->id,
                 // Each entry has been through the overtime approval chain; the pay-out itself is raised by finance.
                 'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
                 'user_2' => Auth::id(), 'status_2' => 'approved', 'date_2' => now(),
                 'user_3' => Auth::id(), 'status_3' => 'approved',
+                'date_3' => now(), 'source_type' => 'overtime', 'source_id' => $payout->id,
             ]);
 
             $payment = $this->book->pay([

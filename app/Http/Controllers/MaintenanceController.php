@@ -141,7 +141,7 @@ class MaintenanceController extends Controller
     public function types()
     {
         $types = MaintenanceType::with('expenseType')->withCount('records')->withSum('records', 'amount')->orderBy('name')->get();
-        $expenseTypes = ExpenseType::orderBy('name')->get();
+        $expenseTypes = ExpenseType::active()->orderBy('name')->get();
         $canManage = $this->canManageTypes();
 
         return view('fleet.maintenance_types', compact('types', 'expenseTypes', 'canManage'));

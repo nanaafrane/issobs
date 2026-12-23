@@ -268,9 +268,15 @@ Route::get('creditor-entries/{entry}', [\App\Http\Controllers\CreditorController
 Route::post('creditor-entries/{entry}/reverse', [\App\Http\Controllers\CreditorController::class, 'reverse'])->name('creditors.reverse')->middleware('once');
 
 Route::get('/expense/list', [ExpenseController::class, 'list'])->name('expense.list');
+Route::get('/expense/data', [ExpenseController::class, 'datatable'])->name('expense.data');
+Route::get('/expense/export', [ExpenseController::class, 'export'])->name('expense.export');
 Route::post('/expense/{expense}/approve', [ExpenseController::class, 'approve'])->name('expense.approve');
 Route::post('/expense/{expense}/reject', [ExpenseController::class, 'reject'])->name('expense.reject');
 Route::resource('expense', ExpenseController::class);
+Route::get('/expense-types', [\App\Http\Controllers\ExpenseTypeController::class, 'index'])->name('expense-types.index');
+Route::post('/expense-types', [\App\Http\Controllers\ExpenseTypeController::class, 'store'])->name('expense-types.store');
+Route::put('/expense-types/{type}', [\App\Http\Controllers\ExpenseTypeController::class, 'update'])->whereNumber('type')->name('expense-types.update');
+Route::post('/expense-types/{type}/merge', [\App\Http\Controllers\ExpenseTypeController::class, 'merge'])->whereNumber('type')->name('expense-types.merge');
 // Route::get('expenseCreate/{field_id}', [ExpenseController::class, 'CreateExpense'])->name('expense.CreateExpense');
 
 

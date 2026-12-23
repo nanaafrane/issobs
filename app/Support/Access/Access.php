@@ -30,6 +30,9 @@ final class Access
 
     private static ?WeakMap $memo = null;
 
+    /** Approver ids per running app (approverIds()). */
+    private static ?WeakMap $approvers = null;
+
     /** @var list<int>|null offices in the user's group, worked out when first needed */
     private ?array $groupFieldIds = null;
 
@@ -52,6 +55,7 @@ final class Access
     public static function flush(): void
     {
         self::$memo = null;
+        self::$approvers = null;
     }
 
     public static function isSuperUser(User $user): bool
@@ -201,6 +205,30 @@ final class Access
     public static function approvesAtHeadOffice(?User $user, string $module): bool
     {
         return $user !== null && (self::for($user)->allows("$module.approve_ho") || HeadOffice::isApprover($user));
+    }
+
+    /**
+     * Who can decide an approval stage of a record in this office: 3 = head-office approvers,
+     * 2 = those and the office's branch approvers. System users are left out (as in holders()).
+     *
+     * @return list<int>
+     */
+    public static function approverIds(string $module, int $stage, ?int $fieldId): array
+    {
+        self::$approvers ??= new WeakMap();
+        $known = self::$approvers[app()] ?? [];
+        $key = "$module.$stage." . ($stage === 2 ? $fieldId : '');
+        if (! isset($known[$key])) {
+            $ids = $stage === 2
+                ? array_merge(self::approverIds($module, 3, null), self::holders("$module.approve_branch", $fieldId)->pluck('id')->all())
+                : array_merge(self::holders("$module.approve_ho")->pluck('id')->all(),
+                    User::with('role')->whereNotNull('role_id')->get()->filter(fn (User $u) => HeadOffice::isApprover($u) && ! self::isSuperUser($u))->pluck('id')->all());
+            $known = self::$approvers[app()] ?? [];   // stage 2 has just filled in stage 3
+            $known[$key] = array_values(array_unique(array_map('intval', $ids)));
+            self::$approvers[app()] = $known;
+        }
+
+        return $known[$key];
     }
 
     public function coversField(string $key, ?int $fieldId): bool

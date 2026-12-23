@@ -49,7 +49,12 @@
                   </form>
                   <form method="POST" action="{{ $r['reject'] }}">
                     @csrf
+                    @if(! empty($r['reason']))
+                    <input type="hidden" name="rejection_reason">
+                    <button class="btn btn-sm btn-outline-danger" onclick="var r = prompt('Why is this rejected?'); if (!r || r.trim().length < 5) { if (r !== null) alert('Please give a reason (at least 5 characters).'); return false; } this.form.rejection_reason.value = r;">Reject</button>
+                    @else
                     <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Reject this?')">Reject</button>
+                    @endif
                   </form>
                 @endif
               </div>

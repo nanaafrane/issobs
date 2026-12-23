@@ -104,7 +104,7 @@ return [
                 ['label' => 'Cash book (by item)', 'route' => 'money.cashbook', 'active' => ['money/cash-book*']],
                 ['label' => 'Creditors (loans)', 'route' => 'creditors.index', 'active' => ['creditors*']],
             ]],
-            ['label' => 'Expense', 'url' => 'expense', 'icon' => 'bx bx-credit-card text-secondary', 'active' => ['expense*']],
+            ['label' => 'Expense', 'url' => 'expense', 'icon' => 'bx bx-credit-card text-secondary', 'active' => ['expense', 'expense/*']],
             ['label' => 'Overtime', 'icon' => 'bx bx-time-five text-danger', 'items' => [
                 ['label' => 'Daily Entry', 'url' => 'overtime'],
                 ['label' => 'Reports', 'url' => 'overtime-report'],
@@ -126,6 +126,7 @@ return [
             ['label' => 'Setup', 'icon' => 'bx bx-cog text-secondary', 'items' => [
                 ['label' => 'Offices', 'url' => 'field'],
                 ['label' => 'Departments & Roles', 'url' => 'departments'],
+                ['label' => 'Expense types', 'route' => 'expense-types.index', 'gate' => 'manage-expense-types', 'active' => ['expense-types*']],
                 ['label' => 'Access', 'route' => 'access.index', 'gate' => 'manage-access', 'active' => ['access', 'access/*']],
             ]],
         ],
