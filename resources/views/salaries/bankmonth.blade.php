@@ -75,6 +75,7 @@
                             <div class="form-check form-check-inline">
                                  @if(\App\Support\PayList::canSave(Auth::user()))
                                      <button class="btn btn-success" data-action="save" onclick="document.getElementById('action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
+                            <button class="btn btn-outline-primary ms-1" data-action="budget" onclick="document.getElementById('action_type').value='budget';" type="submit" title="Choose guards before funding, to know how much to fund. No funds needed; nothing is reserved or paid."> <i class="icon-base bx bx-calculator"> </i> <span>Save to budget</span></button>
                                  @endif
                                  @include('salaries._unapprove', ['actionField' => 'action_type'])
                                 <a href="/exportBank/{{ $month }}/{{ $bank->id }}" class="btn btn-dark m-4" > <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Excel Bank Download') }}</a>                   

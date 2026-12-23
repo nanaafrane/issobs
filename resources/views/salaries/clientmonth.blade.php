@@ -85,9 +85,10 @@
                         <input type="hidden" name="action_type" id="salary_action_type" value="" />
                         <input class="form-check-input form-check-inline" type="checkbox" value="" id="options" />
                         @include('salaries._funds_bar', ['month' => $month, 'channel' => null])
-@php $payListMap = \App\Support\PayList::statusMap($salariesClients); $unapproved = \App\Support\SalaryUnapproval::latest($salariesClients->where('payment_status', 'pending')->pluck('id')); @endphp
+@php $payListMap = \App\Support\PayList::statusMap($salariesClients); $budgetMap = \App\Support\SalaryBudget::map($salariesClients); $unapproved = \App\Support\SalaryUnapproval::latest($salariesClients->where('payment_status', 'pending')->pluck('id')); @endphp
                        @if(\App\Support\PayList::canSave(Auth::user()))
                            <button class="btn btn-success" data-action="save" onclick="document.getElementById('salary_action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
+                            <button class="btn btn-outline-primary ms-1" data-action="budget" onclick="document.getElementById('salary_action_type').value='budget';" type="submit" title="Choose guards before funding, to know how much to fund. No funds needed; nothing is reserved or paid."> <i class="icon-base bx bx-calculator"> </i> <span>Save to budget</span></button>
                        @endif
                        @if(Auth::user()->canDo('payroll.pay'))
                         <div class="form-check form-check-inline">
@@ -166,7 +167,7 @@
                                     <tbody class="table-border-bottom-0">
                                         @foreach($salariesClients as $key => $salary)
                                         <tr>
-                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ $salary->toPay() }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" data-list="{{ $payListMap[$salary->id] ?? '' }}" />@if(isset($payListMap[$salary->id]))<span class="badge rounded-pill ms-1" style="background:{{ $payListMap[$salary->id] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3' }}">{{ ucfirst($payListMap[$salary->id]) }}</span>@endif </td>
+                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ $salary->toPay() }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" data-list="{{ $payListMap[$salary->id] ?? '' }}" />@if(isset($payListMap[$salary->id]))<span class="badge rounded-pill ms-1" style="background:{{ $payListMap[$salary->id] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3' }}">{{ ucfirst($payListMap[$salary->id]) }}</span>@elseif(isset($budgetMap[$salary->id]) && $salary->payment_status === 'pending')<span class="badge rounded-pill ms-1" style="background:#fef3c7;color:#92400e">Budget</span>@endif </td>
                                             <td> {{ $key + 1 }} </td>
                                             <td data-order="{{ (int) $salary->pay_priority }}" data-search="pay-{{ ['normal', 'priority', 'urgent'][(int) $salary->pay_priority] ?? 'normal' }}"><x-pay-priority :level="$salary->pay_priority" :reason="$salary->pay_priority_reason" /></td>
                                             <td> {{ employee_no($salary->employee?->id) }} </td>

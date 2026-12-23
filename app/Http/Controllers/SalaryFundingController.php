@@ -43,10 +43,10 @@ class SalaryFundingController extends Controller
         $need = [];
         foreach (array_keys(SalaryFunding::CHANNELS) as $c) {
             $run = SalaryFunding::openRun($month, $c);
-            $pending = (float) DB::table('salaries')->whereBetween('salary_month', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
-                ->where('payment_status', 'pending')
-                ->where(fn ($q) => $c === 'bank' ? $q->where('payment_type', 'Bank') : $q->where(fn ($w) => $w->where('payment_type', '!=', 'Bank')->orWhereNull('payment_type')))
-                ->sum(DB::raw(\App\Support\SalaryBalance::sql()));   // less what clients paid with receipts
+            $pending = (float) \App\Support\SalaryBalance::withPaid(DB::table('salaries'))->whereBetween('salaries.salary_month', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+                ->where('salaries.payment_status', 'pending')
+                ->where(fn ($q) => $c === 'bank' ? $q->where('salaries.payment_type', 'Bank') : $q->where(fn ($w) => $w->where('salaries.payment_type', '!=', 'Bank')->orWhereNull('salaries.payment_type')))
+                ->sum(DB::raw(\App\Support\SalaryBalance::TO_PAY));   // less what clients paid with receipts
             // No open payment for this channel: it can join another open payment of the month.
             $own = $run && (($run->channel ?? null) === $c || SalaryFunding::isFunded($run));
             $join = $own ? collect() : DB::table('payment_runs')->where('salary_month', $month->toDateString())->where('status', 'open')
@@ -56,11 +56,15 @@ class SalaryFundingController extends Controller
                 'left' => $own && SalaryFunding::isFunded($run, $c) ? SalaryFunding::left($run, $c) : 0.0,
                 'run' => $own ? PaymentRuns::label($run) : null,
                 'join' => $join,
+                'budget' => \App\Support\SalaryBudget::plan($month, $c),
                 'carry' => round((float) DB::table('payment_runs')->where('channel', $c)->where('carried_out', '>', 0)->whereNull('carried_to_run_id')->sum('carried_out'), 2),
             ];
         }
 
-        return view('salaries.funding_create', compact('channel', 'month', 'sources', 'need', 'wallets', 'bankNeeds'));
+        // Guards chosen before funding (Payroll > Salary budget), per staff bank.
+        $budgetByBank = \App\Support\SalaryBudget::byBank($month);
+
+        return view('salaries.funding_create', compact('channel', 'month', 'sources', 'need', 'wallets', 'bankNeeds', 'budgetByBank'));
     }
 
     public function store(Request $request, SubmissionGuard $guard)
@@ -79,6 +83,8 @@ class SalaryFundingController extends Controller
             // MoMo: money already in the wallet, used as it is (no transfer).
             'wallet_amount' => ['nullable', 'numeric', 'min:0'],
             'join_run_id' => ['nullable', 'integer'],
+            // Put the budgeted guards of this channel on the pay list once it is funded: the month whose budget was shown.
+            'budget_to_list' => ['nullable', 'string', 'max:7'],
         ]);
 
         // Blank lines (no bank, no amount) are just unused rows on the form.
@@ -117,9 +123,18 @@ class SalaryFundingController extends Controller
                     $moved > 0 ? 'GH₵ ' . number_format($moved, 2) . ' moved in from the bank' : null,
                 ])) . ')';
 
+            $listed = '';
+            if (($data['budget_to_list'] ?? null) === $data['month'] && \App\Support\PayList::canSave(Auth::user())) {
+                $b = \App\Support\SalaryBudget::toPayList($data['month'] . '-01', $data['channel']);
+                $listed = $b['saved'] ? ' ' . $b['saved'] . ' guard(s) (GH₵ ' . number_format($b['amount'], 2) . ') moved from the budget to the pay list, to be confirmed and approved.' : '';
+                if ($b['problems']) {
+                    SalaryFunding::warn('Funded, but the budgeted guards were not put on the pay list: ' . implode(' ', $b['problems']) . ' They are still in the budget.');
+                }
+            }
+
             return redirect()->route('salary-payments.index', ['month' => $data['month']])
                 ->with('success', 'GH₵ ' . number_format($total, 2) . $how . ' for ' . SalaryFunding::CHANNELS[$data['channel']] . ' salaries: '
-                    . PaymentRuns::label($run) . ' now has GH₵ ' . number_format(SalaryFunding::left($run, $data['channel']), 2) . ' to approve against for ' . SalaryFunding::CHANNELS[$data['channel']] . '. The money leaves the account as salaries are approved.');
+                    . PaymentRuns::label($run) . ' now has GH₵ ' . number_format(SalaryFunding::left($run, $data['channel']), 2) . ' to approve against for ' . SalaryFunding::CHANNELS[$data['channel']] . '. The money leaves the account as salaries are approved.' . $listed);
         });
     }
 }

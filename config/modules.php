@@ -157,6 +157,7 @@ return [
                 \App\Http\Controllers\SalaryTopUpsController::class,
                 \App\Http\Controllers\SalaryFundingController::class,
                 \App\Http\Controllers\PayListController::class,
+                \App\Http\Controllers\SalaryBudgetController::class,
                 \App\Http\Controllers\PayPriorityRuleController::class,
                 \App\Http\Controllers\PaymentRunController::class,
                 \App\Http\Controllers\AbsentDeductionController::class,

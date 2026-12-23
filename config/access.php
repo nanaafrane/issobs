@@ -117,6 +117,9 @@ return [
         // Replacing a guard paid by mistake in a closed payment: Finance Manager only (SalaryReplacement).
         \App\Http\Controllers\PaymentRunController::class . '@replaceForm' => 'pay',
         \App\Http\Controllers\PaymentRunController::class . '@replace' => 'pay',
+        // Salary budget (before funding): a Director reads it in reports; changing it is like saving to a pay list.
+        \App\Http\Controllers\SalaryBudgetController::class . '@index' => ['reports', 'view'],
+        \App\Http\Controllers\SalaryBudgetController::class . '@act' => ['create', 'approve_ho'],
         // Saving to a pay list is open to Accounts staff; confirming and approving it are
         // still checked inside PayListController (Finance Manager / Director).
         \App\Http\Controllers\PayListController::class . '@act' => ['create', 'edit', 'pay', 'approve_ho'],

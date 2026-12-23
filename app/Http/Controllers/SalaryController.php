@@ -320,7 +320,7 @@ class SalaryController extends Controller
 
     public function CreateSalaries(Request $request)
     {
-        $month = Carbon::parse($request->month);
+        $month = PayrollMonth::parse($this->requestString($request, 'month'));
         $salaries = Salary::whereIn('payment_status', ['pending', 'rejected'])->whereBetween('salary_month', PayrollMonth::span($month))->get();
 
         // A card per office (every office, App\Support\Offices): cost to company and count.
@@ -1320,9 +1320,10 @@ class SalaryController extends Controller
 
     public function InvToParollMonth(InvoiceToPayrollSearchRequest $request)
     {
-        $month = Carbon::parse($request->month)->format('F, Y');
-        $invoiceMonth = Carbon::parse($request->month)->format('Y-m-d');
-        $salaryMonth = Carbon::parse($request->month)->startOfMonth()->format('Y-m-d H:i:s');
+        $payrollMonth = PayrollMonth::parse($this->requestString($request, 'month'));
+        $month = $payrollMonth->format('F, Y');
+        $invoiceMonth = $payrollMonth->format('Y-m-d');
+        $salaryMonth = $payrollMonth->format('Y-m-d H:i:s');
 
         $invoices = Invoice::select('client_id', DB::raw('SUM(total) as total_invoice'))
             ->groupBy('client_id')->where('invoice_month', $invoiceMonth)->get();
@@ -1765,6 +1766,22 @@ class SalaryController extends Controller
         {
             // Approving is done on the pay list of the payment (Save -> Confirm -> Approve).
             return back()->with('error', 'Salaries are approved on the pay list: save the guards here, then confirm and approve them under Salary payments > Pay list.');
+        }
+        elseif ($action === 'budget')
+        {
+            // Chosen before funding, to know how much to fund (App\Support\SalaryBudget).
+            if (! \App\Support\PayList::canSave(Auth::user())) {
+                return back()->with('error', 'Only Accounts can save salaries to the budget.');
+            }
+            $r = \App\Support\SalaryBudget::save($salaryIds);
+            $skipped = $r['skipped'] ? ' Skipped: ' . implode(', ', $r['skipped']) . '.' : '';
+            if (! $r['saved']) {
+                return back()->with('error', 'Nothing added to the budget.' . $skipped);
+            }
+            $month = $r['month'] . '-01';
+            $totals = collect(\App\Support\SalaryFunding::CHANNELS)->map(fn ($label, $c) => $label . ' GH₵ ' . number_format(\App\Support\SalaryBudget::total($month, $c)['amount'], 2))->implode(', ');
+
+            return back()->with('success', $r['saved'] . ' guard(s) (GH₵ ' . number_format($r['amount'], 2) . ') added to the salary budget. The budget is now ' . $totals . '.' . $skipped);
         }
         elseif ($action === 'save')
         {

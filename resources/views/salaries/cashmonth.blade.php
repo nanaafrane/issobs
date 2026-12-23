@@ -69,6 +69,7 @@
 @php $payListMap = \App\Support\PayList::statusMap($CashSalaries); @endphp
                         @if(\App\Support\PayList::canSave(Auth::user()))
                             <button class="btn btn-success" data-action="save" onclick="document.getElementById('salary_action_type').value='save';" type="submit"> <i class="icon-base bx bx-list-plus"> </i> {{ __('Save to pay list') }}</button>
+                            <button class="btn btn-outline-primary ms-1" data-action="budget" onclick="document.getElementById('salary_action_type').value='budget';" type="submit" title="Choose guards before funding, to know how much to fund. No funds needed; nothing is reserved or paid."> <i class="icon-base bx bx-calculator"> </i> <span>Save to budget</span></button>
                         @endif
                         @include('salaries._unapprove', ['actionField' => 'salary_action_type'])
                         <div class="card">

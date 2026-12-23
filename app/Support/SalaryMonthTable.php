@@ -34,6 +34,7 @@ class SalaryMonthTable
     public static function build(Collection $salaries, bool $bank, Collection $categories, array $clientPayments): array
     {
         $payList = PayList::statusMap($salaries);
+        $budget = SalaryBudget::map($salaries->where('payment_status', 'pending'));
         SalaryBalance::load($salaries);   // the amount shown and paid is the net less what others paid
         // Unapproved and waiting again: the note shows in the STATUS column.
         $unapproved = SalaryUnapproval::latest($salaries->where('payment_status', 'pending')->pluck('id'));
@@ -109,7 +110,7 @@ class SalaryMonthTable
             ];
         });
 
-        $cells = function (array $row, int $number) use ($bank, $byId, $unapproved, $shiftInfo, $clientPayments, $catNames, $client) {
+        $cells = function (array $row, int $number) use ($bank, $byId, $budget, $unapproved, $shiftInfo, $clientPayments, $catNames, $client) {
             $s = $byId[$row['id']];
             $m = $row['meta'];
             $si = $shiftInfo[$s->id] ?? [];
@@ -117,7 +118,7 @@ class SalaryMonthTable
             $badge = $s->payment_status === 'pending' ? 'bg-label-info' : 'bg-label-success';
             $listBadge = $m['list'] !== ''
                 ? '<span class="badge rounded-pill ms-1" style="background:' . ($m['list'] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3') . '">' . e(ucfirst($m['list'])) . '</span>'
-                : '';
+                : (isset($budget[$s->id]) ? '<span class="badge rounded-pill ms-1" style="background:#fef3c7;color:#92400e">Budget</span>' : '');
             $out = [
                 '<input class="checkBoxes form-check-input" type="checkbox" value="' . $s->id . '" data-net="' . $m['net'] . '" data-channel="' . e($m['channel'])
                     . '" data-status="' . e($m['status']) . '" data-list="' . e($m['list']) . '" />' . $listBadge,

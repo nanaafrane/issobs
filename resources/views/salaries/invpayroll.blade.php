@@ -28,7 +28,7 @@
                     <label for="" class="form-label"> <strong>   CHOOSE A MONTH </strong> </label> <br>
 
                     <div class="form-check form-check-inline">
-                         <input type="month" class="form-control" name="month" required/> <br>
+                         <input type="month" class="form-control" name="month" max="9999-12" required/> <br>
                         
                         <button class="btn btn-dark" type="submit" onclick="return confirm('Kindly Confirm?')"> <i class="icon-base bx bx-arrow-from-left"> </i> {{ __('') }}</button>
                     </div>

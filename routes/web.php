@@ -241,6 +241,9 @@ Route::post('money/transfers/{transfer}/reverse', [\App\Http\Controllers\Account
 // Fund salaries: pay salary money out of Accounts; it opens the month's Bank / MoMo salary payment.
 Route::get('money/salary-funding', [\App\Http\Controllers\SalaryFundingController::class, 'create'])->name('salary-funding.create');
 Route::post('money/salary-funding', [\App\Http\Controllers\SalaryFundingController::class, 'store'])->name('salary-funding.store')->middleware('once');
+// Salary budget: guards chosen before funding, to know how much Bank and MoMo money to fund.
+Route::get('salary-budget', [\App\Http\Controllers\SalaryBudgetController::class, 'index'])->name('salary-budget.index');
+Route::post('salary-budget', [\App\Http\Controllers\SalaryBudgetController::class, 'act'])->name('salary-budget.act');
 // Pay list of a salary payment: saved -> confirmed -> approved (Finance Manager / Director).
 Route::get('salary-payments/{run}/pay-list', [\App\Http\Controllers\PayListController::class, 'show'])->whereNumber('run')->name('pay-list.show');
 Route::get('salary-payments/{run}/pay-list/data', [\App\Http\Controllers\PayListController::class, 'data'])->whereNumber('run')->name('pay-list.data');

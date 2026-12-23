@@ -66,11 +66,11 @@ class PayList
     public static function listed(object|int $run, ?string $channel = null): array
     {
         $id = is_object($run) ? $run->id : $run;
-        $rows = DB::table('salary_pay_list')->join('salaries', 'salaries.id', '=', 'salary_pay_list.salary_id')
-            ->where('payment_run_id', $id)->whereIn('salary_pay_list.status', self::LIVE)
+        $rows = SalaryBalance::withPaid(DB::table('salary_pay_list')->join('salaries', 'salaries.id', '=', 'salary_pay_list.salary_id'))
+            ->where('salary_pay_list.payment_run_id', $id)->whereIn('salary_pay_list.status', self::LIVE)
             ->when($channel === 'bank', fn ($q) => $q->whereRaw("LOWER(TRIM(COALESCE(salaries.payment_type,''))) = 'bank'"))
             ->when($channel === 'momo', fn ($q) => $q->whereRaw("LOWER(TRIM(COALESCE(salaries.payment_type,''))) <> 'bank'"))
-            ->selectRaw('salary_pay_list.status, count(*) as n, sum(' . SalaryBalance::sql() . ') as amount')->groupBy('salary_pay_list.status')->get()->keyBy('status');
+            ->selectRaw('salary_pay_list.status, count(*) as n, sum(' . SalaryBalance::TO_PAY . ') as amount')->groupBy('salary_pay_list.status')->get()->keyBy('status');
 
         return [
             'saved' => ['n' => (int) ($rows['saved']->n ?? 0), 'amount' => round((float) ($rows['saved']->amount ?? 0), 2)],
@@ -156,6 +156,7 @@ class PayList
                     $out['saved']++;
                     $out['amount'] += $s->toPay();
                 }
+                SalaryBudget::remove($p['group']->pluck('id')->all());   // no longer only planned
                 $out['runs'][$run->id] = PaymentRuns::label($run);
             }
         });

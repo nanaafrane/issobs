@@ -587,9 +587,9 @@ class SalaryFunding
     public static function bankNeeds($month): \Illuminate\Support\Collection
     {
         $m = PaymentRuns::month($month);
-        $pending = DB::table('salaries')->whereBetween('salary_month', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
-            ->where('payment_status', 'pending')->where('payment_type', 'Bank')
-            ->selectRaw('bank_id, COUNT(*) as staff, COALESCE(SUM(' . SalaryBalance::sql() . '),0) as net')->groupBy('bank_id')->get()->keyBy('bank_id');
+        $pending = SalaryBalance::withPaid(DB::table('salaries'))->whereBetween('salaries.salary_month', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
+            ->where('salaries.payment_status', 'pending')->where('salaries.payment_type', 'Bank')
+            ->selectRaw('salaries.bank_id, COUNT(*) as staff, COALESCE(SUM(' . SalaryBalance::TO_PAY . '),0) as net')->groupBy('salaries.bank_id')->get()->keyBy('bank_id');
 
         return self::sources('bank')->map(fn (Bank $b) => (object) [
             'id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2),

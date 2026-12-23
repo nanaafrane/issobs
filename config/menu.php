@@ -141,6 +141,7 @@ return [
                 // ['label' => 'Invoice to Payroll', 'url' => 'salariesInvPayroll'],
                 ['label' => 'Transactions', 'url' => 'salariesTransaction', 'active' => ['salariesTransaction', 'salariesMonth*']],
                 ['label' => 'Salaries Report', 'route' => 'salaries.report', 'active' => ['salaries-report']],
+                ['label' => 'Salary budget', 'route' => 'salary-budget.index', 'active' => ['salary-budget*']],
                 ['label' => 'Salary payments', 'route' => 'salary-payments.index', 'active' => ['salary-payments*']],
                 ['label' => 'Absent deductions', 'route' => 'absent-deductions.index', 'active' => ['absent-deductions*']],
                 // ['label' => 'Pay priority rules', 'route' => 'pay-priority.index', 'active' => ['pay-priority*']],

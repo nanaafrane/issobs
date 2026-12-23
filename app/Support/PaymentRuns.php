@@ -495,9 +495,9 @@ class PaymentRuns
         // Where the outstanding is.
         $changed = self::changedAfterPayment($m, $fieldIds);
         $changedPaid = $changed->where('payment_status', 'approved');
-        $pending = (float) $scope(DB::table('salaries')->whereBetween('salary_month', [$from, $to])->where('payment_status', 'pending'), 'salaries.field_id')
+        $pending = (float) $scope(SalaryBalance::withPaid(DB::table('salaries'))->whereBetween('salaries.salary_month', [$from, $to])->where('salaries.payment_status', 'pending'), 'salaries.field_id')
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')->whereNotNull('salary_payments.payment_run_id'))
-            ->sum(DB::raw(SalaryBalance::sql()));
+            ->sum(DB::raw(SalaryBalance::TO_PAY));
         $held = collect($rows)->where('row', self::ROW_HOLD)->sum('outstanding');
         $topUps = collect($rows)->where('row', self::ROW_TOPUP)->sum('outstanding');
         $breakdown = [

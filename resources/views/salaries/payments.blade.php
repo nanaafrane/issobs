@@ -190,6 +190,13 @@
           @endforeach
       </div>
 
+      @php $budget = collect(\App\Support\SalaryFunding::CHANNELS)->map(fn ($l, $c) => ['label' => $l] + \App\Support\SalaryBudget::plan($month, $c))->filter(fn ($b) => $b['n'] > 0); @endphp
+      @if($budget->isNotEmpty())
+          <div class="alert alert-info py-2 small" id="spBudget"><i class="bx bx-calculator"></i> <strong>Salary budget:</strong>
+              @foreach($budget as $bg){{ $bg['label'] }} {{ $bg['n'] }} guard(s), GH₵ {{ $money($bg['amount']) }} (still to fund {{ $money($bg['to_fund']) }}){{ $loop->last ? '.' : ' · ' }}@endforeach
+              <a href="{{ route('salary-budget.index', ['month' => $month->format('Y-m')]) }}">Open the budget</a></div>
+      @endif
+
       @php $sp = $r['split']; @endphp
       <div class="row g-3 mb-3" id="spMetrics">
           <div class="col-xl col-md-4 col-6">

@@ -22,6 +22,7 @@
             'listed_n' => $fbList['saved']['n'] + $fbList['confirmed']['n'],
             'left' => $fbFunded ? \App\Support\PayList::free($fbRun, $fbc) : 0,   // free to save: funds less paid less the pay list
             'ok' => $fbFunded,
+            'budget' => \App\Support\SalaryBudget::total($fbMonth, $fbc),
         ];
     }
     $fbIsFm = \App\Support\PayList::canDecide(Auth::user());
@@ -51,6 +52,12 @@
                     <div class="progress-bar bg-success fb-p-sel" style="width:0%"></div>
                 </div>
             @endif
+            @if($d['budget']['n'] || ! $d['ok'])
+                <div class="small mt-1 text-muted">
+                    @if($d['budget']['n'])<a href="{{ route('salary-budget.index', ['month' => $fbMonth->format('Y-m')]) }}">In the budget: <strong>{{ $d['budget']['n'] }}</strong> · GH₵ <strong>{{ number_format($d['budget']['amount'], 2) }}</strong></a>
+                    @else Not funded yet? Tick guards and press <strong>Save to budget</strong> to see how much to fund.@endif
+                </div>
+            @endif
             <div class="small mt-1 fb-msg" style="display:none"></div>
         </div>
     @endforeach
@@ -74,6 +81,7 @@
     var form = bar.closest('form');
     var approveBtn = form ? form.querySelector('[data-action="save"]') : null;
     var approveText = approveBtn ? approveBtn.innerHTML : '';
+    var budgetText = form ? form.querySelector('[data-action="budget"] span') : null;
     var reason = document.getElementById('fbReason');
     var blocked = false;
 
@@ -112,6 +120,7 @@
             if (problem) { blocked = true; }
         });
         if (reason) { reason.style.display = blocked ? '' : 'none'; }
+        if (budgetText) { budgetText.textContent = count ? 'Save ' + count + ' · GH₵ ' + fmt(total) + ' to budget' : 'Save to budget'; }
         if (approveBtn) {
             approveBtn.innerHTML = count ? '<i class="icon-base bx bx-list-plus"></i> Save ' + count + ' · GH₵ ' + fmt(total) + ' to pay list' : approveText;
             approveBtn.classList.toggle('btn-danger', blocked);

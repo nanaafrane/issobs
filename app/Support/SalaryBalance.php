@@ -25,7 +25,28 @@ class SalaryBalance
 {
     public const NOTHING = ['amount' => 0.0, 'client' => 0.0, 'receipts' => [], 'creditors' => []];
 
-    /** SQL for "to pay" of a salaries row, for sums. */
+    /** "To pay" of a salaries row in a query joined with withPaid(): use this inside SUM(). */
+    public const TO_PAY = '(COALESCE(salaries.net_salary, 0) - COALESCE(others_paid.paid, 0))';
+
+    /**
+     * Join what others paid, one row per salary, to a query on salaries. Totals are then a plain
+     * SUM(TO_PAY): MySQL / MariaDB refuse sql() inside a SUM with GROUP BY (error 1055), because
+     * its sub-query reads salaries.id. Name the columns of salaries in full in such a query.
+     *
+     * @template T of \Illuminate\Contracts\Database\Query\Builder
+     * @param  T  $query
+     * @return T
+     */
+    public static function withPaid($query)
+    {
+        return $query->leftJoinSub(
+            DB::table('salary_payments')->whereNull('payment_run_id')->whereNotNull('salary_id')
+                ->selectRaw('salary_id, SUM(amount) as paid')->groupBy('salary_id'),
+            'others_paid', 'others_paid.salary_id', '=', 'salaries.id'
+        );
+    }
+
+    /** SQL for "to pay" of one salaries row (a column of a list). For totals use withPaid() and TO_PAY. */
     public static function sql(string $table = 'salaries'): string
     {
         return "(COALESCE({$table}.net_salary, 0) - COALESCE((SELECT SUM(cp.amount) FROM salary_payments cp"

@@ -73,6 +73,21 @@
                                     <label class="form-check-label" for="join{{ $ck }}new">Start a separate {{ \App\Support\SalaryFunding::CHANNELS[$ck] }} payment</label></div>
                             </div>
                         @endif
+                        @if($n['budget']['n'])
+                            <div class="mt-2 p-2 border rounded bg-white">
+                                <a href="{{ route('salary-budget.index', ['month' => $month->format('Y-m')]) }}">Salary budget</a>: <strong>{{ $n['budget']['n'] }}</strong> guard(s), <strong>GH₵ {{ number_format($n['budget']['amount'], 2) }}</strong>.
+                                @if($n['budget']['free'] > 0) GH₵ {{ number_format($n['budget']['free'], 2) }} is already free, so <strong>GH₵ {{ number_format($n['budget']['to_fund'], 2) }}</strong> is still to fund.@endif
+                                @if($n['budget']['to_fund'] > 0)<a href="#" class="btn btn-sm btn-primary py-0 ms-1 sf-budget" data-ch="{{ $ck }}" data-amount="{{ $n['budget']['to_fund'] }}">Use the budget</a>@endif
+                                @if($ck === 'bank' && ($other = $budgetByBank->except($bankNeeds->pluck('id')->all())->sum('amount')) > 0)
+                                    <div class="text-warning mt-1">GH₵ {{ number_format($other, 2) }} of it is for staff whose bank is not one of our accounts: add it to the bank that pays them.</div>
+                                @endif
+                                @if($ck === 'bank' && $n['budget']['free'] > 0)<div class="text-muted mt-1">Use the budget fills in each bank's whole budget. Take off what is already free.</div>@endif
+                                @if(\App\Support\PayList::canSave(Auth::user()))
+                                    <div class="form-check mt-1"><input class="form-check-input sf-join" type="checkbox" name="budget_to_list" value="{{ $month->format('Y-m') }}" id="toList{{ $ck }}" data-ch="{{ $ck }}" @checked(old('_token') ? old('budget_to_list') : true)>
+                                        <label class="form-check-label" for="toList{{ $ck }}">After funding, put these guards on the pay list</label></div>
+                                @endif
+                            </div>
+                        @endif
                         <div class="text-muted mt-1">
                             @if($ck === 'bank')
                                 The salary money is already in the bank(s): choose which bank pays and how much this payment reserves. No cheque or cash, and nothing leaves the bank yet:
@@ -99,12 +114,12 @@
                             <tr>
                                 <td>{{ $bn->name }}</td>
                                 <td class="sf-num">{{ number_format($bn->staff) }}</td>
-                                <td class="sf-num">{{ number_format($bn->pending, 2) }}</td>
+                                <td class="sf-num">{{ number_format($bn->pending, 2) }}@isset($budgetByBank[$bn->id])<div class="small text-primary">budget {{ number_format($budgetByBank[$bn->id]->amount, 2) }}</div>@endisset</td>
                                 <td class="sf-num">{{ number_format($bn->balance, 2) }}</td>
                                 <td class="sf-num text-muted">{{ $bn->reserved > 0 ? number_format($bn->reserved, 2) : '–' }}</td>
                                 <td class="sf-num fw-semibold">{{ number_format($bn->free, 2) }}</td>
                                 <td class="sf-num {{ $short > 0 ? 'text-danger' : 'text-muted' }}">{{ $short > 0 ? number_format($short, 2) : '–' }}</td>
-                                <td class="text-end">@if($bn->pending > 0)<a href="#" class="btn btn-sm btn-outline-primary py-0 sf-use" data-bank="{{ $bn->id }}" data-amount="{{ $bn->pending }}">Use</a>@endif</td>
+                                <td class="text-end">@if($bn->pending > 0)<a href="#" class="btn btn-sm btn-outline-primary py-0 sf-use" data-bank="{{ $bn->id }}" data-amount="{{ $bn->pending }}" data-budget="{{ $budgetByBank[$bn->id]->amount ?? 0 }}">Use</a>@endif</td>
                             </tr>
                         @empty
                             <tr><td colspan="8" class="text-muted small">No bank account set up.</td></tr>
@@ -248,14 +263,25 @@
         }
         // "Use" on a salary bank: put it on a line with what it can pay.
         document.querySelectorAll('.sf-use').forEach(function (a) {
-            a.addEventListener('click', function (e) {
-                e.preventDefault();
+            a.addEventListener('click', function (e) { e.preventDefault(); useBank(a, a.dataset.amount); });
+        });
+        function useBank(a, amount) {
                 var tr = Array.prototype.find.call(body.querySelectorAll('tr.sf-line'), function (r) { return r.querySelector('.sf-bank').value === a.dataset.bank; })
                     || Array.prototype.find.call(body.querySelectorAll('tr.sf-line'), function (r) { return !r.querySelector('.sf-bank').value; })
                     || addLine();
                 tr.querySelector('.sf-bank').value = a.dataset.bank;
-                tr.querySelector('.sf-amt').value = Number(a.dataset.amount).toFixed(2);
+                tr.querySelector('.sf-amt').value = Number(amount).toFixed(2);
                 check(tr); total();
+        }
+        // "Use the budget": each salary bank's budget on its own line, or the MoMo budget from the wallet.
+        document.querySelectorAll('.sf-budget').forEach(function (b) {
+            b.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (b.dataset.ch === 'momo') {
+                    if (walletAmt) { walletAmt.value = Number(b.dataset.amount).toFixed(2); checkWallet(); total(); }
+                    return;
+                }
+                document.querySelectorAll('.sf-use').forEach(function (a) { if (parseFloat(a.dataset.budget) > 0) { useBank(a, a.dataset.budget); } });
             });
         });
         form.addEventListener('submit', function (e) {
@@ -273,6 +299,10 @@
             if (!confirm(msg)) { e.preventDefault(); }
         });
         showChannel(); total();
+        @if(request()->boolean('budget') && ! old('_token'))
+        // Opened from the salary budget: filled in, to check and fund.
+        (function () { var b = document.querySelector('.sf-budget[data-ch="' + channel() + '"]'); if (b) { b.click(); } })();
+        @endif
     })();
     </script>
     @endsection

@@ -768,6 +768,25 @@ MoMo again). If the net changes after it was fully paid, it shows under *Changed
 
 ---
 
+## Salary budget: choose guards before funding (December 2026)
+
+The pay list needs a funded payment. The budget comes before it: who to pay, and so how much to fund.
+`App\Support\SalaryBudget`, table `salary_budget_list` (one row per salary, no amounts kept).
+
+1. On the Bank, MoMo or Client salary pages tick guards and press **Save to budget**. No funds needed;
+   nothing is reserved, confirmed or paid. A guard whose net is blank is skipped, as on the pay list.
+2. *Payroll › Salary budget* shows the total, per bank (against what each account has free) and for MoMo per
+   office, and what is **still to fund** (the budget less what the open payment still has free).
+3. **Fund Bank / Fund MoMo** opens Fund salaries with the budget filled in. *After funding, put these guards
+   on the pay list* is ticked: they arrive as Saved, to be confirmed and approved as before.
+   Funded another way, use **Move to the pay list** on the budget page. If the funds are short nobody moves.
+
+* Amounts are always what is to pay now (net less what clients and creditors paid). Guards who are held, paid
+  or already on a pay list do not count.
+* Saving needs what saving to a pay list needs; the page needs payroll `view` or `reports` (a Director reads it).
+
+---
+
 ## The invoice list, and reconciling with the bank
 
 ### The list (`/invoice`, `App\Support\InvoiceList`)
