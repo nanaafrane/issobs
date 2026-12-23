@@ -115,6 +115,26 @@ class ChequesInHandTest extends TestCase
         $this->assertNull(Receipt::latest('id')->first()->momo_transactin_id);
     }
 
+    public function test_a_momo_id_can_repeat_but_a_transfer_reference_is_still_questioned(): void
+    {
+        $wallet = Bank::forceCreate(['name' => 'MoMo Wallet', 'branch' => '-', 'acc_number' => '024', 'kind' => 'momo', 'total' => 0]);
+        foreach ([300, 200] as $amount) {
+            $this->receipt($this->invoice($amount), ['mode' => ['momo'], 'momo_amount' => $amount, 'momo_to_bank_id' => $wallet->id, 'momo_transactin_id' => 'MM-77'])
+                ->assertSessionHasNoErrors()->assertRedirect();
+        }
+        $this->assertSame(2, Receipt::where('momo_transactin_id', 'MM-77')->count());
+        $this->assertSame(500.0, (float) $wallet->fresh()->total);
+
+        // The same client and amount within minutes is still asked about.
+        $this->receipt($this->invoice(200), ['mode' => ['momo'], 'momo_amount' => 200, 'momo_to_bank_id' => $wallet->id, 'momo_transactin_id' => 'MM-77'])
+            ->assertSessionHasErrors('duplicate');
+
+        $transfer = fn (float $amount) => $this->receipt($this->invoice($amount), ['mode' => ['transfer'], 'transfer_amount' => $amount, 'transfer_reference' => 'TR-1',
+            'transfer_bank' => 'Stanbic', 'transfer_to_bank_id' => $this->gcb->id]);
+        $transfer(410)->assertSessionHasNoErrors();
+        $transfer(420)->assertSessionHasErrors('duplicate');
+    }
+
     public function test_marking_deposited_posts_to_the_bank_on_the_deposit_day(): void
     {
         $a = $this->cheque($this->invoice(), 1000);

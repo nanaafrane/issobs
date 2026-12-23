@@ -230,8 +230,9 @@ class ReceiptRecorder
     /**
      * Stop a receipt that looks like one already saved, unless the cashier
      * confirms it is a separate payment:
-     *  - the same cheque number from the same bank, transfer reference or
-     *    MoMo transaction ID is already on a receipt (any date, any client); or
+     *  - the same cheque number from the same bank, or transfer reference, is
+     *    already on a receipt (any date, any client). A MoMo transaction ID may
+     *    repeat: one MoMo payment can cover several receipts; or
      *  - the same client paid the same amount in the last few minutes
      *    (typically the same receipt entered again after a connection drop).
      */
@@ -243,7 +244,6 @@ class ReceiptRecorder
         $refs = [
             'cheque' => ['cheque_reference', 'cheque number'],
             'transfer' => ['transfer_reference', 'transfer reference'],
-            'momo' => ['momo_transactin_id', 'MoMo transaction ID'],
         ];
         foreach ($refs as $mode => [$field, $label]) {
             $ref = $norm($payment[$field] ?? '');

@@ -123,8 +123,8 @@ deposit first), and only users of the client's office can open or save it.
   a unique index. Codes are kept 60 days (`form-submissions:prune` runs nightly).
 * **Button locks.** After the confirm dialog, the Generate/Update/Void/Apply buttons lock and show "Saving…"; pressing
   again or Enter does nothing. Going Back unlocks them.
-* **Likely repeats.** A new receipt is held for confirmation when its cheque number (same bank), transfer reference or
-  MoMo transaction ID is already on a receipt, or when the same client was receipted the same amount in the last
+* **Likely repeats.** A new receipt is held for confirmation when its cheque number (same bank) or transfer reference
+  is already on a receipt, or when the same client was receipted the same amount in the last
   10 minutes. The screen explains which receipt it looks like; ticking *"Yes, record it as a separate payment"* saves it.
 * **Cashier's rule of thumb:** if the page errors after pressing Generate, open the receipt list or the client's
   statement before entering it again — or simply press Generate again on the same page; it will not be saved twice.
@@ -711,7 +711,7 @@ Now (`App\Services\Receipts\ChequeBook`, *Accounts › Cheques*):
 * Migration `2026_12_10_090000`: cheques already in a bank become *deposited* on the day they were posted; cheques
   not yet posted (receipt awaiting approval) become *in hand*, planned for the receipt date. If some of the
   "deposited" ones were not really at the bank yet, *Undo* puts them back in hand.
-* The MoMo transaction ID on receipts is optional.
+* The MoMo transaction ID on receipts is optional, and may repeat (one MoMo payment can cover several receipts).
 
 
 ## Pay salary with a receipt (December 2026)
