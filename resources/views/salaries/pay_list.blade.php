@@ -307,9 +307,9 @@
           document.getElementById('plAct').value = act;
           // Every ticked guard, whatever page he is on (the boxes on screen send nothing themselves).
           form.querySelectorAll('input.kept-tick').forEach(function (i) { i.remove(); });
-          T.list().forEach(function (r) {
-              var i = document.createElement('input'); i.type = 'hidden'; i.name = 'ids[]'; i.value = r.id; i.className = 'kept-tick'; form.appendChild(i);
-          });
+          // One field for all of them: PHP drops form fields after the 1,000th (ServerTable::ids).
+          var i = document.createElement('input'); i.type = 'hidden'; i.name = 'ids[]'; i.className = 'kept-tick';
+          i.value = T.list().map(function (r) { return r.id; }).join(','); form.appendChild(i);
           try { sessionStorage.removeItem('salary-ticks:' + location.pathname); } catch (e) {}
           form.submit();
       }

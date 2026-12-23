@@ -13,6 +13,7 @@ use Illuminate\Support\Collection;
  * A row is ['id' => int, 'text' => [col => plain text], 'order' => [col => sort key],
  * 'meta' => [...]]: "text" is what search and column filters look at (for chip columns the
  * same keys the page used in data-search, e.g. "pay-urgent", "inv-paid"), "order" is optional.
+ * The page sends only the columns that are searched (partials/dt_compact, full: true).
  * Only the rows on the page are drawn ($cells), so a month of thousands of guards stays fast.
  *
  * The response also carries "ticks": the meta of every row that matches the search and
@@ -62,10 +63,11 @@ class ServerTable
         $columns = (array) $request->input('columns', []);
         $global = trim((string) data_get($request->input('search'), 'value', ''));
         $words = $global === '' ? [] : preg_split('/\s+/u', mb_strtolower($global));
-        $searchable = [];
+        // Every column is searched unless the page says not to: columns it leaves out still count.
+        $unsearchable = [];
         foreach ($columns as $i => $c) {
-            if (($c['searchable'] ?? 'true') !== 'false') {
-                $searchable[] = (int) $i;
+            if (($c['searchable'] ?? 'true') === 'false') {
+                $unsearchable[(int) $i] = true;
             }
         }
 
@@ -87,9 +89,9 @@ class ServerTable
             return $rows->values();
         }
 
-        return $rows->filter(function ($row) use ($words, $tests, $searchable) {
+        return $rows->filter(function ($row) use ($words, $tests, $unsearchable) {
             if ($words) {
-                $hay = mb_strtolower(implode(' ', array_intersect_key($row['text'], array_flip($searchable ?: array_keys($row['text'])))));
+                $hay = mb_strtolower(implode(' ', array_diff_key($row['text'], $unsearchable)));
                 foreach ($words as $w) {
                     if ($w !== '' && ! str_contains($hay, $w)) {
                         return false;
@@ -191,6 +193,28 @@ class ServerTable
                 default => str_contains($cell, $v),
             };
         };
+    }
+
+    /**
+     * Ticked ids as the pages send them: one per field, or many in one field ("12,15,19").
+     * PHP drops every form field after the 1,000th (max_input_vars) without an error, so the
+     * tables whose ticks go across pages send them all in one field.
+     *
+     * @return array<int, int>
+     */
+    public static function ids(mixed $input): array
+    {
+        $ids = [];
+        foreach ((array) $input as $v) {
+            foreach (is_scalar($v) ? explode(',', (string) $v) : [] as $id) {
+                $id = trim($id);
+                if (ctype_digit($id) && (int) $id > 0) {
+                    $ids[(int) $id] = (int) $id;
+                }
+            }
+        }
+
+        return array_values($ids);
     }
 
     /** Plain text of some HTML, for search and sorting. */

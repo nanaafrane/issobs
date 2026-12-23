@@ -104,6 +104,36 @@ class SalaryServerTablesTest extends TestCase
         $this->assertSame(13, count(array_filter(explode("\n", $csv))));   // heading + 12
     }
 
+    /** Ticks come in one field ("12,15,19"): PHP drops form fields after the 1,000th. */
+    public function test_ticks_sent_in_one_field_are_all_saved_and_confirmed(): void
+    {
+        $ids = Salary::where('payment_type', 'Bank')->pluck('id')->all();
+        $this->actingAs($this->fin)->post('/salariesDeleteMultiple', ['action_type' => 'save', 'salary' => [implode(',', $ids)], 'override_reason' => 'Test: no funds yet'])
+            ->assertSessionHas('success');
+        $this->assertSame(20, DB::table('salary_pay_list')->where('status', 'saved')->count());
+
+        $run = DB::table('salary_pay_list')->value('payment_run_id');
+        $this->post(route('pay-list.act', $run), ['act' => 'confirm', 'ids' => [implode(',', $ids)]])->assertSessionHasNoErrors();
+        $this->assertSame(20, DB::table('salary_pay_list')->where('status', 'confirmed')->count());
+        $this->post(route('pay-list.act', $run), ['act' => 'confirm', 'ids' => ['']])->assertSessionHasErrors('ids');
+        $this->assertSame([12, 15, 19], \App\Support\ServerTable::ids(['12,15', 'x', '15', '19', '-3']));
+    }
+
+    /** What the page sends (partials/dt_compact, full: true): only the columns in use. */
+    public function test_bank_month_answers_the_compact_request_the_page_sends(): void
+    {
+        $url = route('salaries.bankMonthData', [$this->gcb->id, '2026-12-01']);
+        $this->actingAs($this->fin)->get(route('salaries.bankMonth', [$this->gcb->id, '2026-12-01']))->assertOk()
+            ->assertSee('DtCompact.ajax({ url: salaryDataUrl, full: true })', false);
+        $ask = fn (array $q) => $this->getJson($url . '?' . http_build_query(['draw' => 1, 'start' => 0, 'length' => 5] + $q))->assertOk()->json('recordsFiltered');
+
+        $this->assertSame(12, $ask([]));
+        $this->assertSame(1, $ask(['columns' => [2 => ['search' => ['value' => '^pay-urgent$', 'regex' => 'true']]]]));
+        $this->assertSame(1, $ask(['columns' => [6 => ['columnControl' => ['search' => ['value' => 'guard 04', 'logic' => 'equal', 'type' => 'text']]]]]));
+        // The search box still looks in every column when one column has a filter of its own.
+        $this->assertSame(3, $ask(['search' => ['value' => 'mensah'], 'columns' => [2 => ['search' => ['value' => '^pay-normal$', 'regex' => 'true']]]]));
+    }
+
     public function test_cash_month_table_and_ticked_rows_from_every_page_are_saved(): void
     {
         $url = route('salaries.cashMonthData', [1, '2026-12-01']);

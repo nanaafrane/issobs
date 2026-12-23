@@ -143,6 +143,7 @@
     <script src="{{ asset('libs/datatables/fixedheader/4.0.5/js/fixedHeader.dataTables.js') }}"></script>
     <script src="{{ asset('libs/datatables/columncontrol/1.1.1/js/dataTables.columnControl.min.js') }}"></script>
 
+    @include('partials.dt_compact')
     <script>
         // Server-side: the server searches, sorts and sends one page at a time (SalaryMonthTable).
         // Ticks are kept across pages and searches (salaries._kept_ticks).
@@ -150,7 +151,8 @@
         var salaryTable = new DataTable('#myTable', {
             serverSide: true,
             processing: true,
-            ajax: { url: salaryDataUrl, type: 'GET' },
+            // Only the columns in use: DataTables' full request is too long a URL for the live server (partials/dt_compact).
+            ajax: DtCompact.ajax({ url: salaryDataUrl, full: true }),
             searchDelay: 350,
             order: [[2, 'desc']],   // PAY column: pay first, then pay early, then by name
             pageLength: 50,

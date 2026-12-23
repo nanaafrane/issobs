@@ -5,7 +5,8 @@
     / data-list) only exist for the rows on screen, so the ticks are kept here instead:
       - ticking a box stores it; drawing a page ticks the boxes already chosen;
       - "#options" ticks / unticks every row that matches the search and filters, on every page;
-      - on submit, one hidden salary[] per tick is added to the form (the boxes have no name);
+      - on submit, one hidden salary[] with every tick ("12,15,19") is added to the form (the boxes
+        have no name). One field, as PHP drops fields after the 1,000th: read it with ServerTable::ids;
       - kept for this browser tab until the form is sent, so a reload does not lose them.
     window.SalaryTicks is what the funds bar (salaries._funds_bar) reads.
 
@@ -59,7 +60,18 @@
         if (c) { c.addEventListener('click', function (e) { e.preventDefault(); ticks.clear(); changed(); }); }
     }
 
-    table.on('xhr.dt', function (e, settings, json) { all = (json && json.ticks) || []; });
+    // While a search or filter loads, "tick all" waits: it must not tick the rows of the search before.
+    table.on('preXhr.dt', function () { all = []; loading(true); });
+    table.on('xhr.dt', function (e, settings, json) {
+        if (json && json.draw !== undefined && Number(json.draw) < settings.iDraw) { return; }   // an older answer, arriving late
+        all = (json && json.ticks) || [];
+        loading(false);
+    });
+    function loading(on) {
+        var o = document.getElementById(ALL);
+        if (o) { o.disabled = on; }
+        if (on) { var n = bar.querySelector('label strong'); if (n) { n.textContent = '…'; } }
+    }
     table.on('draw.dt', function () {
         paint(); summary();
         // Tooltips on the rows just drawn (when the theme's Bootstrap has them).
@@ -83,11 +95,12 @@
     if (form) {
         form.addEventListener('submit', function () {
             form.querySelectorAll('input.kept-tick').forEach(function (i) { i.remove(); });
-            ticks.forEach(function (r) {
+            if (ticks.size) {
                 var i = document.createElement('input');
-                i.type = 'hidden'; i.name = NAME; i.value = r.id; i.className = 'kept-tick';
+                i.type = 'hidden'; i.name = NAME; i.className = 'kept-tick';
+                i.value = Array.from(ticks.keys()).join(',');
                 form.appendChild(i);
-            });
+            }
             try { sessionStorage.removeItem(key); } catch (e) {}
         });
     }
@@ -99,5 +112,6 @@
         has: function (id) { return ticks.has(String(id)); }
     };
     summary();
+    loading(true);   // the first page is on its way
 })();
 </script>

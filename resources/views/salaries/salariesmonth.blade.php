@@ -2382,8 +2382,9 @@
                 }
                 if (selected.size === 0 || !confirm(confirmMessage)) { e.preventDefault(); return; }
                 const $box = $('#masterSelectionInputs').empty();
+                // All ids in one field: PHP drops form fields after the 1,000th (ServerTable::ids).
+                $box.append($('<input type="hidden" name="salary[]">').val(Array.from(selected).join(',')));
                 selected.forEach(function (id) {
-                    $box.append($('<input type="hidden" name="salary[]">').val(id));
                     if (reasons.has(id)) $box.append($('<input type="hidden">').attr('name', 'hold_reason[' + id + ']').val(reasons.get(id)));
                 });
             });

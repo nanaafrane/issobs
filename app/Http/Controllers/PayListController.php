@@ -166,6 +166,7 @@ class PayListController extends Controller
     public function act(Request $request, int $run)
     {
         $run = $this->run($run);
+        $request->merge(['ids' => \App\Support\ServerTable::ids($request->input('ids'))]);
         $data = $request->validate([
             'act' => ['required', 'in:confirm,approve,remove,add_back,move'],
             'ids' => ['required', 'array', 'min:1'],

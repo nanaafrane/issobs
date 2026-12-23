@@ -75,9 +75,18 @@ class SalaryShifts
             $names = self::clientNames([...$rows->pluck('client_id')->all(), ...$overtime->pluck('client_id')->all()]);
             $extras = \App\Support\Attendance\StaffingMonth::doubleDuties($ids, Carbon::parse($from), Carbon::parse($to));
 
+            // Grouped once: looking through every row again for each guard took minutes on a full bank.
+            $rowsOf = $rows->groupBy('employee_id');
+            $overtimeOf = $overtime->groupBy('ot_employee_id');
+            $extrasOf = [];
+            foreach (array_keys($extras) as $key) {
+                [$eid, $date, $shift] = explode('|', $key);
+                $extrasOf[(int) $eid][] = [$date, $shift];
+            }
+
             foreach ($ids as $empId) {
-                $marks = $rows->where('employee_id', $empId);
-                $ots = $overtime->where('ot_employee_id', $empId);
+                $marks = $rowsOf->get($empId, collect());
+                $ots = $overtimeOf->get($empId, collect());
                 if ($marks->isEmpty() && $ots->isEmpty()) {
                     continue;
                 }
@@ -98,11 +107,7 @@ class SalaryShifts
                 // Double duty: shifts worked back to back with his own (StaffingMonth::doubleDuties),
                 // where each was, and whether an overtime entry pays it.
                 $doubles = [];
-                foreach (array_keys($extras) as $key) {
-                    [$eid, $date, $shift] = explode('|', $key);
-                    if ((int) $eid !== $empId) {
-                        continue;
-                    }
+                foreach ($extrasOf[$empId] ?? [] as [$date, $shift]) {
                     $mark = $marks->first(fn ($m) => Carbon::parse($m->work_date)->toDateString() === $date && $m->shift === $shift);
                     $o = $ots->first(fn ($o) => Carbon::parse($o->entry_date)->toDateString() === $date && $o->shift === $shift);
                     $doubles[] = [

@@ -820,7 +820,7 @@ class SalaryController extends Controller
         abort_unless(Auth::user()?->canDo('payroll.pay'), 403, 'You need "Pay out" (Payroll) to hold salaries or add top ups.');
 
         $action = $request->input('action_type');
-        $salaryIds = collect((array) $request->input('salary', []))->map(fn ($id) => (int) $id)->filter()->unique()->values();
+        $salaryIds = collect(\App\Support\ServerTable::ids($request->input('salary', [])));
 
         if ($salaryIds->isEmpty()) {
             return back()->with('error', 'No Employee salary selected.');
@@ -1729,7 +1729,7 @@ class SalaryController extends Controller
     {
 
         $action = $request->input('action_type') ?? $request->input('submit');
-        $salaryIds = $request->input('salary', []);
+        $salaryIds = \App\Support\ServerTable::ids($request->input('salary', []));
         if (empty($salaryIds)) {
             return back()->with('error', 'No salaries selected');
         }
