@@ -14,7 +14,7 @@ class CreditorEntry extends Model
         'reversal' => 'Reversal',
     ];
 
-    protected $fillable = ['creditor_id', 'entry_date', 'kind', 'owed_change', 'bank_id', 'method', 'reference', 'description', 'interest', 'interest_payment_id', 'reverses_id', 'user_id'];
+    protected $fillable = ['creditor_id', 'entry_date', 'kind', 'owed_change', 'bank_id', 'method', 'reference', 'description', 'interest', 'interest_payment_id', 'reverses_id', 'user_id', 'salary_id'];
 
     protected $casts = [
         'entry_date' => 'date',
@@ -39,6 +39,12 @@ class CreditorEntry extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** The guard's salary this entry paid (all or part of), if any. */
+    public function salary()
+    {
+        return $this->belongsTo(Salary::class);
     }
 
     public function expenses()

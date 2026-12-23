@@ -137,6 +137,8 @@ return [
         \App\Http\Controllers\BankDepositController::class . '@show' => 'create',
         \App\Http\Controllers\BankDepositController::class . '@markBanked' => 'reverse',
         \App\Http\Controllers\CreditorController::class . '@reverse' => 'reverse',
+        // Guards for "Paid on our behalf" > Guard salary (the controller asks payroll.pay too).
+        \App\Http\Controllers\CreditorController::class . '@salaries' => 'create',
 
         // Receipts (switched over): whoever makes receipts may correct one, an approved one
         // then goes back for approval (ReceiptWorkflow::applyEditApproval), and may apply a

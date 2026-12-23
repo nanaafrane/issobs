@@ -484,6 +484,7 @@ repaying it is not an expense. *Accounts › Creditors (loans)*:
 |---|---|---|
 | **Money received** — into a bank (transfer / cheque / MoMo) or **Main Cash** | + money in, *Funding (to repay)* (`loan_in`) | + |
 | **Paid on our behalf** — the creditor paid a supplier or ticked **approved expenses** from their own money | — no company money moves | + (the expenses show *Paid by a creditor*) |
+| **Paid on our behalf › Guard salary** — the creditor paid a guard's salary, all or part, from their own money | — no company money moves | + (the guard is paid too, see below) |
 | **Repay** — from a bank or Main Cash, never more than is owed | − money out, *Loan repayment* (`loan_out`) | − |
 | **Interest** (optional, with a repayment) | − a payment, category *Interest on loans* | — (a cost, counted as money out) |
 | **Reverse** (Finance Manager / Director, with a reason) | the opposite line | the opposite; expenses back to awaiting payment |
@@ -496,6 +497,14 @@ repaying it is not an expense. *Accounts › Creditors (loans)*:
   creditor.
 * Main Cash still cannot go below zero; a repayment it cannot cover is refused.
 * A creditor set up with money already owed from before gets it as its opening balance.
+
+**A creditor pays a guard's salary** (`CreditorBook::paySalary`). Choose the month and the guard (salary generated,
+pending or on hold); the amount starts at what he is still owed and can be lowered. In one step: the company owes the
+creditor more; the salary gets a payment (`salary_payments.creditor_entry_id`, no payment run) and is approved when
+nothing is left, else the balance goes through the pay list; and a *Salaries* expense is made, *Paid by a creditor*.
+The Salary payments page has a **Paid by creditors** column and list. **Reverse** takes all of it back (if the company
+already paid the balance, unapprove that first). Needs `creditors.create` and `payroll.pay`; reversing needs
+`creditors.reverse` and `payroll.pay`. Columns: migration `2026_12_23_100000`.
 * The old payment category *Loan repayment* is kept for past entries; new repayments go through Creditors.
 
 ---
@@ -737,7 +746,7 @@ MoMo again). If the net changes after it was fully paid, it shows under *Changed
 
 **Paid in part: one salary, two payers.** A guard worked at two clients and nets 2,700; one client paid him
 1,500. He still has one salary. Type 1,500 on that client's receipt:
-* He stays pending. **To pay = net − what clients paid with receipts** (`App\Support\SalaryBalance`,
+* He stays pending. **To pay = net − what clients (receipts) and creditors paid** (`App\Support\SalaryBalance`,
   `Salary::toPay()`): 1,200. The Bank / MoMo / Client / hold pages, their totals, the bank Excel file, the pay
   list, the fund checks and *Replace a guard* all use it, with "Net 2,700.00 · client paid 1,500.00 (R…)" under
   it. Anything new that pays or plans money must use it too, never `net_salary`.

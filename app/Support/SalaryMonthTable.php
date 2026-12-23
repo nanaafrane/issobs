@@ -34,7 +34,7 @@ class SalaryMonthTable
     public static function build(Collection $salaries, bool $bank, Collection $categories, array $clientPayments): array
     {
         $payList = PayList::statusMap($salaries);
-        SalaryBalance::load($salaries);   // the amount shown and paid is the net less what clients paid with receipts
+        SalaryBalance::load($salaries);   // the amount shown and paid is the net less what others paid
         // Unapproved and waiting again: the note shows in the STATUS column.
         $unapproved = SalaryUnapproval::latest($salaries->where('payment_status', 'pending')->pluck('id'));
         $shiftInfo = SalaryShifts::forSalaries($salaries);
@@ -166,6 +166,6 @@ class SalaryMonthTable
             array_push($h, 'BRANCH CODE', 'BRANCH', 'ACCOUNT NUMBER');
         }
 
-        return array_merge($h, ['NET SALARY', 'CREATED BY', 'UPDATED', 'UPDATED BY', 'PERIOD', 'CLIENT PAID PART']);
+        return array_merge($h, ['NET SALARY', 'CREATED BY', 'UPDATED', 'UPDATED BY', 'PERIOD', 'PAID BY OTHERS']);
     }
 }

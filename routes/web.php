@@ -258,6 +258,7 @@ Route::get('money/cash-book/export', [\App\Http\Controllers\CashBookController::
 // Creditors: money borrowed by the company (director's loan, shareholder, lender) and paid back.
 Route::get('creditors', [\App\Http\Controllers\CreditorController::class, 'index'])->name('creditors.index');
 Route::post('creditors', [\App\Http\Controllers\CreditorController::class, 'store'])->name('creditors.store');
+Route::get('creditors/salaries', [\App\Http\Controllers\CreditorController::class, 'salaries'])->name('creditors.salaries');
 Route::get('creditors/{creditor}', [\App\Http\Controllers\CreditorController::class, 'show'])->whereNumber('creditor')->name('creditors.show');
 Route::put('creditors/{creditor}', [\App\Http\Controllers\CreditorController::class, 'update'])->name('creditors.update');
 Route::post('creditors/{creditor}/receive', [\App\Http\Controllers\CreditorController::class, 'receive'])->name('creditors.receive')->middleware('once');

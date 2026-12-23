@@ -64,8 +64,27 @@ class CreditorController extends Controller
         $accounts = Bank::operating()->orderByRaw("CASE WHEN kind = 'cash' THEN 0 ELSE 1 END")->orderBy('name')->get();
         $awaiting = $reports->awaitingPayment();
         $canCorrect = Auth::user()?->canDo('creditors.reverse') ?? false;
+        $canPaySalary = $this->canPaySalary();
+        [$salaryMonths, $salaryMonth] = $canPaySalary ? \App\Services\Receipts\ReceiptSalaries::months() : [[], null];
 
-        return view('creditors.show', compact('creditor', 'st', 'from', 'to', 'accounts', 'awaiting', 'canCorrect'));
+        return view('creditors.show', compact('creditor', 'st', 'from', 'to', 'accounts', 'awaiting', 'canCorrect', 'canPaySalary', 'salaryMonths', 'salaryMonth'));
+    }
+
+    /** Recording a salary a creditor paid pays the salary: payroll "Pay out", besides the route's creditors permission. */
+    private function canPaySalary(): bool
+    {
+        $user = Auth::user();
+
+        return $user && $user->canDo('creditors.create') && $user->canDo('payroll.pay');
+    }
+
+    /** Guards with salary left to pay in a month, for "Paid on our behalf" > Guard salary. */
+    public function salaries(Request $request)
+    {
+        abort_unless($this->canPaySalary(), 403, 'You need "Pay out" (Payroll) to record a salary a creditor paid.');
+        $month = \App\Services\Receipts\ReceiptSalaries::monthOf($request->input('month')) ?? now()->startOfMonth();
+
+        return response()->json(['month' => $month->format('Y-m'), 'guards' => CreditorBook::openSalaries($month)]);
     }
 
     public function update(Request $request, Creditor $creditor)
@@ -103,9 +122,20 @@ class CreditorController extends Controller
             'description' => ['nullable', 'string', 'max:300'],
             'expense_ids' => ['nullable', 'array'],
             'expense_ids.*' => ['integer'],
-        ]);
+            'what' => ['nullable', Rule::in(['other', 'salary'])],
+            'salary_id' => ['nullable', 'required_if:what,salary', 'integer'],
+        ], ['salary_id.required_if' => 'Choose the guard whose salary was paid.']);
+        $salary = ($data['what'] ?? null) === 'salary';
+        abort_if($salary && ! $this->canPaySalary(), 403, 'You need "Pay out" (Payroll) to record a salary a creditor paid.');
 
-        return $guard->once($request, 'creditor_on_behalf', function () use ($creditor, $data) {
+        return $guard->once($request, 'creditor_on_behalf', function () use ($creditor, $data, $salary) {
+            if ($salary) {
+                $e = $this->book->paySalary($creditor, $data);
+                $left = \App\Models\Salary::findOrFail($e->salary_id);
+
+                return redirect()->route('creditors.show', $creditor)->with('success', 'Recorded: ' . $creditor->name . ' paid GH₵ ' . number_format($e->owed_change, 2) . '. ' . $e->description . '. '
+                    . ($left->payment_status === 'approved' ? 'His salary is paid.' : 'GH₵ ' . number_format($left->toPay(), 2) . ' is left to pay through the pay list.'));
+            }
             $e = $this->book->onBehalf($creditor, $data);
 
             return redirect()->route('creditors.show', $creditor)->with('success', 'Recorded: ' . $creditor->name . ' paid GH₵ ' . number_format($e->owed_change, 2) . ' for the company.');
@@ -133,6 +163,7 @@ class CreditorController extends Controller
 
     public function reverse(Request $request, CreditorEntry $entry, SubmissionGuard $guard)
     {
+        abort_if($entry->salary_id && ! Auth::user()?->canDo('payroll.pay'), 403, 'You need "Pay out" (Payroll) to reverse a salary a creditor paid.');
 
         return $guard->once($request, 'creditor_reverse', function () use ($request, $entry) {
             $this->book->reverse($entry, (string) $request->input('reversal_reason'));

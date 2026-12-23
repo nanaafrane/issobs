@@ -42,8 +42,8 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         /** client_id => category name for the month (latest row, shared rule). Loaded once. */
         private ?array $categoryByClient = null;
 
-        /** salary id => what clients paid of it with receipts. Loaded once. */
-        private ?array $clientPaid = null;
+        /** salary id => what clients and creditors paid of it. Loaded once. */
+        private ?array $others = null;
 
         /** client_id => ['status' => month invoice status, 'record' => last 6 months]. Loaded once. */
         private ?array $paymentsByClient = null;
@@ -89,10 +89,10 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         // Same rule as the category page and payroll master: the client's latest category that month.
         $this->categoryByClient ??= \App\Support\CategoryPayroll::latestCategorySub($this->month)->pluck('name', 'client_id')->all();
 
-        // The bank pays the net less what clients paid the guard with receipts.
-        $this->clientPaid ??= \App\Support\SalaryBalance::clientPaid(Salary::where('bank_id', $this->bank_id)->where('payment_type', 'Bank')
+        // The bank pays the net less what clients and creditors paid the guard.
+        $this->others ??= \App\Support\SalaryBalance::paidByOthers(Salary::where('bank_id', $this->bank_id)->where('payment_type', 'Bank')
             ->whereBetween('salary_month', \App\Support\PayrollMonth::span($this->month))->pluck('id'));
-        $salary->clientPart = $this->clientPaid[(int) $salary->id] ?? ['amount' => 0.0, 'receipts' => []];
+        $salary->others = $this->others[(int) $salary->id] ?? \App\Support\SalaryBalance::NOTHING;
 
         return [
              ++$this->rowNumber,
@@ -170,7 +170,7 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         'CLIENT INVOICE',
         'INVOICE PAID / DUE',
         'CLIENT PAYMENT RECORD',
-        'CLIENT PAID PART'],
+        'PAID BY OTHERS'],
 
         ];
     

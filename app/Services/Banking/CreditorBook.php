@@ -6,6 +6,11 @@ use App\Models\Bank;
 use App\Models\Creditor;
 use App\Models\CreditorEntry;
 use App\Models\Expense;
+use App\Models\ExpenseType;
+use App\Models\Field;
+use App\Models\Salary;
+use App\Support\PaymentRuns;
+use App\Support\SalaryBalance;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +25,8 @@ use Illuminate\Validation\ValidationException;
  *              account + (channel loan_in), owed +.
  *  onBehalf()  the creditor paid something for the company from their own money (a supplier,
  *              ticked approved expenses): no company account moves, owed +; the expenses are paid.
+ *  paySalary() on behalf, for a guard's salary: owed +, the salary is paid (all or part of it) and
+ *              counted as a Salaries expense; the company pays only the balance (SalaryBalance).
  *  repay()     company pays the creditor back from a bank or Main Cash: account − (loan_out),
  *              owed −. Interest on top is a separate payment (category "Interest on loans").
  *  reverse()   any of the above entered in error (posts the opposite; nothing is deleted).
@@ -114,6 +121,120 @@ class CreditorBook
         });
     }
 
+    /**
+     * The creditor paid a guard's salary from their own money: all that is left of it, or part.
+     * Like a client paying with a receipt: approved when nothing is left, else the balance goes
+     * through the pay list. No company account moves.
+     *
+     * @param array{salary_id:int, amount:float|string, entry_date:string, reference?:?string, description?:?string} $input
+     */
+    public function paySalary(Creditor $creditor, array $input): CreditorEntry
+    {
+        return DB::transaction(function () use ($creditor, $input) {
+            $creditor = $this->lock($creditor);
+            $salary = Salary::with('employee')->lockForUpdate()->find((int) $input['salary_id']);
+            $name = $salary?->employee?->name ?? 'this guard';
+            if (! $salary || ! in_array($salary->payment_status, ['pending', 'hold'], true)) {
+                throw ValidationException::withMessages(['salary_id' => $salary
+                    ? 'The salary of ' . $name . ' is already ' . $salary->payment_status . '.' . ($salary->payment_status === 'approved' ? ' If the creditor paid it, unapprove it first on the Bank / MoMo salary page.' : '')
+                    : 'Choose the guard.']);
+            }
+            $amount = $this->amount($input['amount'] ?? 0);
+            $left = SalaryBalance::left($salary);
+            if ($amount - $left > 0.004) {
+                throw ValidationException::withMessages(['amount' => $name . ' is owed GH₵ ' . number_format(max(0, $left), 2) . ', so ' . $creditor->name . ' cannot have paid GH₵ ' . number_format($amount, 2) . ' of it.']);
+            }
+            $month = PaymentRuns::month($salary->salary_month);
+            $what = 'Salary of ' . $name . ' (' . employee_no($salary->employee_id) . ') for ' . $month->format('F Y');
+
+            $entry = $this->entry($creditor, 'on_behalf', $amount, $this->date($input['entry_date'] ?? null), [
+                'salary_id' => $salary->id,
+                'reference' => $this->clean($input['reference'] ?? null, 60),
+                'description' => mb_substr($what . (($d = $this->clean($input['description'] ?? null, 300)) ? ' — ' . $d : ''), 0, 500),
+            ]);
+
+            DB::table('salary_payments')->insert([
+                'payment_run_id' => null,
+                'creditor_entry_id' => $entry->id,
+                'salary_month' => $month->toDateString(),
+                'salary_id' => $salary->id,
+                'kind' => 'salary',
+                'source' => 'creditor',
+                'amount' => $amount,
+                'net_at_payment' => round((float) $salary->net_salary, 2),
+                'user_id' => Auth::id(),
+                'created_at' => now(),
+            ]);
+
+            // The cost, as when the company pays salaries (SalaryFunding::settle), paid by the creditor.
+            $expense = Expense::create([
+                'description' => mb_substr($what . ' (paid by ' . $creditor->name . ')', 0, 255),
+                'amount' => $amount,
+                'expense_date' => $entry->entry_date->toDateString(),
+                'field_id' => $salary->field_id ?: (Auth::user()?->field_id ?: Field::min('id')),
+                'expense_type_id' => ExpenseType::firstOrCreate(['name' => 'Salaries', 'scope' => 'corporate'], ['created_by' => Auth::id()])->id,
+                'user_1' => Auth::id(), 'status_1' => 'approved', 'date_1' => now(),
+                'user_2' => Auth::id(), 'status_2' => 'approved', 'date_2' => now(),
+                'user_3' => Auth::id(), 'status_3' => 'approved',
+            ]);
+            $expense->creditor_entry_id = $entry->id;
+            $expense->save();
+
+            SalaryBalance::recorded($salary);
+
+            return $entry;
+        });
+    }
+
+    /** Take back the salary an entry paid (the entry is being reversed): that amount is owed to the guard again. */
+    private function takeBackSalary(CreditorEntry $entry): void
+    {
+        $salary = Salary::with('employee')->lockForUpdate()->find($entry->salary_id);
+        if (DB::table('salary_payments')->where('salary_id', $entry->salary_id)->whereNotNull('payment_run_id')->exists()) {
+            throw ValidationException::withMessages(['reversal_reason' => 'The company paid the balance of ' . ($salary?->employee?->name ?? 'this guard')
+                . ' from a bank or wallet. Unapprove that balance first on the Bank / MoMo salary page, then reverse this entry.']);
+        }
+        DB::table('salary_payments')->where('creditor_entry_id', $entry->id)->delete();
+        Expense::where('creditor_entry_id', $entry->id)->get()->each->delete();   // made by the entry: not a cost any more
+        if ($salary) {
+            SalaryBalance::takenBack($salary);
+        }
+    }
+
+    /** Salaries a creditor can be recorded as paying for a month: pending or on hold, with something left. */
+    public static function openSalaries(Carbon $month): Collection
+    {
+        $salaries = Salary::with(['employee:id,name', 'client:id,name,business_name', 'field:id,name'])
+            ->whereBetween('salary_month', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            ->whereIn('payment_status', ['pending', 'hold'])->get(['id', 'employee_id', 'client_id', 'field_id', 'payment_status', 'net_salary']);
+        SalaryBalance::load($salaries);
+
+        return $salaries->filter(fn ($s) => $s->toPay() > 0)->map(fn ($s) => [
+            'id' => $s->id,
+            'name' => $s->employee?->name ?? 'Employee ' . $s->employee_id,
+            'staff_no' => employee_no($s->employee_id),
+            'where' => implode(' · ', array_filter([$s->client?->business_name ?: $s->client?->name, $s->field?->name])),
+            'net' => round((float) $s->net_salary, 2),
+            'left' => $s->toPay(),
+            'hold' => $s->payment_status === 'hold',
+        ])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
+    /** Salaries of a month creditors paid, for the salary payments page. */
+    public static function salariesOf($month): Collection
+    {
+        return DB::table('salary_payments as p')
+            ->join('creditor_entries as ce', 'ce.id', '=', 'p.creditor_entry_id')
+            ->join('creditors', 'creditors.id', '=', 'ce.creditor_id')
+            ->join('salaries', 'salaries.id', '=', 'p.salary_id')
+            ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+            ->leftJoin('fields', 'fields.id', '=', 'salaries.field_id')
+            ->where('p.salary_month', PaymentRuns::month($month)->toDateString())
+            ->orderBy('creditors.name')->orderBy('employees.name')
+            ->get(['p.amount', 'p.creditor_entry_id', 'ce.creditor_id', 'ce.entry_date', 'creditors.name as creditor', 'salaries.id as salary_id', 'salaries.employee_id',
+                'salaries.net_salary', 'salaries.payment_status', 'employees.name', 'fields.name as office']);
+    }
+
     /** @param array{bank_id:int, amount:float|string, interest?:float|string|null, entry_date:string, method:string, reference?:?string, description?:?string} $input */
     public function repay(Creditor $creditor, array $input): CreditorEntry
     {
@@ -191,6 +312,9 @@ class CreditorBook
             }
             if ($entry->interest_payment_id) {
                 $this->book->cancelPayment(\App\Models\AccountPayment::findOrFail($entry->interest_payment_id), 'Repayment #' . $entry->id . ' reversed: ' . $reason);
+            }
+            if ($entry->salary_id) {
+                $this->takeBackSalary($entry);
             }
             Expense::where('creditor_entry_id', $entry->id)->update(['creditor_entry_id' => null]);   // back to awaiting payment
 

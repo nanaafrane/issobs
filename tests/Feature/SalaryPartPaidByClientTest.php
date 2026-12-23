@@ -152,7 +152,7 @@ class SalaryPartPaidByClientTest extends TestCase
         $lines = array_map('str_getcsv', array_filter(explode("\n", trim($csv))));
         $kofi = array_combine($lines[0], collect($lines)->first(fn ($l) => in_array('KOFI MENSAH', $l, true)));
         $this->assertSame('1,200.00', $kofi['NET SALARY']);
-        $this->assertStringContainsString('client paid 1,500.00', $kofi['CLIENT PAID PART']);
+        $this->assertStringContainsString('client paid 1,500.00', $kofi['PAID BY OTHERS']);
 
         $export = new SalaryBankExport('2026-11-01', $this->gcb->id, ['GCB', 'November']);
         $rows = $export->query()->get()->mapWithKeys(fn ($s) => [$s->id => $export->map($s)]);

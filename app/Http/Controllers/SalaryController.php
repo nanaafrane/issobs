@@ -867,8 +867,8 @@ class SalaryController extends Controller
                     . ($deletable->isNotEmpty() ? '. The others were left untouched.' : ''));
             }
 
-            if ($part = \App\Support\SalaryBalance::clientPaid($salaryIds)) {
-                return back()->with('error', self::clientPartProblem($part));
+            if ($part = \App\Support\SalaryBalance::paidByOthers($salaryIds)) {
+                return back()->with('error', self::paidByOthersProblem($part));
             }
 
             DB::transaction(function () use ($salaryIds) {
@@ -1715,13 +1715,13 @@ class SalaryController extends Controller
         // $salary->delete();
     }
 
-    /** Why salaries a client paid part of cannot be deleted. */
-    private static function clientPartProblem(array $part): string
+    /** Why salaries a client or creditor paid part of cannot be deleted. */
+    private static function paidByOthersProblem(array $part): string
     {
         $names = Salary::with('employee')->whereIn('id', array_keys($part))->get()
-            ->map(fn ($s) => ($s->employee?->name ?? 'Unknown') . ' (' . implode(', ', array_map(fn ($id) => receipt_no($id), $part[$s->id]['receipts'])) . ')');
+            ->map(fn ($s) => ($s->employee?->name ?? 'Unknown') . ': ' . \App\Support\SalaryBalance::who($part[$s->id]));
 
-        return 'Nothing was deleted. A client paid part of these salaries, so take them off the receipt first: ' . $names->implode(', ') . '.';
+        return 'Nothing was deleted. Others paid part of these salaries, so take them off the receipt, or reverse the creditor\'s entry, first: ' . $names->implode('; ') . '.';
     }
 
     public function deleteMultiple(StoreSalaryRequest $request)
@@ -1743,10 +1743,10 @@ class SalaryController extends Controller
             }
             // A paid (approved) salary is history: it is never deleted, by anyone.
             $paid = Salary::with('employee')->whereIn('id', $salaryIds)->where('payment_status', 'approved')->get();
-            // Nor one a client paid part of: it would leave the receipt paying nobody.
-            $part = \App\Support\SalaryBalance::clientPaid(array_diff(array_map('intval', $salaryIds), $paid->pluck('id')->all()));
+            // Nor one a client or creditor paid part of: it would leave their payment paying nobody.
+            $part = \App\Support\SalaryBalance::paidByOthers(array_diff(array_map('intval', $salaryIds), $paid->pluck('id')->all()));
             if ($part) {
-                return back()->with('error', self::clientPartProblem($part));
+                return back()->with('error', self::paidByOthersProblem($part));
             }
             $deletable = array_values(array_diff(array_map('intval', $salaryIds), $paid->pluck('id')->all()));
             \App\Support\PayList::drop($deletable);

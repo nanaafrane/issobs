@@ -61,7 +61,7 @@ class SalaryReplacement
         $in = Salary::with(['employee', 'field', 'bank'])
             ->whereBetween('salary_month', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
             ->where('payment_status', 'pending')
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')->whereNull('salary_payments.receipt_id'))
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')->whereNotNull('salary_payments.payment_run_id'))
             ->get();
         SalaryBalance::load($in);
 
@@ -90,13 +90,13 @@ class SalaryReplacement
             }
             $out = Salary::with('employee')->lockForUpdate()->find($outId);
             $in = Salary::with('employee')->lockForUpdate()->find($inId);
-            $outRows = DB::table('salary_payments')->where('salary_id', $outId)->whereNull('receipt_id')->get();   // not a client's part
+            $outRows = DB::table('salary_payments')->where('salary_id', $outId)->whereNotNull('payment_run_id')->get();   // not what others paid
             if (! $out || $out->payment_status !== 'approved' || $outRows->isEmpty() || $outRows->contains(fn ($p) => (int) $p->payment_run_id !== (int) $run->id)) {
                 throw ValidationException::withMessages(['out_salary' => 'That guard is not approved in ' . PaymentRuns::label($run) . ' only. Unapprove him on the salary pages instead.']);
             }
             $m = PaymentRuns::month($run->salary_month);
             if (! $in || $in->payment_status !== 'pending' || ! $in->salary_month || ! PaymentRuns::month($in->salary_month)->equalTo($m)
-                || DB::table('salary_payments')->where('salary_id', $inId)->whereNull('receipt_id')->exists()) {
+                || DB::table('salary_payments')->where('salary_id', $inId)->whereNotNull('payment_run_id')->exists()) {
                 throw ValidationException::withMessages(['in_salary' => 'The guard to put in must be pending and unpaid for ' . $m->format('F Y') . '.']);
             }
             if (SalaryFunding::channelOf($in) !== SalaryFunding::channelOf($out)) {
@@ -111,7 +111,7 @@ class SalaryReplacement
 
             // 1. Out: his money back on the account.
             SalaryFunding::unsettle($outRows, 'Salary of ' . $outName . ' replaced by ' . $inName . ': ' . $note);
-            DB::table('salary_payments')->where('salary_id', $outId)->whereNull('receipt_id')->delete();
+            DB::table('salary_payments')->where('salary_id', $outId)->whereNotNull('payment_run_id')->delete();
 
             // 2. In: paid from the payment's funds. What was released at close is still in the
             //    account, so it can be used again; what is not used is released again after.

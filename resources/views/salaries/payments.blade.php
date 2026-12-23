@@ -210,7 +210,7 @@
               <a class="sp-metric sp-open" data-title="Paid · {{ $month->format('F Y') }}" data-q="filter=paid">
                   <span class="go"><i class="bx bx-list-ul"></i></span>
                   <div class="label">Paid</div><div class="v">{{ $money($t['paid_total']) }}</div>
-                  <div class="small text-muted">in {{ $r['runs']->count() }} {{ $r['runs']->count() === 1 ? 'payment' : 'payments' }}{{ collect($cols)->firstWhere('key', 'before') ? ' + before runs' : '' }}{{ collect($cols)->firstWhere('key', 'receipt') ? ' + paid with receipts' : '' }}</div>
+                  <div class="small text-muted">in {{ $r['runs']->count() }} {{ $r['runs']->count() === 1 ? 'payment' : 'payments' }}{{ collect($cols)->firstWhere('key', 'before') ? ' + before runs' : '' }}{{ collect($cols)->firstWhere('key', 'receipt') ? ' + paid with receipts' : '' }}{{ collect($cols)->firstWhere('key', 'creditor') ? ' + paid by creditors' : '' }}</div>
                   <div class="split"><span>Main salaries <strong>{{ $money($sp['main']['paid'] + $sp['hold']['paid']) }}</strong></span><br><span>Top-ups <strong>{{ $money($sp['topup']['paid']) }}</strong></span></div>
               </a>
           </div>
@@ -238,6 +238,16 @@
                   <div class="label">Paid with receipts</div><div class="v">{{ $money($rc['paid']) }}</div>
                   <div class="small text-muted">{{ number_format($rc['staff']) }} {{ $rc['staff'] === 1 ? 'guard' : 'guards' }} paid by clients</div>
                   <div class="split"><span>No funding, no pay list</span>@if($byReceipt->where('status', 'awaiting')->count())<br><span class="text-warning">{{ $byReceipt->where('status', 'awaiting')->count() }} awaiting salary</span>@endif</div>
+              </a>
+          </div>
+          @endif
+          @if($byCreditor->isNotEmpty())
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric sp-open" data-title="Paid by creditors · {{ $month->format('F Y') }}" data-q="run=creditor" title="{{ \App\Support\PaymentRuns::OTHERS['creditor'][2] }}">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Paid by creditors</div><div class="v">{{ $money($r['by_creditor']['paid']) }}</div>
+                  <div class="small text-muted">{{ number_format($r['by_creditor']['staff']) }} {{ $r['by_creditor']['staff'] === 1 ? 'guard' : 'guards' }}, owed to {{ $byCreditor->pluck('creditor')->unique()->implode(', ') }}</div>
+                  <div class="split"><span>No funding, no pay list</span></div>
               </a>
           </div>
           @endif
@@ -485,7 +495,7 @@
                           <th class="num" rowspan="2">Staff</th>
                           <th class="num" rowspan="2">Total salaries</th>
                           @foreach($cols as $c)
-                              <th class="text-center paycol pay-grp" colspan="4"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : (! empty($c['receipt']) ? 'Paid with receipts (client paid the guards)' : 'Approved before payment runs') }} · all offices" data-q="run={{ $c['key'] }}" @if(! empty($c['receipt'])) title="The client paid these guards and deducted it from our invoice: no bank or MoMo money went out" @endif>{{ $c['label'] }}{{ $c['run'] && \App\Support\SalaryFunding::channelLabel($c['run']) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($c['run']) : '' }}</a>@if(! empty($c['date']))<span class="small fw-normal ms-1">{{ $c['date'] }}</span>@endif</th>
+                              <th class="text-center paycol pay-grp" colspan="4"><a class="ppl sp-open" data-title="{{ $c['run'] ? \App\Support\PaymentRuns::label($c['run']) : (\App\Support\PaymentRuns::OTHERS[$c['key']][1] ?? 'Approved before payment runs') }} · all offices" data-q="run={{ $c['key'] }}" @if(isset(\App\Support\PaymentRuns::OTHERS[$c['key']])) title="{{ \App\Support\PaymentRuns::OTHERS[$c['key']][2] }}" @endif>{{ $c['label'] }}{{ $c['run'] && \App\Support\SalaryFunding::channelLabel($c['run']) !== '' ? ' · ' . \App\Support\SalaryFunding::channelLabel($c['run']) : '' }}</a>@if(! empty($c['date']))<span class="small fw-normal ms-1">{{ $c['date'] }}</span>@endif</th>
                           @endforeach
                           <th class="num" rowspan="2">Total paid</th>
                           <th class="num" rowspan="2">Outstanding</th>
@@ -629,6 +639,38 @@
                       @endforeach
                       </tbody>
                       <tfoot><tr><th colspan="7">Total</th><th class="num">{{ $money($byReceipt->sum('amount')) }}</th></tr></tfoot>
+                  </table>
+              </div>
+          </div>
+      </div>
+      @endif
+
+      {{-- Salaries creditors paid from their own money (App\Services\Banking\CreditorBook::paySalary) --}}
+      @if($byCreditor->isNotEmpty())
+      <div class="card sp-card mb-3">
+          <button type="button" class="card-header sp-fold-head collapsed" data-bs-toggle="collapse" data-bs-target="#foldByCreditor" aria-expanded="false">
+              <i class="bx bx-chevron-right pc-chev"></i> Paid by creditors
+              <span class="sp-fold-figs">{{ $byCreditor->pluck('salary_id')->unique()->count() }} {{ $byCreditor->pluck('salary_id')->unique()->count() === 1 ? 'guard' : 'guards' }} · <strong>{{ $money($byCreditor->sum('amount')) }}</strong></span>
+          </button>
+          <div class="collapse sp-fold" id="foldByCreditor">
+              <div class="small text-muted px-3 pt-2">A creditor paid these guards from their own money and the company owes them for it. No money left a bank or wallet. To change one, reverse the entry on the creditor's statement.</div>
+              <div class="table-responsive" style="max-height: 24rem">
+                  <table class="table table-sm sp-table mb-0">
+                      <thead><tr><th>Creditor</th><th>Guard</th><th>Office</th><th>Entry</th><th>Status</th><th class="num">Net salary</th><th class="num">Paid by creditor</th></tr></thead>
+                      <tbody>
+                      @foreach($byCreditor as $l)
+                          <tr>
+                              <td>{{ $l->creditor }}</td>
+                              <td>{{ $l->name }} <span class="text-muted small">{{ employee_no($l->employee_id) }}</span></td>
+                              <td>{{ $l->office ?? '—' }}</td>
+                              <td>@if(Auth::user()->canDo('creditors.view'))<a href="{{ route('creditors.entry', $l->creditor_entry_id) }}">#{{ $l->creditor_entry_id }}</a>@else #{{ $l->creditor_entry_id }}@endif <span class="small text-muted">{{ \Carbon\Carbon::parse($l->entry_date)->format('d M') }}</span></td>
+                              <td><span class="badge {{ $l->payment_status === 'approved' ? 'bg-label-success' : 'bg-label-info' }}">{{ $l->payment_status === 'approved' ? 'paid' : 'paid in part' }}</span></td>
+                              <td class="num">{{ $money($l->net_salary) }}</td>
+                              <td class="num">{{ $money($l->amount) }}</td>
+                          </tr>
+                      @endforeach
+                      </tbody>
+                      <tfoot><tr><th colspan="6">Total</th><th class="num">{{ $money($byCreditor->sum('amount')) }}</th></tr></tfoot>
                   </table>
               </div>
           </div>

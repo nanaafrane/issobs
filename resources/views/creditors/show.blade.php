@@ -30,7 +30,7 @@
     @php
         $m = fn ($v) => number_format((float) $v, 2);
         $kindBadge = ['received' => 'bg-label-success', 'on_behalf' => 'bg-label-info', 'repaid' => 'bg-label-warning', 'reversal' => 'bg-label-secondary'];
-        $tab = old('_tab', $errors->has('expense_ids') || $errors->has('payee') ? 'behalf' : 'receive');
+        $tab = old('_tab', $errors->has('expense_ids') || $errors->has('payee') || $errors->has('salary_id') ? 'behalf' : 'receive');
     @endphp
     <div class="container-xxl flex-grow-1 container-p-y">
         <x-back-link :href="route('creditors.index')" label="Creditors" />
@@ -82,12 +82,33 @@
                 </div>
 
                 <div class="tab-pane fade {{ $tab === 'behalf' ? 'show active' : '' }}" id="tBehalf">
-                    <p class="small text-muted">{{ $creditor->name }} paid something for the company from their own money. No company account moves; the company owes them more. Tick approved expenses they paid (they show as paid), or enter who they paid.</p>
+                    <p class="small text-muted">{{ $creditor->name }} paid something for the company from their own money. No company account moves; the company owes them more. Tick approved expenses they paid (they show as paid), or enter who they paid.@if($canPaySalary) For a guard's salary choose <strong>Guard salary</strong>: he is paid too, so payroll does not pay him again.@endif</p>
                     <form method="POST" action="{{ route('creditors.onBehalf', $creditor) }}" class="row g-2" onsubmit="return confirm('Record a payment made on the company\'s behalf?');">
                         @csrf {!! \App\Support\SubmissionGuard::field() !!}
                         <input type="hidden" name="_tab" value="behalf">
-                        @if($awaiting->isNotEmpty())
+                        @php $forSalary = $canPaySalary && old('what') === 'salary'; @endphp
+                        @if($canPaySalary)
                         <div class="col-12">
+                            <div class="btn-group btn-group-sm" role="group" aria-label="What was paid">
+                                <input type="radio" class="btn-check" name="what" id="whatOther" value="other" @checked(! $forSalary)>
+                                <label class="btn btn-outline-primary" for="whatOther">Supplier / expense</label>
+                                <input type="radio" class="btn-check" name="what" id="whatSalary" value="salary" @checked($forSalary)>
+                                <label class="btn btn-outline-primary" for="whatSalary">Guard salary</label>
+                            </div>
+                        </div>
+                        <div class="col-12 cr-salary" style="display:none">
+                            <div class="row g-2">
+                                <div class="col-md-3"><label class="form-label small mb-0" for="csMonth">Salary month</label>
+                                    <select class="form-select" id="csMonth" name="salary_month">@foreach($salaryMonths as $ym => $label)<option value="{{ $ym }}" @selected($ym === old('salary_month', $salaryMonth))>{{ $label }}</option>@endforeach</select></div>
+                                <div class="col-md-9"><label class="form-label small mb-0" for="csSearch">Guard</label>
+                                    <input type="search" class="form-control form-control-sm mb-1" id="csSearch" placeholder="Search name or ID" autocomplete="off">
+                                    <select class="form-select" id="csGuard" name="salary_id" size="6"></select>
+                                    <div class="small text-muted" id="csNote">Salaries already generated and not paid yet.</div></div>
+                            </div>
+                        </div>
+                        @endif
+                        @if($awaiting->isNotEmpty())
+                        <div class="col-12 cr-other">
                             <div class="table-responsive border rounded" style="max-height: 14rem; overflow-y: auto;">
                                 <table class="table table-sm mb-0">
                                     <thead><tr><th></th><th>#</th><th>Date</th><th>Office</th><th>Type</th><th>Description</th><th class="cr-num">Amount</th></tr></thead>
@@ -102,8 +123,8 @@
                             <div class="small text-muted mt-1">With expenses ticked, the amount is their total.</div>
                         </div>
                         @endif
-                        <div class="col-md-4"><label class="form-label small mb-0">Paid to</label><input name="payee" class="form-control" maxlength="150" value="{{ old('payee') }}" placeholder="supplier / who was paid"></div>
-                        <div class="col-md-2"><label class="form-label small mb-0">Amount (GH₵)</label><input type="number" step="0.01" min="0" name="amount" class="form-control text-end" value="{{ old('amount') }}"></div>
+                        <div class="col-md-4 cr-other"><label class="form-label small mb-0">Paid to</label><input name="payee" class="form-control" maxlength="150" value="{{ old('payee') }}" placeholder="supplier / who was paid"></div>
+                        <div class="col-md-2"><label class="form-label small mb-0">Amount (GH₵)</label><input type="number" step="0.01" min="0" name="amount" id="obAmount" class="form-control text-end" value="{{ old('amount') }}"></div>
                         <div class="col-md-2"><label class="form-label small mb-0">Date</label><input type="date" name="entry_date" class="form-control" value="{{ old('entry_date', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required></div>
                         <div class="col-md-2"><label class="form-label small mb-0">Ref / receipt no.</label><input name="reference" class="form-control" maxlength="60" value="{{ old('reference') }}"></div>
                         <div class="col-md-2"><label class="form-label small mb-0">For</label><input name="description" class="form-control" maxlength="300" value="{{ old('description') }}"></div>
@@ -137,6 +158,7 @@
                             <td><span class="badge {{ $kindBadge[$e->kind] ?? 'bg-label-secondary' }}">{{ \App\Models\CreditorEntry::KINDS[$e->kind] ?? $e->kind }}</span>@if($e->reversed_at) <span class="badge bg-label-secondary">reversed</span>@endif</td>
                             <td>@if($e->bank)<a href="{{ route('banks.show', $e->bank_id) }}">{{ $e->bank->name }}</a>@endif</td>
                             <td class="small">{{ collect([$e->description, $e->reference ? ($e->method === 'cheque' ? 'cheque ' : 'ref ') . $e->reference : null])->filter()->implode(' · ') }}
+                                @if($e->salary_id && Auth::user()?->canDo('payroll.view')) · <a href="{{ route('salaries.show', $e->salary_id) }}">salary</a>@endif
                                 @if($e->interest) · interest {{ $m($e->interest) }} (<a href="{{ route('money.payments.show', $e->interest_payment_id) }}">payment</a>)@endif
                                 @if($e->reversal_reason)<div class="text-muted">Reversed: {{ $e->reversal_reason }}</div>@endif</td>
                             <td class="cr-num">{{ $e->owed_change > 0 ? $m($e->owed_change) : '' }}</td>
@@ -191,6 +213,51 @@
                     { text: 'Print', className: 'btn btn-outline-secondary btn-sm', action: function () { window.print(); } }
                 ] } } });
         } catch (e) { console.warn(e); }
+        // Paid on our behalf: a supplier / expense, or a guard's salary (he is paid with it).
+        (function () {
+            var on = document.getElementById('whatSalary');
+            if (!on) { return; }
+            var form = on.form, month = document.getElementById('csMonth'), search = document.getElementById('csSearch'), list = document.getElementById('csGuard'),
+                note = document.getElementById('csNote'), amount = document.getElementById('obAmount'), guards = [], keep = @json((string) old('salary_id')), loaded = '';
+            var fmt = function (n) { return n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+            var picked = function () { return guards.find(function (g) { return String(g.id) === list.value; }); };
+            function draw() {
+                var words = search.value.toLowerCase().split(/\s+/).filter(Boolean), was = list.value;
+                list.textContent = '';
+                guards.forEach(function (g) {
+                    var t = g.name + ' ' + g.staff_no + ' · ' + g.where + ' · ' + fmt(g.left) + (g.left < g.net ? ' left of ' + fmt(g.net) : '') + (g.hold ? ' · on hold' : '');
+                    if (!words.every(function (w) { return t.toLowerCase().indexOf(w) > -1; })) { return; }
+                    list.add(new Option(t, g.id, false, String(g.id) === was));
+                });
+                say();
+            }
+            function say() {
+                var g = picked(), left = g ? Math.round((g.left - (parseFloat(amount.value) || 0)) * 100) / 100 : 0;
+                note.className = 'small ' + (left < 0 ? 'text-danger' : 'text-muted');
+                note.textContent = !g ? (guards.length ? 'Choose the guard. Salaries already generated and not paid yet.' : 'No unpaid salaries in this month.')
+                    : left < 0 ? fmt(-left) + ' more than he is owed' : left > 0 ? 'Balance ' + fmt(left) + ' stays with payroll' : 'His salary is paid in full.';
+            }
+            function load() {
+                if (loaded === month.value) { return; }
+                loaded = month.value; guards = []; list.textContent = ''; note.textContent = 'Loading guards…';
+                fetch(@json(route('creditors.salaries')) + '?month=' + encodeURIComponent(month.value), { headers: { Accept: 'application/json' } })
+                    .then(function (r) { if (!r.ok) { throw r; } return r.json(); })
+                    .then(function (d) { if (d.month !== month.value) { return; } guards = d.guards; draw(); if (keep) { list.value = keep; keep = ''; say(); } })
+                    .catch(function () { loaded = ''; note.className = 'small text-danger'; note.textContent = 'Could not load the guards. Check your connection and choose the month again.'; });
+            }
+            function sync() {
+                form.querySelectorAll('.cr-salary').forEach(function (b) { b.style.display = on.checked ? '' : 'none'; });
+                form.querySelectorAll('.cr-other').forEach(function (b) { b.style.display = on.checked ? 'none' : ''; b.querySelectorAll('input').forEach(function (i) { i.disabled = on.checked; }); });
+                month.disabled = list.disabled = !on.checked; list.required = on.checked;
+                if (on.checked) { load(); }
+            }
+            form.querySelectorAll('[name=what]').forEach(function (r) { r.addEventListener('change', sync); });
+            month.addEventListener('change', load);
+            search.addEventListener('input', draw);
+            list.addEventListener('change', function () { var g = picked(); if (g) { amount.value = g.left.toFixed(2); } say(); });
+            amount.addEventListener('input', function () { if (on.checked) { say(); } });
+            sync();
+        })();
         document.querySelectorAll('[data-money-form]').forEach(function (box) {
             var bank = box.querySelector('select[name="bank_id"]'), method = box.querySelector('select[name="method"]');
             function sync() {

@@ -66,27 +66,33 @@ class Salary extends Model
     ];
 
     /**
-     * What clients paid of this salary with receipts, once looked up (App\Support\SalaryBalance).
+     * What clients and creditors paid of this salary, once looked up (App\Support\SalaryBalance).
      * Not a column.
-     *
-     * @var array{amount: float, receipts: int[]}|null
      */
-    public ?array $clientPart = null;
+    public ?array $others = null;
+
+    /** Part (or all) of the net somebody else paid the guard: a client, or a creditor (a director). */
+    public function paidByOthers(): float
+    {
+        if ($this->others === null) {
+            \App\Support\SalaryBalance::load([$this]);
+        }
+
+        return $this->others['amount'];
+    }
 
     /** Part (or all) of the net a client paid the guard, with a receipt. */
     public function clientPaid(): float
     {
-        if ($this->clientPart === null) {
-            \App\Support\SalaryBalance::load([$this]);
-        }
+        $this->paidByOthers();
 
-        return $this->clientPart['amount'];
+        return $this->others['client'];
     }
 
-    /** What the company pays: the net less what clients paid with receipts. */
+    /** What the company pays: the net less what clients and creditors paid. */
     public function toPay(): float
     {
-        return max(0.0, round((float) $this->net_salary - $this->clientPaid(), 2));
+        return max(0.0, round((float) $this->net_salary - $this->paidByOthers(), 2));
     }
 
     /**
@@ -105,10 +111,10 @@ class Salary extends Model
             }
         });
 
-        // Net lowered to (or below) what the client already paid: nothing is left for the pay list.
+        // Net lowered to (or below) what others already paid: nothing is left for the pay list.
         static::updated(function (self $salary) {
             if ($salary->payment_status === 'pending' && $salary->wasChanged(['net_salary', 'payment_status'])) {
-                app(\App\Services\Receipts\ReceiptSalaries::class)->settleIfCovered($salary);
+                \App\Support\SalaryBalance::settleIfCovered($salary);
             }
         });
 

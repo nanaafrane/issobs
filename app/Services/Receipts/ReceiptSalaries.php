@@ -7,6 +7,7 @@ use App\Models\ReceiptAllocation;
 use App\Models\Salary;
 use App\Support\PaymentRuns;
 use App\Support\PayList;
+use App\Support\SalaryBalance;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -368,19 +369,13 @@ class ReceiptSalaries
                 if ($l['salary_id']) {
                     $salary = Salary::lockForUpdate()->findOrFail($l['salary_id']);
                     // Paid or changed by someone else since the form was checked.
-                    if ($salary->payment_status === 'approved' || $l['amount'] - $this->left($salary) > 0.004) {
+                    if ($salary->payment_status === 'approved' || $l['amount'] - SalaryBalance::left($salary) > 0.004) {
                         throw ValidationException::withMessages(['pay_salary' => 'Pay salary: the salary of ' . $l['name'] . ' was just paid or changed. Reload the page.']);
                     }
                     $this->link($id, $salary);
                 }
             }
         });
-    }
-
-    /** What is left to pay of a salary, after every payment recorded for it. */
-    private function left(Salary $salary): float
-    {
-        return round((float) $salary->net_salary - PaymentRuns::paidForSalary($salary->id), 2);
     }
 
     /**
@@ -400,8 +395,6 @@ class ReceiptSalaries
             return;
         }
 
-        // Off the pay list: it was saved there with another amount.
-        PayList::drop([$salary->id]);
         DB::table('salary_payments')->insert([
             'payment_run_id' => null,
             'receipt_id' => $line->receipt_id,
@@ -415,30 +408,7 @@ class ReceiptSalaries
             'created_at' => now(),
         ]);
         DB::table('receipt_salary_payments')->where('id', $lineId)->update(['salary_id' => $salary->id, 'status' => 'paid', 'note' => null, 'updated_at' => now()]);
-        $salary->clientPart = null;
-        if ($this->left($salary) < 0.005) {
-            $this->paidByReceipt($salary, (int) $line->receipt_id);
-        }
-    }
-
-    /** Nothing left to pay: approved, by the receipt that completed it. */
-    private function paidByReceipt(Salary $salary, int $receiptId): void
-    {
-        $salary->payment_status = 'approved';
-        $salary->approval_date = now();
-        $salary->user_id2 = Auth::id() ?? $salary->user_id2;
-        $salary->paid_by_receipt_id = $receiptId;
-        $salary->save();
-    }
-
-    /** A pending salary whose net went down to what clients already paid: it is paid. */
-    public function settleIfCovered(Salary $salary): void
-    {
-        $receiptId = DB::table('salary_payments')->where('salary_id', $salary->id)->whereNotNull('receipt_id')->orderByDesc('id')->value('receipt_id');
-        if ($receiptId && $this->left($salary) < 0.005) {
-            PayList::drop([$salary->id]);
-            $this->paidByReceipt($salary, (int) $receiptId);
-        }
+        SalaryBalance::recorded($salary, (int) $line->receipt_id);
     }
 
     /**
@@ -458,7 +428,7 @@ class ReceiptSalaries
         }
         $salaryIds = $lines->where('status', 'paid')->pluck('salary_id')->filter()->all();
         $blocked = DB::table('salary_payments')->whereIn('salary_id', $salaryIds ?: [0])
-            ->whereNull('receipt_id')->pluck('salary_id')->unique();
+            ->whereNotNull('payment_run_id')->pluck('salary_id')->unique();
         if ($blocked->isNotEmpty()) {
             $names = DB::table('salaries')->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')->whereIn('salaries.id', $blocked->all())->pluck('employees.name');
             throw ValidationException::withMessages(['pay_salary' => 'The salary of ' . $names->implode(', ') . ' was paid with this receipt and the balance from our bank or wallet. Unapprove that balance first on the Bank / MoMo salary page, then change the receipt.']);
@@ -466,13 +436,7 @@ class ReceiptSalaries
 
         foreach (Salary::whereIn('id', $salaryIds ?: [0])->lockForUpdate()->get() as $salary) {
             DB::table('salary_payments')->where('salary_id', $salary->id)->where('receipt_id', $receipt->id)->delete();
-            if ($salary->payment_status === 'approved') {   // paid in part: it never left pending / on hold
-                $salary->payment_status = 'pending';
-                $salary->approval_date = null;
-                $salary->paid_by_receipt_id = null;
-                $salary->user_id2 = Auth::id() ?? $salary->user_id2;
-                $salary->save();
-            }
+            SalaryBalance::takenBack($salary);
         }
         DB::table('receipt_salary_payments')->whereIn('id', $lines->pluck('id')->all())->delete();
     }
@@ -576,7 +540,7 @@ class ReceiptSalaries
         }
 
         return implode(', ', array_filter([
-            $others >= 0.005 ? number_format($others, 2) . ' paid by the company or another client' : '',
+            $others >= 0.005 ? number_format($others, 2) . ' paid by the company, a creditor or another client' : '',
             $left >= 0.005 ? 'balance ' . number_format($left, 2) . ' to pay through payroll' : '',
         ]));
     }

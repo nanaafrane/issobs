@@ -51,12 +51,13 @@ class PaymentRunController extends Controller
         app(\App\Services\Receipts\ReceiptSalaries::class)->linkAwaiting($month);
         $report = PaymentRuns::report($month);
         $byReceipt = \App\Services\Receipts\ReceiptSalaries::forMonth($month);
+        $byCreditor = \App\Services\Banking\CreditorBook::salariesOf($month);
         $ymSql = DB::getDriverName() === 'sqlite' ? "strftime('%Y-%m', salary_month)" : 'DATE_FORMAT(salary_month, "%Y-%m")';
         $months = DB::table('salaries')->selectRaw("DISTINCT {$ymSql} as ym")
             ->whereNotNull('salary_month')->where('salary_month', '>', '2000-01-01')->orderByDesc('ym')->limit(36)->pluck('ym');
         $canManage = Auth::user()->canDo('payroll.pay');
 
-        return view('salaries.payments', compact('report', 'month', 'months', 'canManage', 'byReceipt'));
+        return view('salaries.payments', compact('report', 'month', 'months', 'canManage', 'byReceipt', 'byCreditor'));
     }
 
     public function start(Request $request)
@@ -190,7 +191,7 @@ class PaymentRunController extends Controller
         $this->authorizeView();
         $month = $this->monthFrom($request);
         $row = in_array($request->input('row'), [PaymentRuns::ROW_MAIN, PaymentRuns::ROW_HOLD, PaymentRuns::ROW_TOPUP], true) ? $request->input('row') : PaymentRuns::ROW_MAIN;
-        $run = in_array($request->input('run'), ['before', PaymentRuns::RECEIPT], true) ? $request->input('run') : (string) (int) $request->input('run');
+        $run = in_array($request->input('run'), ['before', PaymentRuns::RECEIPT, PaymentRuns::CREDITOR], true) ? $request->input('run') : (string) (int) $request->input('run');
         $field = $request->filled('field') ? (int) $request->input('field') : null;
 
         $people = PaymentRuns::cell($month, $run, $field, $row);
@@ -222,7 +223,7 @@ class PaymentRunController extends Controller
         $field = $f === 'none' ? 'none' : (is_numeric($f) ? (int) $f : null);
 
         $runKey = $request->input('run');
-        $runKey = in_array($runKey, ['before', PaymentRuns::RECEIPT], true) ? $runKey : (is_numeric($runKey) ? (string) (int) $runKey : null);
+        $runKey = in_array($runKey, ['before', PaymentRuns::RECEIPT, PaymentRuns::CREDITOR], true) ? $runKey : (is_numeric($runKey) ? (string) (int) $runKey : null);
 
         $channel = in_array($request->input('channel'), ['bank', 'momo'], true) ? $request->input('channel') : null;
         $b = $request->input('bank');
@@ -233,8 +234,8 @@ class PaymentRunController extends Controller
 
         $runInfo = null;
         if ($payment) {
-            $r = in_array($runKey, ['before', PaymentRuns::RECEIPT], true) ? null : DB::table('payment_runs')->find((int) $runKey);
-            $runInfo = ['key' => $runKey, 'label' => $r ? PaymentRuns::label($r) : ($runKey === PaymentRuns::RECEIPT ? 'Paid with receipts (client paid the guards)' : 'Approved before payment runs'), 'number' => $r?->number ?? 0,
+            $r = in_array($runKey, ['before', PaymentRuns::RECEIPT, PaymentRuns::CREDITOR], true) ? null : DB::table('payment_runs')->find((int) $runKey);
+            $runInfo = ['key' => $runKey, 'label' => $r ? PaymentRuns::label($r) : (PaymentRuns::OTHERS[$runKey][1] ?? 'Approved before payment runs'), 'number' => $r?->number ?? 0,
                 'status' => $r?->status, 'channel' => $r?->channel];
         }
         // The same three figures everywhere: base, paid, left (with staff counts).

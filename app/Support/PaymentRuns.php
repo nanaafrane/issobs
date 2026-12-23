@@ -37,14 +37,20 @@ class PaymentRuns
      */
     public const RECEIPT = 'receipt';
 
-    /** The run key of a salary_payments row: its run, or "receipt" when it was paid with a receipt. */
-    public static function runKeyOf(object $row): string
-    {
-        return $row->payment_run_id === null ? self::RECEIPT : (string) $row->payment_run_id;
-    }
+    /**
+     * The report column of salaries a creditor (a director, say) paid from his own money: the
+     * company owes him (App\Services\Banking\CreditorBook::paySalary). No payment run either.
+     */
+    public const CREDITOR = 'creditor';
 
-    /** SQL for the same key, for grouped queries. */
-    private const RUN_KEY_SQL = "CASE WHEN salary_payments.payment_run_id IS NULL THEN 'receipt' ELSE salary_payments.payment_run_id END";
+    /** Report columns that are not a payment run: key => [label, longer label, what it means]. */
+    public const OTHERS = [
+        self::RECEIPT => ['Paid with receipts', 'Paid with receipts (client paid the guards)', 'The client paid these guards and deducted it from our invoice: no bank or MoMo money went out'],
+        self::CREDITOR => ['Paid by creditors', 'Paid by creditors (the company owes them)', 'A creditor paid these guards from his own money and the company owes him: no bank or MoMo money went out'],
+    ];
+
+    /** SQL for the run key of a salary_payments row: its run, or "receipt" / "creditor" when others paid it. */
+    private const RUN_KEY_SQL = "CASE WHEN salary_payments.creditor_entry_id IS NOT NULL THEN 'creditor' WHEN salary_payments.payment_run_id IS NULL THEN 'receipt' ELSE salary_payments.payment_run_id END";
 
     /* ------------------------------------------------------------------
      | Runs
@@ -135,12 +141,12 @@ class PaymentRuns
 
     /**
      * Record an approved salary as paid in its month's open run (opening one if needed): its net,
-     * less any part clients paid with receipts (SalaryBalance).
+     * less any part others paid (SalaryBalance).
      * Does nothing if the salary is already recorded. Returns the run used, or null.
      */
     public static function recordSalary(Salary $salary, string $source = 'approve'): ?object
     {
-        if (DB::table('salary_payments')->where('salary_id', $salary->id)->where('kind', 'salary')->whereNull('receipt_id')->exists()) {
+        if (DB::table('salary_payments')->where('salary_id', $salary->id)->where('kind', 'salary')->whereNotNull('payment_run_id')->exists()) {
             return null;
         }
         $run = self::ensureOpenRun($salary->salary_month, true, SalaryFunding::channelOf($salary));
@@ -182,8 +188,8 @@ class PaymentRuns
 
     /**
      * Take a salary's payment out again (unapprove), whether its run is open or closed: the
-     * money goes back on the account it came from. A closed run stays closed. What a client paid
-     * with a receipt stays: it is changed on the receipt.
+     * money goes back on the account it came from. A closed run stays closed. What a client or
+     * creditor paid stays: it is changed on the receipt or the creditor's statement.
      */
     public static function removeSalaryPayment(int $salaryId, string $why = 'Salary unapproved'): void
     {
@@ -205,9 +211,9 @@ class PaymentRuns
         }
         // Money already paid out for these rows goes back on the account it came from.
         DB::transaction(function () use ($column, $id, $why) {
-            $rows = DB::table('salary_payments')->where($column, $id)->whereNull('receipt_id')->get();
+            $rows = DB::table('salary_payments')->where($column, $id)->whereNotNull('payment_run_id')->get();
             SalaryFunding::unsettle($rows, $why);
-            DB::table('salary_payments')->where($column, $id)->whereNull('receipt_id')->delete();
+            DB::table('salary_payments')->where($column, $id)->whereNotNull('payment_run_id')->delete();
             SalaryFunding::releaseClosed($rows, $why);
         });
 
@@ -225,7 +231,7 @@ class PaymentRuns
     /**
      * Salaries whose current net differs from what was recorded as paid.
      * Only salaries with at least one payment row (approved before runs: nothing to compare).
-     * A salary a client paid part of, with its balance still to pay, has not changed: left out.
+     * A salary others paid part of, with its balance still to pay, has not changed: left out.
      */
     public static function changedAfterPayment($month, ?array $fieldIds = null)
     {
@@ -346,10 +352,13 @@ class PaymentRuns
         if ($beforeSalaries->sum('paid') + $beforeTopUps->sum('paid') > 0) {
             $columns[] = ['key' => 'before', 'label' => 'Before payment runs', 'run' => null];
         }
-        // Paid with receipts: the client paid them, no money left a bank or wallet.
-        $byReceipt = round((float) $salaryPaid->where('run_id', self::RECEIPT)->sum('paid'), 2);
-        if ($byReceipt > 0) {
-            $columns[] = ['key' => self::RECEIPT, 'label' => 'Paid with receipts', 'run' => null, 'receipt' => true];
+        // Paid with receipts (clients) and by creditors: no money left a bank or wallet.
+        $byOthers = [];
+        foreach (self::OTHERS as $key => [$label]) {
+            $byOthers[$key] = ['paid' => round((float) $salaryPaid->where('run_id', $key)->sum('paid'), 2), 'staff' => (int) $salaryPaid->where('run_id', $key)->sum('staff')];
+            if ($byOthers[$key]['paid'] > 0) {
+                $columns[] = ['key' => $key, 'label' => $label, 'run' => null];
+            }
         }
         foreach ($runs as $run) {
             $columns[] = ['key' => (string) $run->id, 'label' => 'Payment ' . $run->number, 'date' => Carbon::parse($run->run_date)->format('d.m.y'), 'run' => $run];
@@ -438,9 +447,9 @@ class PaymentRuns
                 ->get());
         $paidBy = [];
         foreach (DB::table('salary_payments')->where('salary_month', $from)
-            ->selectRaw('salary_id, salary_top_up_id, payment_run_id, SUM(amount) as paid')->groupBy('salary_id', 'salary_top_up_id', 'payment_run_id')->get() as $pp) {
+            ->selectRaw('salary_id, salary_top_up_id, ' . self::RUN_KEY_SQL . ' as run_key, SUM(amount) as paid')->groupBy('salary_id', 'salary_top_up_id', 'run_key')->get() as $pp) {
             $pk = $pp->salary_top_up_id ? 'topup|' . $pp->salary_top_up_id : 'salary|' . $pp->salary_id;
-            $paidBy[$pk][self::runKeyOf($pp)] = ($paidBy[$pk][self::runKeyOf($pp)] ?? 0) + (float) $pp->paid;
+            $paidBy[$pk][(string) $pp->run_key] = ($paidBy[$pk][(string) $pp->run_key] ?? 0) + (float) $pp->paid;
         }
         $staffBal = fn () => array_fill_keys(array_column($columns, 'key'), 0);
         foreach ($rows as &$row) {
@@ -487,7 +496,7 @@ class PaymentRuns
         $changed = self::changedAfterPayment($m, $fieldIds);
         $changedPaid = $changed->where('payment_status', 'approved');
         $pending = (float) $scope(DB::table('salaries')->whereBetween('salary_month', [$from, $to])->where('payment_status', 'pending'), 'salaries.field_id')
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')->whereNull('salary_payments.receipt_id'))
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')->whereNotNull('salary_payments.payment_run_id'))
             ->sum(DB::raw(SalaryBalance::sql()));
         $held = collect($rows)->where('row', self::ROW_HOLD)->sum('outstanding');
         $topUps = collect($rows)->where('row', self::ROW_TOPUP)->sum('outstanding');
@@ -520,7 +529,8 @@ class PaymentRuns
             'funds' => $funds,
             'changed' => $changed,
             'breakdown' => $breakdown,
-            'by_receipt' => ['paid' => $byReceipt, 'staff' => (int) $salaryPaid->where('run_id', self::RECEIPT)->sum('staff')],
+            'by_receipt' => $byOthers[self::RECEIPT],
+            'by_creditor' => $byOthers[self::CREDITOR],
         ];
     }
 
@@ -657,8 +667,8 @@ class PaymentRuns
      */
     private static function cumulative(Carbon $m, $rows, string $run)
     {
-        // Approved before runs first, then salaries paid with receipts (no money from us), then the runs.
-        $order = ['before' => -1, self::RECEIPT => 0];
+        // Approved before runs first, then salaries clients and creditors paid (no money from us), then the runs.
+        $order = ['before' => -2, self::RECEIPT => -1, self::CREDITOR => 0];
         foreach (self::runs($m) as $r) {
             $order[(string) $r->id] = (int) $r->number;
         }
@@ -667,11 +677,11 @@ class PaymentRuns
         }
         $pos = $order[$run];
         $by = DB::table('salary_payments')->where('salary_month', $m->toDateString())
-            ->selectRaw('salary_id, salary_top_up_id, payment_run_id, SUM(amount) as paid')->groupBy('salary_id', 'salary_top_up_id', 'payment_run_id')->get();
+            ->selectRaw('salary_id, salary_top_up_id, ' . self::RUN_KEY_SQL . ' as run_key, SUM(amount) as paid')->groupBy('salary_id', 'salary_top_up_id', 'run_key')->get();
         $paid = [];
         foreach ($by as $b) {
             $key = $b->salary_top_up_id ? 'topup|' . $b->salary_top_up_id : 'salary|' . $b->salary_id;
-            $paid[$key][self::runKeyOf($b)] = ($paid[$key][self::runKeyOf($b)] ?? 0) + (float) $b->paid;
+            $paid[$key][(string) $b->run_key] = ($paid[$key][(string) $b->run_key] ?? 0) + (float) $b->paid;
         }
 
         return $rows->map(function ($r) use ($paid, $order, $pos, $run) {
@@ -793,11 +803,13 @@ class PaymentRuns
         return $q->orderBy('employees.name')->get();
     }
 
-    /** salary_payments of one report column: a run, or those paid with receipts. */
+    /** salary_payments of one report column: a run, or those clients or creditors paid. */
     private static function whereRunKey($q, string $runKey)
     {
-        return $runKey === self::RECEIPT
-            ? $q->whereNull('salary_payments.payment_run_id')->whereNotNull('salary_payments.receipt_id')
-            : $q->where('salary_payments.payment_run_id', (int) $runKey);
+        return match ($runKey) {
+            self::RECEIPT => $q->whereNotNull('salary_payments.receipt_id'),
+            self::CREDITOR => $q->whereNotNull('salary_payments.creditor_entry_id'),
+            default => $q->where('salary_payments.payment_run_id', (int) $runKey),
+        };
     }
 }
