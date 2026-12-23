@@ -134,12 +134,13 @@ class PaymentRuns
     }
 
     /**
-     * Record an approved salary as paid in its month's open run (opening one if needed).
+     * Record an approved salary as paid in its month's open run (opening one if needed): its net,
+     * less any part clients paid with receipts (SalaryBalance).
      * Does nothing if the salary is already recorded. Returns the run used, or null.
      */
     public static function recordSalary(Salary $salary, string $source = 'approve'): ?object
     {
-        if (DB::table('salary_payments')->where('salary_id', $salary->id)->where('kind', 'salary')->exists()) {
+        if (DB::table('salary_payments')->where('salary_id', $salary->id)->where('kind', 'salary')->whereNull('receipt_id')->exists()) {
             return null;
         }
         $run = self::ensureOpenRun($salary->salary_month, true, SalaryFunding::channelOf($salary));
@@ -149,7 +150,7 @@ class PaymentRuns
             'salary_id' => $salary->id,
             'kind' => 'salary',
             'source' => $source,
-            'amount' => round((float) $salary->net_salary, 2),
+            'amount' => max(0, round((float) $salary->net_salary - self::paidForSalary($salary->id), 2)),
             'net_at_payment' => round((float) $salary->net_salary, 2),
             'user_id' => Auth::id(),
             'created_at' => now(),
@@ -181,7 +182,8 @@ class PaymentRuns
 
     /**
      * Take a salary's payment out again (unapprove), whether its run is open or closed: the
-     * money goes back on the account it came from. A closed run stays closed.
+     * money goes back on the account it came from. A closed run stays closed. What a client paid
+     * with a receipt stays: it is changed on the receipt.
      */
     public static function removeSalaryPayment(int $salaryId, string $why = 'Salary unapproved'): void
     {
@@ -203,9 +205,9 @@ class PaymentRuns
         }
         // Money already paid out for these rows goes back on the account it came from.
         DB::transaction(function () use ($column, $id, $why) {
-            $rows = DB::table('salary_payments')->where($column, $id)->get();
+            $rows = DB::table('salary_payments')->where($column, $id)->whereNull('receipt_id')->get();
             SalaryFunding::unsettle($rows, $why);
-            DB::table('salary_payments')->where($column, $id)->delete();
+            DB::table('salary_payments')->where($column, $id)->whereNull('receipt_id')->delete();
             SalaryFunding::releaseClosed($rows, $why);
         });
 
@@ -223,6 +225,7 @@ class PaymentRuns
     /**
      * Salaries whose current net differs from what was recorded as paid.
      * Only salaries with at least one payment row (approved before runs: nothing to compare).
+     * A salary a client paid part of, with its balance still to pay, has not changed: left out.
      */
     public static function changedAfterPayment($month, ?array $fieldIds = null)
     {
@@ -233,6 +236,7 @@ class PaymentRuns
             ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
             ->leftJoin('fields', 'fields.id', '=', 'salaries.field_id')
             ->when($fieldIds !== null, fn ($q) => $q->whereIn('salaries.field_id', $fieldIds ?: [0]))
+            ->where(fn ($q) => $q->where('salaries.payment_status', 'approved')->orWhereNotNull('p.run_ids'))
             ->whereRaw('ABS(COALESCE(salaries.net_salary,0) - p.paid) >= 0.01')
             ->orderByRaw('(COALESCE(salaries.net_salary,0) - p.paid) DESC')
             ->get(['salaries.id', 'salaries.employee_id', 'salaries.payment_status', 'salaries.net_salary', 'salaries.payment_type', 'employees.name as employee_name',
@@ -483,8 +487,8 @@ class PaymentRuns
         $changed = self::changedAfterPayment($m, $fieldIds);
         $changedPaid = $changed->where('payment_status', 'approved');
         $pending = (float) $scope(DB::table('salaries')->whereBetween('salary_month', [$from, $to])->where('payment_status', 'pending'), 'salaries.field_id')
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id'))
-            ->sum('net_salary');
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')->whereNull('salary_payments.receipt_id'))
+            ->sum(DB::raw(SalaryBalance::sql()));
         $held = collect($rows)->where('row', self::ROW_HOLD)->sum('outstanding');
         $topUps = collect($rows)->where('row', self::ROW_TOPUP)->sum('outstanding');
         $breakdown = [

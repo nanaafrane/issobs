@@ -112,7 +112,7 @@ class PayListController extends Controller
                 e($s?->client?->business_name ?: $s?->client?->name),
                 '<span class="pl-ch pl-ch-' . $row['group']['channel'] . '">' . e($row['group']['label']) . '</span>',
                 \App\Support\SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null),
-                '<span class="fw-semibold">' . $money($r->net) . '</span>',
+                '<span class="fw-semibold">' . $money($r->net) . '</span>' . \App\Support\SalaryBalance::note($s),
                 '<span class="pl-st ' . e($r->status) . '">' . e(ucfirst($r->status)) . '</span>',
                 '<span class="small text-muted">' . e($r->by) . '<br>' . ($r->at ? e(\Carbon\Carbon::parse($r->at)->format('d M H:i')) : '') . '</span>',
             ];

@@ -604,7 +604,7 @@
                   @if($byReceipt->where('status', '!=', 'paid')->count())<span class="badge bg-warning text-dark ms-1"><i class="bx bx-error"></i> {{ $byReceipt->where('status', '!=', 'paid')->count() }} to check</span>@endif</span>
           </button>
           <div class="collapse sp-fold" id="foldByReceipt">
-              <div class="small text-muted px-3 pt-2">The client paid these guards their salary and deducted it from what it paid on our invoice. They are counted in total salaries and paid in the "Paid with receipts" column; no money left a bank or wallet, so they are not in any payment's funding. To change one, open its receipt.</div>
+              <div class="small text-muted px-3 pt-2">The client paid these guards their salary, or its part of it, and deducted it from what it paid on our invoice. They are counted in total salaries and paid in the "Paid with receipts" column; no money left a bank or wallet, so they are not in any payment's funding. To change one, open its receipt.</div>
               <div class="table-responsive" style="max-height: 24rem">
                   <table class="table table-sm sp-table mb-0">
                       <thead><tr><th>Client</th><th>Guard</th><th>Office</th><th>Shift</th><th>Receipt</th><th>Status</th><th class="num">Net salary</th><th class="num">Paid by client</th></tr></thead>
@@ -618,7 +618,8 @@
                               <td><a href="{{ route('receipt.show', $l->receipt_id) }}">{{ receipt_no($l->receipt_id) }}</a>
                                   <span class="small text-muted">{{ $l->receipt_month ? \Carbon\Carbon::parse($l->receipt_month)->format('d M') : '' }}</span></td>
                               <td>
-                                  @if($l->status === 'paid')<span class="badge bg-label-success">paid</span>
+                                  @if($l->status === 'paid')<span class="badge {{ $l->payment_status === 'approved' ? 'bg-label-success' : 'bg-label-info' }}">{{ $l->payment_status === 'approved' ? 'paid' : 'paid in part' }}</span>
+                                      @if($bal = \App\Services\Receipts\ReceiptSalaries::balanceText($l))<div class="small text-muted">{{ $bal }}</div>@endif
                                   @elseif($l->status === 'awaiting')<span class="badge bg-label-warning" title="Matched when his salary for the month is generated">awaiting salary</span>
                                   @else<span class="badge bg-label-danger" title="{{ $l->note }}">paid twice — recover</span>@endif
                               </td>

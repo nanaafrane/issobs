@@ -17,11 +17,12 @@
         'inv-noclient'  => ['No client on salary', 'dark'],
     ];
     $count = array_fill_keys(array_keys($groups), ['staff' => 0, 'net' => 0.0, 'clients' => []]);
+    \App\Support\SalaryBalance::load($rows);
     foreach ($rows as $row) {
         $p = $clientPayments[$row->client_id] ?? null;
         $key = $p ? InvStatus::searchKey($p['status']) : 'inv-noclient';
         $count[$key]['staff']++;
-        $count[$key]['net'] += (float) $row->net_salary;
+        $count[$key]['net'] += $row->toPay();
         if ($row->client_id) {
             $count[$key]['clients'][$row->client_id] = true;
         }

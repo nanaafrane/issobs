@@ -40,11 +40,11 @@
                             </div>
                         </div>
                         <p class="mb-1"><strong> FIELD OFFICE CASH :  {{ strtoupper($field->name) }}  </strong> </p> <br>
-                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format($CashSalaries->sum('net_salary'), 2) }} </strong> </h4> <br>
-                         <h6  class="card-title mb-3 text-white">TOTAL PENDING : GH&#x20B5;  {{ number_format($CashSalariespending->sum('net_salary'), 2) }}   |   PENDING EMPLOYEES :  {{ $CashSalariespending->count() }}  </h6> 
-                        <h6  class="card-title mb-3 text-white"> TOTAL APPROVED : GH&#x20B5; {{ number_format($CashSalariesapproved->sum('net_salary'), 2) }} |   APPROVED EMPLOYEES :  {{ $CashSalariesapproved->count() }} </h6> 
-                        <h6  class="card-title mb-3 text-white"> TOTAL HOLD : GH&#x20B5; {{ number_format($CashSalarieshold->sum('net_salary'), 2) }}  |   HOLD EMPLOYEES :  {{ $CashSalarieshold->count() }} </h6> <hr>
-                        <h6  class="card-title mb-3 text-white"> OVERALL TOTAL  : GH&#x20B5; {{ number_format($CashSalariesAll->sum('net_salary'), 2) }} |   OVERALL EMPLOYEES :  {{ $CashSalariesAll->count() }} </h6>
+                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($CashSalaries), 2) }} </strong> </h4> <br>
+                         <h6  class="card-title mb-3 text-white">TOTAL PENDING : GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($CashSalariespending), 2) }}   |   PENDING EMPLOYEES :  {{ $CashSalariespending->count() }}  </h6> 
+                        <h6  class="card-title mb-3 text-white"> TOTAL APPROVED : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($CashSalariesapproved), 2) }} |   APPROVED EMPLOYEES :  {{ $CashSalariesapproved->count() }} </h6> 
+                        <h6  class="card-title mb-3 text-white"> TOTAL HOLD : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($CashSalarieshold), 2) }}  |   HOLD EMPLOYEES :  {{ $CashSalarieshold->count() }} </h6> <hr>
+                        <h6  class="card-title mb-3 text-white"> OVERALL TOTAL  : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($CashSalariesAll), 2) }} |   OVERALL EMPLOYEES :  {{ $CashSalariesAll->count() }} </h6>
 
                     </div>
                 </div>

@@ -243,8 +243,8 @@
                         </div>
                         <div class="ps-body" @unless($salaryOn) style="display:none" @endunless>
                             <div class="card-body pb-2 small text-muted">
-                                Guards posted at {{ $client->business_name ?: $client->name }} in the month, by shift. A generated salary is paid with its net
-                                (earnings and deductions already on it). Not generated yet: type what the client paid; it is matched when the month's salaries are generated.
+                                Guards posted at {{ $client->business_name ?: $client->name }} in the month, by shift. A generated salary starts at its net
+                                (earnings and deductions already on it): type less if the client paid only part, because the guard also worked at another location. The balance is paid through the pay list. Not generated yet: type what the client paid; it is matched when the month's salaries are generated.
                                 The ticked guards are paid with this receipt: no bank or MoMo money goes out for them.
                             </div>
                             <div class="table-responsive">
@@ -737,6 +737,13 @@
             const n = $('.ps-pick:checked').length;
             $('#psCount').text(n ? '(' + n + ' guard' + (n === 1 ? '' : 's') + ')' : '');
             $('#psTotal').text(fmt(salaryTotal()));
+            // Paid in part: the balance stays with payroll. More than he is owed: not allowed.
+            $('.ps-amount[data-max]').each(function () {
+                const left = r2(r2($(this).data('max')) - r2(this.value));
+                const show = on && !this.disabled && Math.abs(left) > 0.009;
+                $(this).siblings('.ps-left').toggle(show).toggleClass('text-danger', left < 0).toggleClass('text-muted', left >= 0)
+                    .text(show ? (left > 0 ? 'Balance ' + fmt(left) + ' stays with payroll' : fmt(-left) + ' more than he is owed') : '');
+            });
             const $p = $('.ps-pick');
             $('#psAll').prop('checked', $p.length > 0 && $p.filter(':checked').length === $p.length);
         }
@@ -753,7 +760,7 @@
                 d.guards.forEach(g => {
                     if (g.shift !== shift) { shift = g.shift; h += '<tr class="ps-shift"><td colspan="5">' + esc(shift ? shift + ' shift' : 'Shift not set') + '</td></tr>'; }
                     const ticked = psOld ? !!psOld.pick[g.key] : g.checked;
-                    const amount = g.locked ? (g.net ?? 0).toFixed(2) : (psOld && psOld.amount[g.key] !== undefined ? psOld.amount[g.key] : (g.amount !== null ? g.amount.toFixed(2) : ''));
+                    const amount = psOld && psOld.amount[g.key] !== undefined ? psOld.amount[g.key] : (g.amount !== null ? g.amount.toFixed(2) : '');
                     const status = g.state === 'awaiting' || (g.state === 'mine' && !g.salary_id) ? '<span class="badge bg-label-warning">not generated</span>'
                         : g.state === 'mine' ? '<span class="badge bg-label-primary">paid with this receipt</span>'
                         : g.state === 'open' ? '<span class="badge bg-label-secondary">' + esc(g.status) + '</span>'
@@ -765,7 +772,7 @@
                         + (g.note ? '<div class="small text-muted ps-note-cell">' + esc(g.note) + '</div>' : '') + '</td>'
                         + '<td>' + status + '</td>'
                         + '<td class="text-end mi-num">' + (g.net !== null ? fmt(g.net) : '–') + '</td>'
-                        + '<td>' + (g.pickable ? '<input type="number" step="0.01" min="0" class="form-control form-control-sm ps-amount" name="pay_salary[amount][' + esc(g.key) + ']" value="' + esc(amount) + '"' + (g.locked ? ' readonly title="The net salary: earnings and deductions are already on it"' : ' placeholder="amount"') + '>' : '') + '</td>'
+                        + '<td>' + (g.pickable ? '<input type="number" step="0.01" min="0" class="form-control form-control-sm ps-amount" name="pay_salary[amount][' + esc(g.key) + ']" value="' + esc(amount) + '"' + (g.max !== null ? ' data-max="' + g.max.toFixed(2) + '" title="What the client paid him. Less than his net if he also worked at another location."' : ' placeholder="amount"') + '><div class="small text-end ps-left"></div>' : '') + '</td>'
                         + '</tr>';
                 });
                 $('#psRows').html(h);

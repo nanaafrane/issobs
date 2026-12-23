@@ -444,7 +444,7 @@
                     <div>
                         <h5 class="mb-0"><i class="bx bx-user-check text-primary me-1"></i> Salaries paid with this receipt
                             <span class="badge bg-label-primary ms-1">{{ \Carbon\Carbon::parse($salaryLines->first()->salary_month)->format('F Y') }}</span></h5>
-                        <small class="text-muted">The client paid these guards and deducted it. They are paid: no bank or MoMo money goes out for them (Salary payments › "Paid with receipts").</small>
+                        <small class="text-muted">The client paid these guards and deducted it. No bank or MoMo money goes out for this (Salary payments › "Paid with receipts").</small>
                     </div>
                     <a href="{{ route('receipt.salaries.edit', $receipt->id) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-edit-alt me-1"></i> Change</a>
                 </div>
@@ -457,12 +457,10 @@
                                 <td>{{ $l->name }} <span class="text-muted small">{{ employee_no($l->employee_id) }}</span></td>
                                 <td>{{ $l->shift ?: '—' }}</td>
                                 <td>
-                                    @if($l->status === 'paid')<span class="badge bg-label-success">salary paid</span>
+                                    @if($l->status === 'paid')<span class="badge {{ $l->payment_status === 'approved' ? 'bg-label-success' : 'bg-label-info' }}">{{ $l->payment_status === 'approved' ? 'salary paid' : 'paid in part' }}</span>
                                     @elseif($l->status === 'awaiting')<span class="badge bg-label-warning">awaiting salary</span>
                                     @else<span class="badge bg-label-danger" title="{{ $l->note }}">already paid — check</span>@endif
-                                    @if($l->status === 'paid' && $l->net_salary !== null && abs((float) $l->net_salary - (float) $l->amount) >= 0.01)
-                                        <div class="small text-muted">net is now {{ number_format($l->net_salary, 2) }}: see Changed after payment</div>
-                                    @endif
+                                    @if($bal = \App\Services\Receipts\ReceiptSalaries::balanceText($l))<div class="small text-muted">{{ $bal }}</div>@endif
                                 </td>
                                 <td class="text-end">{{ $l->net_salary !== null ? number_format($l->net_salary, 2) : '—' }}</td>
                                 <td class="text-end">{{ number_format($l->amount, 2) }}</td>

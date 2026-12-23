@@ -43,8 +43,8 @@
                           <input type="search" class="form-control form-control-sm mb-1" placeholder="Search name or ID" data-filter="rpIn">
                           <select name="in_salary" id="rpIn" class="form-select" size="10" required>
                               @foreach($ins as $s)
-                                  <option value="{{ $s->id }}" data-net="{{ round((float) $s->net_salary, 2) }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($s) }}" @selected(old('in_salary') == $s->id)>
-                                      {{ $who($s) }} · {{ $s->field?->name }} · {{ $where($s) }} · {{ $money($s->net_salary) }}</option>
+                                  <option value="{{ $s->id }}" data-net="{{ $s->toPay() }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($s) }}" @selected(old('in_salary') == $s->id)>
+                                      {{ $who($s) }} · {{ $s->field?->name }} · {{ $where($s) }} · {{ $money($s->toPay()) }}</option>
                               @endforeach
                           </select>
                           <div class="small text-muted">Pending, unpaid guards of {{ \App\Support\PaymentRuns::month($run->salary_month)->format('F Y') }}, paid the same way (Bank or MoMo).</div>

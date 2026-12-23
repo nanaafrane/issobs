@@ -53,16 +53,19 @@ class SalaryReplacement
             ->sortBy(fn ($s) => [$s->field?->name, $s->employee?->name])->values();
     }
 
-    /** Pending guards of the payment's month who were never paid: who can be put in. */
+    /** Pending guards of the payment's month the company never paid: who can be put in. */
     public static function inCandidates(object $run): Collection
     {
         $m = PaymentRuns::month($run->salary_month);
 
-        return Salary::with(['employee', 'field', 'bank'])
+        $in = Salary::with(['employee', 'field', 'bank'])
             ->whereBetween('salary_month', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
             ->where('payment_status', 'pending')
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id'))
-            ->get()->sortBy(fn ($s) => [$s->field?->name, $s->employee?->name])->values();
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('salary_payments')->whereColumn('salary_payments.salary_id', 'salaries.id')->whereNull('salary_payments.receipt_id'))
+            ->get();
+        SalaryBalance::load($in);
+
+        return $in->sortBy(fn ($s) => [$s->field?->name, $s->employee?->name])->values();
     }
 
     /**
@@ -87,13 +90,13 @@ class SalaryReplacement
             }
             $out = Salary::with('employee')->lockForUpdate()->find($outId);
             $in = Salary::with('employee')->lockForUpdate()->find($inId);
-            $outRows = DB::table('salary_payments')->where('salary_id', $outId)->get();
+            $outRows = DB::table('salary_payments')->where('salary_id', $outId)->whereNull('receipt_id')->get();   // not a client's part
             if (! $out || $out->payment_status !== 'approved' || $outRows->isEmpty() || $outRows->contains(fn ($p) => (int) $p->payment_run_id !== (int) $run->id)) {
                 throw ValidationException::withMessages(['out_salary' => 'That guard is not approved in ' . PaymentRuns::label($run) . ' only. Unapprove him on the salary pages instead.']);
             }
             $m = PaymentRuns::month($run->salary_month);
             if (! $in || $in->payment_status !== 'pending' || ! $in->salary_month || ! PaymentRuns::month($in->salary_month)->equalTo($m)
-                || DB::table('salary_payments')->where('salary_id', $inId)->exists()) {
+                || DB::table('salary_payments')->where('salary_id', $inId)->whereNull('receipt_id')->exists()) {
                 throw ValidationException::withMessages(['in_salary' => 'The guard to put in must be pending and unpaid for ' . $m->format('F Y') . '.']);
             }
             if (SalaryFunding::channelOf($in) !== SalaryFunding::channelOf($out)) {
@@ -104,11 +107,11 @@ class SalaryReplacement
             $outName = ($out->employee?->name ?? 'Salary') . ' (ID ' . $outId . ')';
             $inName = ($in->employee?->name ?? 'Salary') . ' (ID ' . $inId . ')';
             $outAmount = round((float) $outRows->sum('amount'), 2);
-            $inAmount = round((float) $in->net_salary, 2);
+            $inAmount = $in->toPay();
 
             // 1. Out: his money back on the account.
             SalaryFunding::unsettle($outRows, 'Salary of ' . $outName . ' replaced by ' . $inName . ': ' . $note);
-            DB::table('salary_payments')->where('salary_id', $outId)->delete();
+            DB::table('salary_payments')->where('salary_id', $outId)->whereNull('receipt_id')->delete();
 
             // 2. In: paid from the payment's funds. What was released at close is still in the
             //    account, so it can be used again; what is not used is released again after.
@@ -121,7 +124,7 @@ class SalaryReplacement
                 'kind' => 'salary',
                 'source' => 'replace',
                 'amount' => $inAmount,
-                'net_at_payment' => $inAmount,
+                'net_at_payment' => round((float) $in->net_salary, 2),
                 'user_id' => Auth::id(),
                 'created_at' => now(),
             ]);
@@ -152,6 +155,7 @@ class SalaryReplacement
             ]);
             $out->payment_status = 'pending';
             $out->approval_date = null;
+            $out->paid_by_receipt_id = null;
             $out->user_id2 = Auth::id();
             $out->save();
 

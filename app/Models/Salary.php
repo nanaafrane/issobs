@@ -66,6 +66,30 @@ class Salary extends Model
     ];
 
     /**
+     * What clients paid of this salary with receipts, once looked up (App\Support\SalaryBalance).
+     * Not a column.
+     *
+     * @var array{amount: float, receipts: int[]}|null
+     */
+    public ?array $clientPart = null;
+
+    /** Part (or all) of the net a client paid the guard, with a receipt. */
+    public function clientPaid(): float
+    {
+        if ($this->clientPart === null) {
+            \App\Support\SalaryBalance::load([$this]);
+        }
+
+        return $this->clientPart['amount'];
+    }
+
+    /** What the company pays: the net less what clients paid with receipts. */
+    public function toPay(): float
+    {
+        return max(0.0, round((float) $this->net_salary - $this->clientPaid(), 2));
+    }
+
+    /**
      * Priority is taken from this salary's own snapshot (client / field / location) and
      * frozen once paid, so past payroll keeps showing why someone was paid first.
      */
@@ -78,6 +102,13 @@ class Salary extends Model
                 app(\App\Services\Receipts\ReceiptSalaries::class)->linkSalary($salary);
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Pay salary with receipt: salary ' . $salary->id . ' not linked: ' . $e->getMessage());
+            }
+        });
+
+        // Net lowered to (or below) what the client already paid: nothing is left for the pay list.
+        static::updated(function (self $salary) {
+            if ($salary->payment_status === 'pending' && $salary->wasChanged(['net_salary', 'payment_status'])) {
+                app(\App\Services\Receipts\ReceiptSalaries::class)->settleIfCovered($salary);
             }
         });
 

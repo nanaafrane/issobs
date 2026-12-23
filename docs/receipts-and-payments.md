@@ -717,7 +717,7 @@ posted at the client in that month (`guard_postings`), by shift:
 
 | Guard's salary for the month | On the list |
 |---|---|
-| generated, pending or on hold | pickable; paid with its **net** (earnings and deductions already on it), not typed |
+| generated, pending or on hold | pickable; the amount starts at what is left of its **net** (earnings and deductions already on it). Type less when the client paid only its part |
 | not generated yet | pickable as *awaiting*; type what the client paid. Linked when the salary is generated |
 | already approved, paid with another receipt, or rejected | shown, not pickable |
 
@@ -728,12 +728,25 @@ invoice table's *Salaries* column). A receipt can be salaries only, with no mone
 the receipt page › **Pay salary**. Part or all of the receipt's existing deduction becomes salaries;
 its money and what it settles do not change. The salaries must fit within the deduction.
 
-**What happens to a ticked salary:** approved at once, `salaries.paid_by_receipt_id` set, recorded in
+**What happens to a ticked salary:** paid in full, it is approved at once and `salaries.paid_by_receipt_id` is set (paid in part: see below). It is recorded in
 `salary_payments` with `payment_run_id` null, `receipt_id` set and source `receipt`. No funding, no
 pay list, no Accounts payment: no money leaves a bank or wallet. It stays in gross, deductions, SSNIT,
 PAYE and cost to company. Unapproving it from payroll is refused: it is changed from the receipt.
-Editing the receipt or voiding it takes the salaries back to pending (they are paid from Bank / MoMo
-again). If the net changes after it was paid with a receipt, it shows under *Changed after payment*.
+Voiding the receipt, or unticking a guard on it, takes his salary back to pending (it is paid from Bank /
+MoMo again). If the net changes after it was fully paid, it shows under *Changed after payment*.
+
+**Paid in part: one salary, two payers.** A guard worked at two clients and nets 2,700; one client paid him
+1,500. He still has one salary. Type 1,500 on that client's receipt:
+* He stays pending. **To pay = net − what clients paid with receipts** (`App\Support\SalaryBalance`,
+  `Salary::toPay()`): 1,200. The Bank / MoMo / Client / hold pages, their totals, the bank Excel file, the pay
+  list, the fund checks and *Replace a guard* all use it, with "Net 2,700.00 · client paid 1,500.00 (R…)" under
+  it. Anything new that pays or plans money must use it too, never `net_salary`.
+* The net, payslip, tax, SSNIT and cost to company stay whole.
+* The 1,200 goes Save › Confirm › Approve as usual. Or the other client pays it with its own receipt; the
+  salary is approved when nothing is left.
+* The client paid before salaries were generated: the same, the balance goes through the pay list.
+* Unapproving takes back only the 1,200. To change the 1,500 after that was approved, unapprove first.
+* A salary a client paid part of cannot be deleted. If its net is lowered to what the client paid, it is paid.
 
 **Where it shows:**
 * Salary payments: a **Paid with receipts** card, a *Paid with receipts* column in the payment report

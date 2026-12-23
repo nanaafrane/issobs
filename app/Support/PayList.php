@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
  *  flagged and has to be confirmed again. Holding a salary takes it off the list.
  *  A payment closed with guards still on its list: move() takes them to the month's open
  *  payment of their channel, as Saved, so they are confirmed again against the new funds.
+ *  A guard a client paid part of (receipt) is listed and paid for the balance: Salary::toPay().
  *  Beyond the funds: blocked; a payroll approver (payroll.approve_ho) can go on with a reason.
  */
 class PayList
@@ -57,7 +58,7 @@ class PayList
             ->where('payment_run_id', $id)->whereIn('salary_pay_list.status', self::LIVE)
             ->when($channel === 'bank', fn ($q) => $q->whereRaw("LOWER(TRIM(COALESCE(salaries.payment_type,''))) = 'bank'"))
             ->when($channel === 'momo', fn ($q) => $q->whereRaw("LOWER(TRIM(COALESCE(salaries.payment_type,''))) <> 'bank'"))
-            ->selectRaw('salary_pay_list.status, count(*) as n, sum(salaries.net_salary) as amount')->groupBy('salary_pay_list.status')->get()->keyBy('status');
+            ->selectRaw('salary_pay_list.status, count(*) as n, sum(' . SalaryBalance::sql() . ') as amount')->groupBy('salary_pay_list.status')->get()->keyBy('status');
 
         return [
             'saved' => ['n' => (int) ($rows['saved']->n ?? 0), 'amount' => round((float) ($rows['saved']->amount ?? 0), 2)],
@@ -99,7 +100,7 @@ class PayList
         $plan = [];
         foreach ($groups as $key => $group) {
             [$ym, $channel] = explode('|', $key);
-            $amount = round((float) $group->sum('net_salary'), 2);
+            $amount = SalaryBalance::sum($group);
             $run = SalaryFunding::openRun($ym . '-01', $channel);
             $funded = SalaryFunding::isFunded($run, $channel);
             $free = $funded ? self::free($run, $channel) : 0.0;
@@ -130,13 +131,13 @@ class PayList
                 $run = SalaryFunding::openRun($p['ym'] . '-01', $p['channel']) ?? PaymentRuns::ensureOpenRun($p['ym'] . '-01', true, $p['channel']);
                 foreach ($p['group'] as $s) {
                     DB::table('salary_pay_list')->updateOrInsert(['salary_id' => $s->id], [
-                        'payment_run_id' => $run->id, 'status' => 'saved', 'net_at_save' => round((float) $s->net_salary, 2),
+                        'payment_run_id' => $run->id, 'status' => 'saved', 'net_at_save' => $s->toPay(),
                         'net_at_confirm' => null, 'saved_by' => Auth::id(), 'saved_at' => now(),
                         'confirmed_by' => null, 'confirmed_at' => null, 'removed_by' => null, 'removed_at' => null,
                         'created_at' => now(), 'updated_at' => now(),
                     ]);
                     $out['saved']++;
-                    $out['amount'] += (float) $s->net_salary;
+                    $out['amount'] += $s->toPay();
                 }
                 $out['runs'][$run->id] = PaymentRuns::label($run);
             }
@@ -152,11 +153,12 @@ class PayList
     {
         $list = DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('status', self::LIVE)->get()->keyBy('salary_id');
         $salaries = Salary::with(['employee', 'field', 'client'])->whereIn('id', $list->keys()->all() ?: [0])->get()->keyBy('id');
+        SalaryBalance::load($salaries);
         $users = DB::table('users')->whereIn('id', $list->pluck('saved_by')->merge($list->pluck('confirmed_by'))->filter()->unique()->all() ?: [0])->pluck('name', 'id');
 
         return $list->map(function ($row) use ($salaries, $users) {
             $s = $salaries->get($row->salary_id);
-            $net = round((float) ($s?->net_salary ?? 0), 2);
+            $net = $s ? $s->toPay() : 0.0;   // what this payment pays: the balance when a client paid part
             $was = $row->status === 'confirmed' ? (float) $row->net_at_confirm : (float) $row->net_at_save;
 
             return (object) [
@@ -176,10 +178,10 @@ class PayList
             ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
             ->where('payment_run_id', $run->id)->where('salary_pay_list.status', 'removed')->where('removed_at', '>=', now()->startOfDay())
             ->where('salaries.payment_status', 'pending')
-            ->get(['salary_pay_list.salary_id', 'employees.name', 'salaries.net_salary']);
+            ->get(['salary_pay_list.salary_id', 'employees.name', DB::raw(SalaryBalance::sql() . ' as net_salary')]);
     }
 
-    /** Confirm saved salaries (their current net is what gets approved). */
+    /** Confirm saved salaries (what is to pay of them now is what gets approved). */
     public static function confirm(object $run, array $ids): int
     {
         $n = 0;
@@ -189,7 +191,7 @@ class PayList
                 continue;
             }
             DB::table('salary_pay_list')->where('id', $row->id)->update([
-                'status' => 'confirmed', 'net_at_confirm' => round((float) $s->net_salary, 2),
+                'status' => 'confirmed', 'net_at_confirm' => $s->toPay(),
                 'confirmed_by' => Auth::id(), 'confirmed_at' => now(), 'updated_at' => now(),
             ]);
             $n++;
@@ -215,14 +217,14 @@ class PayList
             if (! $s || $s->payment_status !== 'pending') {
                 continue;
             }
-            if (abs(round((float) $s->net_salary, 2) - round((float) $row->net_at_confirm, 2)) > 0.004) {
-                DB::table('salary_pay_list')->where('id', $row->id)->update(['status' => 'saved', 'net_at_save' => round((float) $s->net_salary, 2), 'updated_at' => now()]);
-                $changed[] = ($s->employee?->name ?? 'Salary ' . $s->id) . ' (' . number_format((float) $row->net_at_confirm, 2) . ' → ' . number_format((float) $s->net_salary, 2) . ')';
+            if (abs($s->toPay() - round((float) $row->net_at_confirm, 2)) > 0.004) {
+                DB::table('salary_pay_list')->where('id', $row->id)->update(['status' => 'saved', 'net_at_save' => $s->toPay(), 'updated_at' => now()]);
+                $changed[] = ($s->employee?->name ?? 'Salary ' . $s->id) . ' (' . number_format((float) $row->net_at_confirm, 2) . ' → ' . number_format($s->toPay(), 2) . ')';
                 continue;
             }
             $ok->push($s);
         }
-        $amount = round((float) $ok->sum('net_salary'), 2);
+        $amount = SalaryBalance::sum($ok);
         if ($ok->isEmpty()) {
             return ['approved' => 0, 'amount' => 0.0, 'changed' => $changed, 'problem' => null];
         }
@@ -230,7 +232,7 @@ class PayList
         // A payment can pay Bank and MoMo: each channel is checked against its own funds.
         $checks = [];
         foreach ($ok->groupBy(fn ($s) => SalaryFunding::channelOf($s)) as $channel => $group) {
-            $sum = round((float) $group->sum('net_salary'), 2);
+            $sum = SalaryBalance::sum($group);
             $checks[] = [$channel, $sum, SalaryFunding::check($run->salary_month, $channel, $sum), $group->pluck('id')->all()];
         }
         $problems = array_filter(array_map(fn ($c) => $c[2]['problem'], $checks));
@@ -323,7 +325,7 @@ class PayList
 
             foreach ($salaries->groupBy(fn ($s) => SalaryFunding::channelOf($s)) as $channel => $group) {
                 $label = SalaryFunding::CHANNELS[$channel];
-                $amount = round((float) $group->sum('net_salary'), 2);
+                $amount = SalaryBalance::sum($group);
                 $to = SalaryFunding::openRun($from->salary_month, $channel);
                 if (! $to || (int) $to->id === (int) $from->id || ! SalaryFunding::isFunded($to, $channel)) {
                     $out['problems'][] = $group->count() . ' ' . $label . ' not moved: no open payment is funded for ' . $label . ' salaries of '

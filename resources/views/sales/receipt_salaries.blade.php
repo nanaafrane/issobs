@@ -33,7 +33,7 @@
         @endif
 
         <div class="alert alert-info small">
-            The client paid guards at its location their salary and deducted it from this payment. Tick them here: their salaries are paid with this receipt
+            The client paid guards at its location their salary and deducted it from this payment. Tick them here and check what the client paid each one (a guard who also worked at another location keeps a balance, paid through the pay list): that is paid with this receipt
             (no bank or MoMo money goes out for them) and show as <strong>Paid with receipts</strong> under Salary payments.
             The receipt's money and what it pays on its invoices do not change: the salaries become part of its deduction, so this also works for an invoice
             that is already paid and money already deposited.
@@ -75,7 +75,7 @@
                                         @endif
                                         @php
                                             $ticked = $hasOld ? isset($oldPick[$g->key]) : $g->checked;
-                                            $amount = $g->locked ? number_format((float) $g->net, 2, '.', '') : ($oldAmount[$g->key] ?? ($g->amount !== null ? number_format((float) $g->amount, 2, '.', '') : ''));
+                                            $amount = ($oldAmount[$g->key] ?? ($g->amount !== null ? number_format((float) $g->amount, 2, '.', '') : ''));
                                         @endphp
                                         <tr class="{{ $g->pickable ? '' : 'ps-no' }}">
                                             <td>@if($g->pickable)<input type="checkbox" class="form-check-input ps-pick" name="pay_salary[pick][{{ $g->key }}]" value="1" @checked($ticked)>@endif</td>
@@ -89,7 +89,7 @@
                                                 @else<span class="badge bg-label-dark">{{ $g->state === 'paid' ? 'paid' : ($g->state === 'rejected' ? 'rejected' : 'other receipt') }}</span>@endif
                                             </td>
                                             <td class="text-end ps-num">{{ $g->net !== null ? $money($g->net) : '–' }}</td>
-                                            <td>@if($g->pickable)<input type="number" step="0.01" min="0" class="form-control form-control-sm ps-amount" name="pay_salary[amount][{{ $g->key }}]" value="{{ $amount }}" @if($g->locked) readonly title="The net salary: earnings and deductions are already on it" @else placeholder="amount" @endif>@endif</td>
+                                            <td>@if($g->pickable)<input type="number" step="0.01" min="0" class="form-control form-control-sm ps-amount" name="pay_salary[amount][{{ $g->key }}]" value="{{ $amount }}" @if($g->max !== null) data-max="{{ number_format($g->max, 2, '.', '') }}" title="What the client paid him. Less than his net if he also worked at another location." @else placeholder="amount" @endif><div class="small text-end ps-left"></div>@endif</td>
                                         </tr>
                                     @empty
                                         <tr><td colspan="5" class="text-muted small">No guard was posted at this client in {{ $month->format('F Y') }}.</td></tr>
@@ -140,6 +140,13 @@
                 const $a = $(this).closest('tr').find('.ps-amount');
                 $a.prop('disabled', !this.checked);
                 if (this.checked) { t += r2($a.val()); n++; }
+                // Paid in part: the balance stays with payroll. More than he is owed: not allowed.
+                if ($a.data('max') !== undefined) {
+                    const left = r2(r2($a.data('max')) - r2($a.val()));
+                    const show = this.checked && Math.abs(left) > 0.009;
+                    $a.siblings('.ps-left').toggle(show).toggleClass('text-danger', left < 0).toggleClass('text-muted', left >= 0)
+                        .text(show ? (left > 0 ? 'Balance ' + fmt(left) + ' stays with payroll' : fmt(-left) + ' more than he is owed') : '');
+                }
             });
             t = r2(t);
             $('#psTotal').text(fmt(t));

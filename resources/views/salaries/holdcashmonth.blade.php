@@ -38,7 +38,7 @@
                             </div>
                         </div>
                         <p class="mb-1"><strong> HOLD FIELD OFFICE :  {{ strtoupper($field->name) }}  </strong> </p> <br>
-                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format($HoldSalaries->sum('net_salary'), 2) }} </strong> </h4> <br>
+                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($HoldSalaries), 2) }} </strong> </h4> <br>
                         <small class="fw-medium">TOTAL HOLD EMPLOYEES :   {{ $HoldSalaries->count() }}  </small> <br>
 
                     </div>
@@ -117,7 +117,7 @@
                                         <td> {{ $salary->employee?->role?->name }} </td>
                                         <td> {{ $salary->client?->name || $salary->client?->business_name ? $salary->client?->name . $salary->client?->business_name :  $salary->location }} </td>
                                         <td> {{  strtoupper($salary?->location) }} </td>
-                                        <td> GH&#x20B5; {{ number_format($salary->net_salary, 2) }} </td>
+                                        <td> GH&#x20B5; {{ number_format($salary->toPay(), 2) }}{!! \App\Support\SalaryBalance::note($salary) !!} </td>
                                         <td>{{  $salary->user?->name }}</td>
                                         <td> {{$salary->updated_at->format('F l d, Y, H:i A')}} </td>
                                         <td> {{ $salary->user1?->name }} </td>

@@ -588,7 +588,7 @@ class SalaryFunding
         $m = PaymentRuns::month($month);
         $pending = DB::table('salaries')->whereBetween('salary_month', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
             ->where('payment_status', 'pending')->where('payment_type', 'Bank')
-            ->selectRaw('bank_id, COUNT(*) as staff, COALESCE(SUM(net_salary),0) as net')->groupBy('bank_id')->get()->keyBy('bank_id');
+            ->selectRaw('bank_id, COUNT(*) as staff, COALESCE(SUM(' . SalaryBalance::sql() . '),0) as net')->groupBy('bank_id')->get()->keyBy('bank_id');
 
         return self::sources('bank')->map(fn (Bank $b) => (object) [
             'id' => $b->id, 'name' => $b->name, 'balance' => round((float) $b->total, 2),

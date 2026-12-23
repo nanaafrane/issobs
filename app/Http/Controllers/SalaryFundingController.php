@@ -46,7 +46,7 @@ class SalaryFundingController extends Controller
             $pending = (float) DB::table('salaries')->whereBetween('salary_month', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
                 ->where('payment_status', 'pending')
                 ->where(fn ($q) => $c === 'bank' ? $q->where('payment_type', 'Bank') : $q->where(fn ($w) => $w->where('payment_type', '!=', 'Bank')->orWhereNull('payment_type')))
-                ->sum('net_salary');
+                ->sum(DB::raw(\App\Support\SalaryBalance::sql()));   // less what clients paid with receipts
             // No open payment for this channel: it can join another open payment of the month.
             $own = $run && (($run->channel ?? null) === $c || SalaryFunding::isFunded($run));
             $join = $own ? collect() : DB::table('payment_runs')->where('salary_month', $month->toDateString())->where('status', 'open')

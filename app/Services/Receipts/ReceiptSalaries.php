@@ -24,20 +24,25 @@ use Illuminate\Validation\ValidationException;
  *
  * On the receipt the cashier ticks "Pay salary", picks the salary month and ticks the guards
  * posted at the client that month (guard_postings, by shift):
- *   - salary generated (pending / on hold): it is paid with its current net, which already
- *     has the month's earnings and deductions on it; the amount cannot be typed.
+ *   - salary generated (pending / on hold): the amount starts at what is left of its net (which
+ *     already has the month's earnings and deductions on it). When the client paid only its own
+ *     part (the guard also worked at another location), the cashier types that part.
  *   - salary not generated yet: "awaiting"; the cashier types what the client paid. When the
  *     month's salaries are generated the line is linked to the salary (linkAwaiting()).
  *   - salary already paid (approved), paid with another receipt, or rejected: shown, not pickable.
  *
- * A salary paid with a receipt is approved at once and recorded in salary_payments with no
+ * Paid in part: the salary stays pending (or on hold) and only the balance is left to pay, by the
+ * company through the pay list (App\Support\SalaryBalance) or by another client with its receipt.
+ *
+ * A salary fully paid with receipts is approved at once. Either way the client's amount is recorded in salary_payments with no
  * payment run (payment_run_id null, receipt_id set): no funding, no pay list, no money leaves
  * a bank or wallet. It stays in gross, deductions, SSNIT, PAYE and cost to company. The salary
  * payments report shows it in its own "Paid with receipts" column.
  *
  * The salaries' total is part of the receipt's deduction (receipts.dAmount / allocation
  * deduction_amount) and kept apart in salary_amount for the reports and the client ledger.
- * Editing or voiding the receipt takes the salaries back to pending (release()).
+ * Editing or voiding the receipt takes back what it paid (release()): a salary is pending again
+ * for that amount. Guards left as they were on an edited receipt are not touched.
  */
 class ReceiptSalaries
 {
@@ -102,7 +107,7 @@ class ReceiptSalaries
      * client in the month (any day of it), and anyone whose salary that month is under the client.
      * One row per salary, or per guard while his salary is not generated.
      *
-     * @return Collection<int, object{key, employee_id, name, staff_no, shift, salary_id, net, status, state, note, amount, pickable, locked, on_list}>
+     * @return Collection<int, object{key, employee_id, name, staff_no, shift, salary_id, net, status, state, note, amount, max, pickable, on_list}>
      */
     public function guards(int $clientId, $month, ?int $receiptId = null): Collection
     {
@@ -125,7 +130,11 @@ class ReceiptSalaries
         // Lines already on this receipt (also guards no longer posted there) and awaiting lines elsewhere.
         $mine = $receiptId ? DB::table('receipt_salary_payments')->where('receipt_id', $receiptId)->where('salary_month', $from)->get() : collect();
         $awaitingElsewhere = DB::table('receipt_salary_payments')->where('salary_month', $from)->whereNull('salary_id')
-            ->when($receiptId, fn ($q) => $q->where('receipt_id', '!=', $receiptId))->get()->keyBy('employee_id');
+            ->when($receiptId, fn ($q) => $q->where('receipt_id', '!=', $receiptId))->get()->groupBy('employee_id');
+        // Paid already of each salary, not counting this receipt: the rest is the most it can pay.
+        $paidElse = DB::table('salary_payments')->whereIn('salary_id', $salaries->pluck('id')->all() ?: [0])
+            ->when($receiptId, fn ($q) => $q->where(fn ($w) => $w->whereNull('receipt_id')->orWhere('receipt_id', '!=', $receiptId)))
+            ->selectRaw('salary_id, SUM(amount) as paid')->groupBy('salary_id')->pluck('paid', 'salary_id');
 
         $employeeIds = collect(array_keys($shiftOf))->merge($salaries->pluck('employee_id'))->merge($mine->pluck('employee_id'))
             ->map(fn ($v) => (int) $v)->unique()->values();
@@ -137,8 +146,11 @@ class ReceiptSalaries
         $withSalary = [];
         foreach ($salaries as $s) {
             $withSalary[(int) $s->employee_id] = true;
+            $line = $mine->first(fn ($l) => (int) $l->salary_id === (int) $s->id && $l->status === 'paid');
+            $before = round((float) ($paidElse[$s->id] ?? 0), 2);
+            $max = max(0.0, round((float) $s->net_salary - $before, 2));
             $state = match (true) {
-                (int) $s->paid_by_receipt_id === (int) $receiptId && $receiptId => 'mine',
+                (bool) $line => 'mine',
                 (bool) $s->paid_by_receipt_id => 'other_receipt',
                 $s->payment_status === 'approved' => 'paid',
                 $s->payment_status === 'rejected' => 'rejected',
@@ -148,7 +160,9 @@ class ReceiptSalaries
                 'other_receipt' => 'Paid with receipt ' . receipt_no($s->paid_by_receipt_id),
                 'paid' => 'Already paid' . ($paidIn[$s->id] ?? ''),
                 'rejected' => 'Salary rejected',
-                default => trim(($s->payment_status === 'hold' ? 'On hold. ' : '') . (isset($onList[$s->id]) ? 'On the pay list: it is taken off.' : '')),
+                default => trim(($s->payment_status === 'hold' ? 'On hold. ' : '')
+                    . ($before > 0 ? number_format($before, 2) . ' already paid: ' . number_format($max, 2) . ' left. ' : '')
+                    . (isset($onList[$s->id]) ? 'On the pay list: it is taken off.' : '')),
             };
             $rows->push((object) [
                 'key' => 's' . $s->id,
@@ -161,9 +175,9 @@ class ReceiptSalaries
                 'status' => $s->payment_status,
                 'state' => $state,
                 'note' => $note,
-                'amount' => round((float) $s->net_salary, 2),
+                'amount' => $line ? round((float) $line->amount, 2) : $max,
+                'max' => $max,
                 'pickable' => in_array($state, ['open', 'mine'], true),
-                'locked' => true,
                 'on_list' => isset($onList[$s->id]),
                 'checked' => $state === 'mine',
                 'elsewhere' => (int) $s->client_id !== $clientId,
@@ -175,7 +189,9 @@ class ReceiptSalaries
                 continue;
             }
             $line = $mine->firstWhere('employee_id', $eid);
-            $other = $awaitingElsewhere->get($eid);
+            // Another receipt of this client already pays him; another client's receipt may pay its own part.
+            $others = $awaitingElsewhere->get($eid) ?? collect();
+            $other = $others->firstWhere('client_id', $clientId);
             $rows->push((object) [
                 'key' => 'e' . $eid,
                 'employee_id' => $eid,
@@ -186,10 +202,11 @@ class ReceiptSalaries
                 'net' => null,
                 'status' => null,
                 'state' => $other ? 'other_receipt' : ($line ? 'mine' : 'awaiting'),
-                'note' => $other ? 'Awaiting salary on receipt ' . receipt_no($other->receipt_id) : 'Salary not generated yet: type what the client paid.',
+                'note' => $other ? 'Awaiting salary on receipt ' . receipt_no($other->receipt_id) : 'Salary not generated yet: type what the client paid.'
+                    . ($others->isNotEmpty() ? ' Another client paid him ' . number_format((float) $others->sum('amount'), 2) . ' on ' . $others->map(fn ($o) => receipt_no($o->receipt_id))->implode(', ') . '.' : ''),
                 'amount' => $line ? round((float) $line->amount, 2) : null,
+                'max' => null,
                 'pickable' => ! $other,
-                'locked' => false,
                 'on_list' => false,
                 'checked' => (bool) $line,
                 'elsewhere' => false,
@@ -254,9 +271,17 @@ class ReceiptSalaries
                 $errors[] = 'Pay salary: ' . $g->name . ' cannot be paid with this receipt (' . lcfirst($g->note) . ').';
                 continue;
             }
-            $amount = $g->locked ? (float) $g->net : round((float) ($input['amount'][$key] ?? 0), 2);
+            // Nothing sent for a generated salary: all that is left of it.
+            $sent = array_key_exists($key, $input['amount']);   // an emptied box is not "all of it"
+            $amount = ! $sent && $g->salary_id ? (float) $g->amount : round((float) ($input['amount'][$key] ?? 0), 2);
             if ($amount <= 0) {
-                $errors[] = 'Pay salary: ' . ($g->locked ? $g->name . ' has no net salary to pay.' : 'enter what the client paid ' . $g->name . '.');
+                $errors[] = 'Pay salary: ' . ($g->salary_id && $g->max <= 0 ? $g->name . ' has no net salary to pay.' : 'enter what the client paid ' . $g->name . '.');
+                continue;
+            }
+            // Never more than what is left of the salary (a line already on this receipt can stay as it is).
+            $kept = $g->state === 'mine' && abs($amount - (float) $g->amount) < 0.005;
+            if ($g->salary_id && ! $kept && $amount - $g->max > 0.004) {
+                $errors[] = 'Pay salary: ' . $g->name . ' is owed GH₵' . number_format($g->max, 2) . ', so the client cannot have paid GH₵' . number_format($amount, 2) . ' of it.';
                 continue;
             }
             $lines[] = ['employee_id' => $g->employee_id, 'salary_id' => $g->salary_id, 'shift' => $g->shift, 'amount' => round($amount, 2), 'name' => $g->name];
@@ -310,16 +335,23 @@ class ReceiptSalaries
      | Paying and taking back
      * ------------------------------------------------------------------ */
 
-    /** Replace the receipt's salary lines with these (each salary linked and paid). */
+    /**
+     * Make the receipt's salary lines these. Lines that did not change stay (so a receipt can be
+     * edited after the company paid the balance of a guard on it); the others are taken back and
+     * the new ones linked and paid.
+     */
     public function apply(Receipt $receipt, array $resolved): void
     {
         DB::transaction(function () use ($receipt, $resolved) {
-            $this->release($receipt);
-            if (! $resolved['lines']) {
-                return;
-            }
-            $month = Carbon::parse($resolved['month'] . '-01')->toDateString();
-            foreach ($resolved['lines'] as $l) {
+            $month = $resolved['lines'] ? Carbon::parse($resolved['month'] . '-01')->toDateString() : null;
+            $old = DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->lockForUpdate()->get();
+            $same = fn ($o, $l) => (int) $o->employee_id === (int) $l['employee_id'] && (int) $o->salary_id === (int) $l['salary_id']
+                && Carbon::parse($o->salary_month)->toDateString() === $month && abs((float) $o->amount - $l['amount']) < 0.005;
+            $new = array_filter($resolved['lines'], fn ($l) => ! $old->contains(fn ($o) => $same($o, $l)));
+            $gone = $old->filter(fn ($o) => ! collect($resolved['lines'])->contains(fn ($l) => $same($o, $l)));
+            $this->releaseLines($receipt, $gone);
+
+            foreach ($new as $l) {
                 $id = DB::table('receipt_salary_payments')->insertGetId([
                     'receipt_id' => $receipt->id,
                     'client_id' => $receipt->client_id,
@@ -334,13 +366,27 @@ class ReceiptSalaries
                     'updated_at' => now(),
                 ]);
                 if ($l['salary_id']) {
-                    $this->link($id, Salary::lockForUpdate()->findOrFail($l['salary_id']));
+                    $salary = Salary::lockForUpdate()->findOrFail($l['salary_id']);
+                    // Paid or changed by someone else since the form was checked.
+                    if ($salary->payment_status === 'approved' || $l['amount'] - $this->left($salary) > 0.004) {
+                        throw ValidationException::withMessages(['pay_salary' => 'Pay salary: the salary of ' . $l['name'] . ' was just paid or changed. Reload the page.']);
+                    }
+                    $this->link($id, $salary);
                 }
             }
         });
     }
 
-    /** Pay a salary with a receipt line. */
+    /** What is left to pay of a salary, after every payment recorded for it. */
+    private function left(Salary $salary): float
+    {
+        return round((float) $salary->net_salary - PaymentRuns::paidForSalary($salary->id), 2);
+    }
+
+    /**
+     * Pay a salary with a receipt line: all of it, or the client's part. With a balance left the
+     * salary keeps its status, to be paid through the pay list or with another client's receipt.
+     */
     private function link(int $lineId, Salary $salary): void
     {
         $line = DB::table('receipt_salary_payments')->find($lineId);
@@ -354,13 +400,8 @@ class ReceiptSalaries
             return;
         }
 
+        // Off the pay list: it was saved there with another amount.
         PayList::drop([$salary->id]);
-        $salary->payment_status = 'approved';
-        $salary->approval_date = now();
-        $salary->user_id2 = Auth::id() ?? $salary->user_id2;
-        $salary->paid_by_receipt_id = $line->receipt_id;
-        $salary->save();
-
         DB::table('salary_payments')->insert([
             'payment_run_id' => null,
             'receipt_id' => $line->receipt_id,
@@ -374,52 +415,82 @@ class ReceiptSalaries
             'created_at' => now(),
         ]);
         DB::table('receipt_salary_payments')->where('id', $lineId)->update(['salary_id' => $salary->id, 'status' => 'paid', 'note' => null, 'updated_at' => now()]);
+        $salary->clientPart = null;
+        if ($this->left($salary) < 0.005) {
+            $this->paidByReceipt($salary, (int) $line->receipt_id);
+        }
+    }
+
+    /** Nothing left to pay: approved, by the receipt that completed it. */
+    private function paidByReceipt(Salary $salary, int $receiptId): void
+    {
+        $salary->payment_status = 'approved';
+        $salary->approval_date = now();
+        $salary->user_id2 = Auth::id() ?? $salary->user_id2;
+        $salary->paid_by_receipt_id = $receiptId;
+        $salary->save();
+    }
+
+    /** A pending salary whose net went down to what clients already paid: it is paid. */
+    public function settleIfCovered(Salary $salary): void
+    {
+        $receiptId = DB::table('salary_payments')->where('salary_id', $salary->id)->whereNotNull('receipt_id')->orderByDesc('id')->value('receipt_id');
+        if ($receiptId && $this->left($salary) < 0.005) {
+            PayList::drop([$salary->id]);
+            $this->paidByReceipt($salary, (int) $receiptId);
+        }
     }
 
     /**
-     * Take the receipt's salaries back: each goes back to pending (it shows on the Bank / MoMo
-     * pages again) and the lines are removed. Refused when a salary was paid more after it
-     * (a difference paid from a bank or wallet), so nothing is lost silently.
+     * Take the receipt's salaries back: what it paid is owed again (the salary is pending, on the
+     * Bank / MoMo pages) and the lines are removed. Refused when the company paid the balance
+     * (or a difference) from a bank or wallet, so nothing is lost silently.
      */
     public function release(Receipt $receipt): void
     {
-        $lines = DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->get();
+        $this->releaseLines($receipt, DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->get());
+    }
+
+    private function releaseLines(Receipt $receipt, Collection $lines): void
+    {
         if ($lines->isEmpty()) {
             return;
         }
         $salaryIds = $lines->where('status', 'paid')->pluck('salary_id')->filter()->all();
         $blocked = DB::table('salary_payments')->whereIn('salary_id', $salaryIds ?: [0])
-            ->where(fn ($q) => $q->whereNull('receipt_id')->orWhere('receipt_id', '!=', $receipt->id))->pluck('salary_id')->unique();
+            ->whereNull('receipt_id')->pluck('salary_id')->unique();
         if ($blocked->isNotEmpty()) {
             $names = DB::table('salaries')->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')->whereIn('salaries.id', $blocked->all())->pluck('employees.name');
-            throw ValidationException::withMessages(['pay_salary' => 'The salary of ' . $names->implode(', ') . ' was paid this receipt and more after it (a difference from a bank or wallet). Unapprove that payment first under Salary payments.']);
+            throw ValidationException::withMessages(['pay_salary' => 'The salary of ' . $names->implode(', ') . ' was paid with this receipt and the balance from our bank or wallet. Unapprove that balance first on the Bank / MoMo salary page, then change the receipt.']);
         }
 
-        foreach (Salary::whereIn('id', $salaryIds ?: [0])->where('paid_by_receipt_id', $receipt->id)->lockForUpdate()->get() as $salary) {
+        foreach (Salary::whereIn('id', $salaryIds ?: [0])->lockForUpdate()->get() as $salary) {
             DB::table('salary_payments')->where('salary_id', $salary->id)->where('receipt_id', $receipt->id)->delete();
-            $salary->payment_status = 'pending';
-            $salary->approval_date = null;
-            $salary->paid_by_receipt_id = null;
-            $salary->user_id2 = Auth::id() ?? $salary->user_id2;
-            $salary->save();
+            if ($salary->payment_status === 'approved') {   // paid in part: it never left pending / on hold
+                $salary->payment_status = 'pending';
+                $salary->approval_date = null;
+                $salary->paid_by_receipt_id = null;
+                $salary->user_id2 = Auth::id() ?? $salary->user_id2;
+                $salary->save();
+            }
         }
-        DB::table('receipt_salary_payments')->where('receipt_id', $receipt->id)->delete();
+        DB::table('receipt_salary_payments')->whereIn('id', $lines->pluck('id')->all())->delete();
     }
 
     /* ------------------------------------------------------------------
      | Awaiting lines: linked when the month's salaries are generated
      * ------------------------------------------------------------------ */
 
-    /** A salary was created: pay it with the receipt waiting for it, if any. */
+    /** A salary was created: pay it with the receipt(s) waiting for it, if any (one per client). */
     public function linkSalary(Salary $salary): void
     {
         if (! $salary->employee_id || ! $salary->salary_month) {
             return;
         }
-        $line = DB::table('receipt_salary_payments')->whereNull('salary_id')->where('status', 'awaiting')
+        $lines = DB::table('receipt_salary_payments')->whereNull('salary_id')->where('status', 'awaiting')
             ->where('employee_id', $salary->employee_id)->where('salary_month', PaymentRuns::month($salary->salary_month)->toDateString())
-            ->orderBy('id')->first();
-        if ($line) {
+            ->orderBy('id')->get();
+        foreach ($lines as $line) {
             DB::transaction(fn () => $this->link($line->id, Salary::lockForUpdate()->find($salary->id)));
         }
     }
@@ -489,6 +560,27 @@ class ReceiptSalaries
      | Reading
      * ------------------------------------------------------------------ */
 
+    /** Everything paid of a line's salary, by clients and the company. */
+    private const PAID_SQL = '(SELECT SUM(tp.amount) FROM salary_payments tp WHERE tp.salary_id = l.salary_id) as paid_total';
+
+    /** What is left of the guard's salary after a line, in words, or '' when the client paid all of it. */
+    public static function balanceText(object $line): string
+    {
+        if ($line->status !== 'paid' || $line->net_salary === null) {
+            return '';
+        }
+        $left = round((float) $line->net_salary - (float) $line->paid_total, 2);
+        $others = round((float) $line->paid_total - (float) $line->amount, 2);
+        if ($line->payment_status === 'approved' && abs($left) >= 0.005) {
+            return 'net is now ' . number_format((float) $line->net_salary, 2) . ': see Changed after payment';
+        }
+
+        return implode(', ', array_filter([
+            $others >= 0.005 ? number_format($others, 2) . ' paid by the company or another client' : '',
+            $left >= 0.005 ? 'balance ' . number_format($left, 2) . ' to pay through payroll' : '',
+        ]));
+    }
+
     /** The guards a receipt paid, for its page. */
     public function linesOf(int $receiptId): Collection
     {
@@ -496,7 +588,7 @@ class ReceiptSalaries
             ->leftJoin('employees', 'employees.id', '=', 'l.employee_id')
             ->leftJoin('salaries', 'salaries.id', '=', 'l.salary_id')
             ->where('l.receipt_id', $receiptId)->orderBy('l.shift')->orderBy('employees.name')
-            ->get(['l.*', 'employees.name', 'salaries.net_salary']);
+            ->get(['l.*', 'employees.name', 'salaries.net_salary', 'salaries.payment_status', DB::raw(self::PAID_SQL)]);
     }
 
     /** Salaries of a month paid with receipts, for the salary payments page. */
@@ -513,7 +605,7 @@ class ReceiptSalaries
             ->where('l.salary_month', $m->toDateString())
             ->when($fieldIds !== null, fn ($q) => $q->where(fn ($w) => $w->whereIn('salaries.field_id', $fieldIds ?: [0])->orWhereNull('l.salary_id')))
             ->orderBy('clients.business_name')->orderBy('employees.name')
-            ->get(['l.*', 'employees.name', 'salaries.net_salary', 'salaries.payment_type', 'fields.name as office',
+            ->get(['l.*', 'employees.name', 'salaries.net_salary', 'salaries.payment_status', DB::raw(self::PAID_SQL), 'salaries.payment_type', 'fields.name as office',
                 'clients.business_name', 'clients.name as client_contact', 'receipts.receipt_month', 'receipts.created_at as receipt_created']);
     }
 }

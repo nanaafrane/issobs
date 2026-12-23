@@ -79,7 +79,7 @@ class ReceiptPaySalaryTest extends TestCase
         $other = $this->salary($this->guard('day'), 900);
         $inv = $this->invoice(10000);
 
-        $this->actingAs($this->fm)->post(route('receipt.multi.store'), $this->form($inv, ["s$a" => null, "s$b" => '1.00'], ['cash_amount' => 7300]))
+        $this->actingAs($this->fm)->post(route('receipt.multi.store'), $this->form($inv, ["s$a" => null, "s$b" => '1200.00'], ['cash_amount' => 7300]))
             ->assertSessionHasNoErrors()->assertRedirect();
 
         $receipt = Receipt::latest('id')->first();
@@ -88,7 +88,7 @@ class ReceiptPaySalaryTest extends TestCase
         $this->assertSame('completed', DB::table('invoices')->where('id', $inv)->value('status'));
         $this->assertEquals(2700, (float) DB::table('receipt_allocations')->where('receipt_id', $receipt->id)->value('salary_amount'));
 
-        // Paid with the net (typed amounts are ignored for a generated salary), no payment run, no money out.
+        // Paid with the net (nothing typed: all of it), no payment run, no money out.
         foreach ([[$a, 1500], [$b, 1200]] as [$id, $net]) {
             $s = Salary::find($id);
             $this->assertSame('approved', $s->payment_status);
@@ -160,15 +160,16 @@ class ReceiptPaySalaryTest extends TestCase
         $receipt = Receipt::latest('id')->first();
         $this->assertDatabaseHas('receipt_salary_payments', ['receipt_id' => $receipt->id, 'employee_id' => $emp, 'salary_id' => null, 'status' => 'awaiting', 'amount' => 1300]);
 
-        // Generated later with a slightly different net (an earning): paid with the receipt, the difference shows.
+        // Generated later with a higher net (an earning): the client's part is paid, the balance waits for the pay list.
         $salary = Salary::create(['salary_month' => '2026-11-01', 'employee_id' => $emp, 'field_id' => $this->tema->id, 'client_id' => $this->client->id,
             'payment_type' => 'Cash', 'payment_status' => 'pending', 'net_salary' => 1350]);
         $salary->refresh();
-        $this->assertSame('approved', $salary->payment_status);
-        $this->assertSame($receipt->id, (int) $salary->paid_by_receipt_id);
+        $this->assertSame('pending', $salary->payment_status);
+        $this->assertNull($salary->paid_by_receipt_id);
+        $this->assertEquals(50, $salary->toPay());
         $this->assertDatabaseHas('receipt_salary_payments', ['receipt_id' => $receipt->id, 'salary_id' => $salary->id, 'status' => 'paid']);
-        $changed = PaymentRuns::changedAfterPayment('2026-11-01');
-        $this->assertEquals(50, $changed->firstWhere('id', $salary->id)->difference);
+        $this->assertTrue(PaymentRuns::changedAfterPayment('2026-11-01')->isEmpty());
+        $this->assertEquals(50, PaymentRuns::report('2026-11-01')['breakdown']['not_paid']);
     }
 
     public function test_voiding_or_editing_the_receipt_takes_the_salaries_back(): void

@@ -39,11 +39,11 @@
                             </div>
                         </div>
                         <p class="mb-1"><strong> CLIENT NAME :  {{ strtoupper($client->name) }}   {{ strtoupper($client->business_name) }} </strong> </p> <br>
-                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format($salariesClients->sum('net_salary'), 2) }} </strong> </h4> <br>
-                         <h6  class="card-title mb-3 text-white">TOTAL PENDING : GH&#x20B5;  {{ number_format($ClientSalariespending->sum('net_salary'), 2) }}   |   PENDING EMPLOYEES :  {{ $ClientSalariespending->count() }}  </h6> 
-                        <h6  class="card-title mb-3 text-white"> TOTAL APPROVED : GH&#x20B5; {{ number_format($ClientSalariesapproved->sum('net_salary'), 2) }} |   APPROVED EMPLOYEES :  {{ $ClientSalariesapproved->count() }} </h6> 
-                        <h6  class="card-title mb-3 text-white"> TOTAL HOLD : GH&#x20B5; {{ number_format($ClientSalarieshold->sum('net_salary'), 2) }}  |   HOLD EMPLOYEES :  {{ $ClientSalarieshold->count() }} </h6> <hr>
-                        <h6  class="card-title mb-3 text-white"> OVERALL TOTAL  : GH&#x20B5; {{ number_format($ClientSalariesAll->sum('net_salary'), 2) }} |   OVERALL EMPLOYEES :  {{ $ClientSalariesAll->count() }} </h6>
+                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($salariesClients), 2) }} </strong> </h4> <br>
+                         <h6  class="card-title mb-3 text-white">TOTAL PENDING : GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($ClientSalariespending), 2) }}   |   PENDING EMPLOYEES :  {{ $ClientSalariespending->count() }}  </h6> 
+                        <h6  class="card-title mb-3 text-white"> TOTAL APPROVED : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalariesapproved), 2) }} |   APPROVED EMPLOYEES :  {{ $ClientSalariesapproved->count() }} </h6> 
+                        <h6  class="card-title mb-3 text-white"> TOTAL HOLD : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalarieshold), 2) }}  |   HOLD EMPLOYEES :  {{ $ClientSalarieshold->count() }} </h6> <hr>
+                        <h6  class="card-title mb-3 text-white"> OVERALL TOTAL  : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalariesAll), 2) }} |   OVERALL EMPLOYEES :  {{ $ClientSalariesAll->count() }} </h6>
 
                     </div>
                 </div>
@@ -59,11 +59,11 @@
                                     class="rounded" />
                             </div>
                         </div>
-                        <h4 class="card-title mb-3 text-white"><strong> CASH : GH&#x20B5; {{ number_format($salariesClients->where('payment_type', 'Cash')->sum('net_salary') ,2) }}   |  {{ $salariesClients->where('payment_type', 'Cash')->count() }} </strong> </h4> <br>
-                        <h4 class="card-title mb-3 text-white"><strong> BANK : GH&#x20B5;  {{ number_format($salariesClients->where('payment_type', 'Bank')->sum('net_salary') ,2) }} |  {{ $salariesClients->where('payment_type', 'Bank')->count() }} </strong> </h4> <br>
+                        <h4 class="card-title mb-3 text-white"><strong> CASH : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($salariesClients->where('payment_type', 'Cash')), 2) }}   |  {{ $salariesClients->where('payment_type', 'Cash')->count() }} </strong> </h4> <br>
+                        <h4 class="card-title mb-3 text-white"><strong> BANK : GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($salariesClients->where('payment_type', 'Bank')), 2) }} |  {{ $salariesClients->where('payment_type', 'Bank')->count() }} </strong> </h4> <br>
                         <hr>
-                        <h6 class="card-title mb-3 text-white"><strong> CASH HOLD : GH&#x20B5; {{ number_format($ClientSalarieshold->where('payment_type', 'Cash')->sum('net_salary') ,2) }} | {{ $ClientSalarieshold->where('payment_type', 'Cash')->count() }} </strong> </h6> <br>
-                        <h6 class="card-title mb-3 text-white"><strong> BANK HOLD : GH&#x20B5; {{ number_format($ClientSalarieshold->where('payment_type', 'Bank')->sum('net_salary') ,2) }} | {{ $ClientSalarieshold->where('payment_type', 'Bank')->count() }} </strong> </h6> <br>
+                        <h6 class="card-title mb-3 text-white"><strong> CASH HOLD : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalarieshold->where('payment_type', 'Cash')), 2) }} | {{ $ClientSalarieshold->where('payment_type', 'Cash')->count() }} </strong> </h6> <br>
+                        <h6 class="card-title mb-3 text-white"><strong> BANK HOLD : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalarieshold->where('payment_type', 'Bank')), 2) }} | {{ $ClientSalarieshold->where('payment_type', 'Bank')->count() }} </strong> </h6> <br>
 
 
                     </div>
@@ -166,7 +166,7 @@
                                     <tbody class="table-border-bottom-0">
                                         @foreach($salariesClients as $key => $salary)
                                         <tr>
-                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ round((float) $salary->net_salary, 2) }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" data-list="{{ $payListMap[$salary->id] ?? '' }}" />@if(isset($payListMap[$salary->id]))<span class="badge rounded-pill ms-1" style="background:{{ $payListMap[$salary->id] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3' }}">{{ ucfirst($payListMap[$salary->id]) }}</span>@endif </td>
+                                            <td> <input class="checkBoxes form-check-input" type="checkbox" name="salary[]" value="{{ $salary->id }}" data-net="{{ $salary->toPay() }}" data-channel="{{ \App\Support\SalaryFunding::channelOf($salary) }}" data-status="{{ $salary->payment_status }}" data-list="{{ $payListMap[$salary->id] ?? '' }}" />@if(isset($payListMap[$salary->id]))<span class="badge rounded-pill ms-1" style="background:{{ $payListMap[$salary->id] === 'confirmed' ? '#dcfce7;color:#166534' : '#e0e7ff;color:#3730a3' }}">{{ ucfirst($payListMap[$salary->id]) }}</span>@endif </td>
                                             <td> {{ $key + 1 }} </td>
                                             <td data-order="{{ (int) $salary->pay_priority }}" data-search="pay-{{ ['normal', 'priority', 'urgent'][(int) $salary->pay_priority] ?? 'normal' }}"><x-pay-priority :level="$salary->pay_priority" :reason="$salary->pay_priority_reason" /></td>
                                             <td> {{ employee_no($salary->employee?->id) }} </td>
@@ -225,7 +225,7 @@
                                                     <td> {{$salary->other_deductions}} </td>                            
                                                     <td> {{$salary->gross_salary}} </td>                            
                                                     <td> {{$salary->total_deductions}} </td>                            
-                                                    <td> {{$salary->net_salary}} </td>  
+                                                    <td> {{ number_format($salary->toPay(), 2, '.', '') }}{!! \App\Support\SalaryBalance::note($salary) !!} </td>  
 
 
                                             <td>{{  $salary->user?->name }}</td>

@@ -17,7 +17,7 @@
             'level' => $lvl,
             'total' => $inLevel->count(),
             'unpaid' => $inLevel->where('payment_status', '!=', 'approved')->count(),
-            'unpaid_net' => $inLevel->where('payment_status', '!=', 'approved')->sum('net_salary'),
+            'unpaid_net' => \App\Support\SalaryBalance::sum($inLevel->where('payment_status', '!=', 'approved')),
             'held' => $held->where('pay_priority', $lvl)->count(),
         ];
     }
@@ -32,7 +32,7 @@
                 @if($pp[$key]['total'])
                     <button type="button" class="btn btn-sm btn-outline-{{ $color }} js-pay-chip" data-pay="pay-{{ $key }}" aria-pressed="false">
                         <i class="bx {{ $icon }}"></i> {{ $label }}: <strong>{{ $pp[$key]['total'] }}</strong> on hold / rejected
-                        (GH&#x20B5; {{ number_format($rows->where('pay_priority', $pp[$key]['level'])->sum('net_salary'), 2) }})
+                        (GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($rows->where('pay_priority', $pp[$key]['level'])), 2) }})
                     </button>
                 @endif
             @endforeach

@@ -42,6 +42,9 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         /** client_id => category name for the month (latest row, shared rule). Loaded once. */
         private ?array $categoryByClient = null;
 
+        /** salary id => what clients paid of it with receipts. Loaded once. */
+        private ?array $clientPaid = null;
+
         /** client_id => ['status' => month invoice status, 'record' => last 6 months]. Loaded once. */
         private ?array $paymentsByClient = null;
 
@@ -86,6 +89,11 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         // Same rule as the category page and payroll master: the client's latest category that month.
         $this->categoryByClient ??= \App\Support\CategoryPayroll::latestCategorySub($this->month)->pluck('name', 'client_id')->all();
 
+        // The bank pays the net less what clients paid the guard with receipts.
+        $this->clientPaid ??= \App\Support\SalaryBalance::clientPaid(Salary::where('bank_id', $this->bank_id)->where('payment_type', 'Bank')
+            ->whereBetween('salary_month', \App\Support\PayrollMonth::span($this->month))->pluck('id'));
+        $salary->clientPart = $this->clientPaid[(int) $salary->id] ?? ['amount' => 0.0, 'receipts' => []];
+
         return [
              ++$this->rowNumber,
             employee_prefix() . " ". $salary->employee_id,
@@ -100,11 +108,13 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
             $salary->paymentInfo?->branch_code,
             $salary->branch,
             $salary->account_number,                            
-            $salary->net_salary,
+            $salary->toPay(),
             // Kept after NET so NET stays in column N (the total formula below uses it).
             $salary->pay_priority ? \App\Support\PayPriority::LABELS[(int) $salary->pay_priority] : '',
             // P, Q, R: has the client paid its invoice for this month, and when?
             ...$this->invoiceColumns($salary->client_id),
+            // S: why NET is less than the payslip.
+            \App\Support\SalaryBalance::text($salary),
         ];
     }
 
@@ -159,7 +169,8 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         'PAY PRIORITY',
         'CLIENT INVOICE',
         'INVOICE PAID / DUE',
-        'CLIENT PAYMENT RECORD'],
+        'CLIENT PAYMENT RECORD',
+        'CLIENT PAID PART'],
 
         ];
     
@@ -267,7 +278,7 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
                             $sheet->getStyle('P' . $row)->getFont()->setBold(true)->getColor()->setARGB($invColor);
                         }
                     }
-                    foreach (['P' => 14, 'Q' => 48, 'R' => 60] as $col => $width) {
+                    foreach (['P' => 14, 'Q' => 48, 'R' => 60, 'S' => 48] as $col => $width) {
                         $sheet->getColumnDimension($col)->setWidth($width);
                     }
                 }

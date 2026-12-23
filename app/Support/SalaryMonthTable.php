@@ -34,6 +34,7 @@ class SalaryMonthTable
     public static function build(Collection $salaries, bool $bank, Collection $categories, array $clientPayments): array
     {
         $payList = PayList::statusMap($salaries);
+        SalaryBalance::load($salaries);   // the amount shown and paid is the net less what clients paid with receipts
         // Unapproved and waiting again: the note shows in the STATUS column.
         $unapproved = SalaryUnapproval::latest($salaries->where('payment_status', 'pending')->pluck('id'));
         $shiftInfo = SalaryShifts::forSalaries($salaries);
@@ -73,7 +74,7 @@ class SalaryMonthTable
                 12 => $inv ? $invOrder[$inv['status']['status']] + ($inv['status']['overdue'] ? 1 : 0) : 9,
             ];
             $tail = [
-                'net' => number_format((float) $s->net_salary, 2),
+                'net' => number_format($s->toPay(), 2),
                 'by' => (string) $s->user?->name,
                 'updated' => $s->updated_at?->format('F l d, Y, H:i A'),
                 'updatedBy' => (string) $s->user1?->name,
@@ -87,7 +88,7 @@ class SalaryMonthTable
                 $i = 17;
             }
             $text[$i] = $tail['net'];
-            $order[$i] = round((float) $s->net_salary, 2);
+            $order[$i] = $s->toPay();
             $text[$i + 1] = $tail['by'];
             $text[$i + 2] = (string) $tail['updated'];
             $order[$i + 2] = $s->updated_at?->timestamp ?? 0;
@@ -100,7 +101,7 @@ class SalaryMonthTable
                 'text' => $text,
                 'order' => $order,
                 'meta' => [
-                    'net' => round((float) $s->net_salary, 2),
+                    'net' => $s->toPay(),
                     'channel' => SalaryFunding::channelOf($s),
                     'status' => (string) $s->payment_status,
                     'list' => $payList[$s->id] ?? '',
@@ -139,9 +140,9 @@ class SalaryMonthTable
                 $out[] = e($s->paymentInfo?->branch_code);
                 $out[] = e(strtoupper((string) $s->branch));
                 $out[] = e($s->account_number);
-                $out[] = number_format((float) $s->net_salary, 2);
+                $out[] = number_format($s->toPay(), 2) . SalaryBalance::note($s);
             } else {
-                $out[] = 'GH&#x20B5; ' . number_format((float) $s->net_salary, 2);
+                $out[] = 'GH&#x20B5; ' . number_format($s->toPay(), 2) . SalaryBalance::note($s);
             }
             $out[] = e($s->user?->name);
             $out[] = e($s->updated_at?->format('F l d, Y, H:i A'));
@@ -165,6 +166,6 @@ class SalaryMonthTable
             array_push($h, 'BRANCH CODE', 'BRANCH', 'ACCOUNT NUMBER');
         }
 
-        return array_merge($h, ['NET SALARY', 'CREATED BY', 'UPDATED', 'UPDATED BY', 'PERIOD']);
+        return array_merge($h, ['NET SALARY', 'CREATED BY', 'UPDATED', 'UPDATED BY', 'PERIOD', 'CLIENT PAID PART']);
     }
 }

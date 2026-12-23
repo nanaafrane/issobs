@@ -867,6 +867,10 @@ class SalaryController extends Controller
                     . ($deletable->isNotEmpty() ? '. The others were left untouched.' : ''));
             }
 
+            if ($part = \App\Support\SalaryBalance::clientPaid($salaryIds)) {
+                return back()->with('error', self::clientPartProblem($part));
+            }
+
             DB::transaction(function () use ($salaryIds) {
                 Salary::whereIn('id', $salaryIds)->delete();
             });
@@ -1025,7 +1029,9 @@ class SalaryController extends Controller
             $list = \App\Support\ServerTable::sort($request, \App\Support\ServerTable::filter($request, $rows));
             $name = \Illuminate\Support\Str::slug($title) . '.csv';
 
-            return response()->streamDownload(function () use ($list, $cells, $bank) {
+            $byId = $salaries->keyBy('id');
+
+            return response()->streamDownload(function () use ($list, $cells, $bank, $byId) {
                 $out = fopen('php://output', 'w');
                 fwrite($out, "\xEF\xBB\xBF");   // Excel reads it as UTF-8
                 fputcsv($out, \App\Support\SalaryMonthTable::headings($bank));
@@ -1034,6 +1040,8 @@ class SalaryController extends Controller
                     $c = $cells($row, ++$n);
                     array_shift($c);   // the tick box
                     array_pop($c);     // the actions menu
+                    $c[$bank ? 16 : 13] = $row['text'][$bank ? 17 : 14];   // the amount alone; what a client paid goes last
+                    $c[] = e(\App\Support\SalaryBalance::text($byId[$row['id']]));
                     fputcsv($out, array_map(fn ($v) => \App\Support\ServerTable::text($v), $c));
                 }
                 fclose($out);
@@ -1055,6 +1063,7 @@ class SalaryController extends Controller
         $BankSalaries = Salary::with('employee')->whereBetween('salary_month', PayrollMonth::span($month))->whereIn('payment_status', ['hold','rejected'])->where('payment_type', 'Bank')->where('bank_id', $bank_id)->get()
             ->sortBy([['pay_priority', 'desc'], fn ($a, $b) => strcmp((string) $a->employee?->name, (string) $b->employee?->name)])->values(); // payment priority first
         // dd( $BankSalaries); 
+        \App\Support\SalaryBalance::load($BankSalaries);
         return view('salaries.holdbankmonth', compact('BankSalaries', 'bank', 'month'));
     }
 
@@ -1099,6 +1108,7 @@ class SalaryController extends Controller
         $HoldSalaries = Salary::with('employee')->whereBetween('salary_month', PayrollMonth::span($month))->whereIn('payment_status', ['hold','rejected'])->where('payment_type', 'Cash')->where('field_id', $field_id)->get()
             ->sortBy([['pay_priority', 'desc'], fn ($a, $b) => strcmp((string) $a->employee?->name, (string) $b->employee?->name)])->values(); // payment priority first
         // dd($CashSalaries);
+        \App\Support\SalaryBalance::load($HoldSalaries);
         return view('salaries.holdcashmonth', compact('HoldSalaries', 'field', 'month'));
 
     }
@@ -1271,6 +1281,7 @@ class SalaryController extends Controller
             ->sortBy([['pay_priority', 'desc'], fn ($a, $b) => strcmp((string) $a->employee?->name, (string) $b->employee?->name)])->values(); // payment priority first
 
         // dd($salariesClients, $ClientSalarieshold, $ClientSalariesapproved, $ClientSalariespending, $ClientSalariesAll);
+        \App\Support\SalaryBalance::load($salariesClients);
         return view('salaries.clientmonth', compact('ClientSalarieshold','ClientSalariesapproved','ClientSalariespending','ClientSalariesAll','salariesClients', 'client', 'month'));
     }
 
@@ -1290,6 +1301,7 @@ class SalaryController extends Controller
         $ClientSalariesHoldAll = Salary::with('employee')->whereBetween('salary_month', PayrollMonth::span($month))->whereIn('payment_status', ['hold','rejected'])->where('client_id', $client_id)->get()
             ->sortBy([['pay_priority', 'desc'], fn ($a, $b) => strcmp((string) $a->employee?->name, (string) $b->employee?->name)])->values(); // payment priority first
        
+        \App\Support\SalaryBalance::load($ClientSalariesHoldAll);
         return view('salaries.clientholdmonth', compact('ClientSalarieshold','ClientSalariesrejected','ClientSalariesHoldAll', 'client', 'month'));
     }
 
@@ -1703,6 +1715,15 @@ class SalaryController extends Controller
         // $salary->delete();
     }
 
+    /** Why salaries a client paid part of cannot be deleted. */
+    private static function clientPartProblem(array $part): string
+    {
+        $names = Salary::with('employee')->whereIn('id', array_keys($part))->get()
+            ->map(fn ($s) => ($s->employee?->name ?? 'Unknown') . ' (' . implode(', ', array_map(fn ($id) => receipt_no($id), $part[$s->id]['receipts'])) . ')');
+
+        return 'Nothing was deleted. A client paid part of these salaries, so take them off the receipt first: ' . $names->implode(', ') . '.';
+    }
+
     public function deleteMultiple(StoreSalaryRequest $request)
     {
 
@@ -1722,6 +1743,11 @@ class SalaryController extends Controller
             }
             // A paid (approved) salary is history: it is never deleted, by anyone.
             $paid = Salary::with('employee')->whereIn('id', $salaryIds)->where('payment_status', 'approved')->get();
+            // Nor one a client paid part of: it would leave the receipt paying nobody.
+            $part = \App\Support\SalaryBalance::clientPaid(array_diff(array_map('intval', $salaryIds), $paid->pluck('id')->all()));
+            if ($part) {
+                return back()->with('error', self::clientPartProblem($part));
+            }
             $deletable = array_values(array_diff(array_map('intval', $salaryIds), $paid->pluck('id')->all()));
             \App\Support\PayList::drop($deletable);
             foreach (Salary::whereIn('id', $deletable)->get() as $salary) {

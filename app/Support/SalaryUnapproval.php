@@ -89,12 +89,13 @@ class SalaryUnapproval
         if (! $salary || $salary->payment_status !== 'approved') {
             return null;
         }
-        if ($salary->paid_by_receipt_id) {
+        // What the company paid. A part a client paid with a receipt stays, and only the balance is pending again.
+        $payments = DB::table('salary_payments')->where('salary_id', $id)->whereNull('receipt_id')->get();
+        if ($salary->paid_by_receipt_id && $payments->isEmpty()) {
             // The client paid him (pay salary with a receipt): changed from the receipt, not here.
             throw ValidationException::withMessages(['salary' => 'paid with receipt ' . receipt_no($salary->paid_by_receipt_id)
                 . ' (the client paid him). Edit that receipt, or untick him under Pay salary on it.']);
         }
-        $payments = DB::table('salary_payments')->where('salary_id', $id)->get();
         $closed = DB::table('payment_runs')->whereIn('id', $payments->pluck('payment_run_id')->all() ?: [0])->where('status', 'closed')->pluck('id')->all();
 
         PaymentRuns::removeSalaryPayment($id, 'Salary of ' . $name . ' unapproved: ' . $note);
@@ -121,6 +122,7 @@ class SalaryUnapproval
 
         $salary->payment_status = 'pending';
         $salary->approval_date = null;
+        $salary->paid_by_receipt_id = null;
         $salary->user_id2 = Auth::id();
         $salary->save();
 

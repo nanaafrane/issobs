@@ -39,9 +39,9 @@
                             </div>
                         </div>
                         <p class="mb-1"><strong> CLIENT HOLD NAME :  {{ strtoupper($client->name) }}   {{ strtoupper($client->business_name) }} </strong> </p> <br>
-                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format($ClientSalarieshold->sum('net_salary'), 2) }} </strong> </h4> <br>
-                         <h6  class="card-title mb-3 text-white">TOTAL REJECTED : GH&#x20B5;  {{ number_format($ClientSalariesrejected->sum('net_salary'), 2) }}   |   REJECTED EMPLOYEES :  {{ $ClientSalariesrejected->count() }}  </h6> 
-                        <h6  class="card-title mb-3 text-white"> TOTAL  : GH&#x20B5; {{ number_format($ClientSalariesHoldAll->sum('net_salary'), 2) }} |   EMPLOYEES :  {{ $ClientSalariesHoldAll->count() }} </h6> 
+                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($ClientSalarieshold), 2) }} </strong> </h4> <br>
+                         <h6  class="card-title mb-3 text-white">TOTAL REJECTED : GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($ClientSalariesrejected), 2) }}   |   REJECTED EMPLOYEES :  {{ $ClientSalariesrejected->count() }}  </h6> 
+                        <h6  class="card-title mb-3 text-white"> TOTAL  : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalariesHoldAll), 2) }} |   EMPLOYEES :  {{ $ClientSalariesHoldAll->count() }} </h6> 
 
                     </div>
                 </div>
@@ -59,8 +59,8 @@
                             </div>
                         </div>
 
-                        <h4 class="card-title mb-3 text-white"><strong> CASH HOLD : GH&#x20B5; {{ number_format($ClientSalarieshold->where('payment_type', 'Cash')->sum('net_salary') ,2) }}  </strong> </h6> <br>
-                        <h4 class="card-title mb-3 text-white"><strong> BANK HOLD : GH&#x20B5; {{ number_format($ClientSalarieshold->where('payment_type', 'Bank')->sum('net_salary') ,2) }}  </strong> </h6> <br>
+                        <h4 class="card-title mb-3 text-white"><strong> CASH HOLD : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalarieshold->where('payment_type', 'Cash')), 2) }}  </strong> </h6> <br>
+                        <h4 class="card-title mb-3 text-white"><strong> BANK HOLD : GH&#x20B5; {{ number_format(\App\Support\SalaryBalance::sum($ClientSalarieshold->where('payment_type', 'Bank')), 2) }}  </strong> </h6> <br>
 
 
                     </div>
@@ -184,7 +184,7 @@
                                                     <td> {{ $salary->client?->name }} {{ $salary->client?->business_name }}</td>
                                                     <td> {{ $salary->location }} </td>
                                                     <td> {{ $salary->client?->invoices()->whereBetween('invoice_month', \App\Support\PayrollMonth::span($month))->pluck('status') }} </td>
-                                                    <td>  {{ number_format( $salary->net_salary,2) }} </td>  
+                                                    <td>  {{ number_format($salary->toPay(), 2) }}{!! \App\Support\SalaryBalance::note($salary) !!} </td>  
                                                     <td> {{$salary->employee?->ssnit_number}}</td>
                                                     <td> {{$salary->employee?->tin_number}}</td>
                                                     <td> {{$salary->payment_type}}</td>

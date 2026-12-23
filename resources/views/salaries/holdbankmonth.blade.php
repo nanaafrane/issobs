@@ -38,7 +38,7 @@
                             </div>
                         </div>
                         <p class="mb-1"><strong> HOLD BANK NAME :  {{ strtoupper($bank->name) }}  </strong> </p> <br>
-                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format($BankSalaries->sum('net_salary'), 2) }} </strong> </h4> 
+                        <h4 class="card-title mb-3 text-white"><strong> GH&#x20B5;  {{ number_format(\App\Support\SalaryBalance::sum($BankSalaries), 2) }} </strong> </h4> 
                         <h6 class="card-title mb-3 text-white"> TOTAL HOLD EMPLOYEES : GH&#x20B5; {{ $BankSalaries->count() }}  </h6>
 
                     </div>
@@ -124,7 +124,7 @@
                                             <td> {{ $salary->paymentInfo?->branch_code }} </td>
                                             <td> {{ strtoupper($salary->branch)}} </td>
                                             <td> {{ $salary->account_number }} </td>
-                                            <td> {{ number_format($salary->net_salary, 2) }} </td>
+                                            <td> {{ number_format($salary->toPay(), 2) }}{!! \App\Support\SalaryBalance::note($salary) !!} </td>
                                             <td> {{  $salary->user?->name }} </td>
                                             <td> {{$salary->updated_at->format('F l d, Y, H:i A')}} </td>
                                             <td> {{ $salary->user1?->name }} </td>
