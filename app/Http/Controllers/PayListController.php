@@ -186,8 +186,12 @@ class PayListController extends Controller
         switch ($data['act']) {
             case 'confirm':
                 $n = PayList::confirm($run, $ids);
+                $done = back();
+                if ($noNet = PayList::withoutNet($ids)) {
+                    $done->with($n ? 'warning' : 'error', 'Not confirmed: ' . implode(', ', $noNet) . ' (' . PayList::NO_NET . ').');
+                }
 
-                return back()->with('success', $n . ' confirmed. Tick them (Confirmed) and press Approve to pay them.');
+                return $n || ! $noNet ? $done->with('success', $n . ' confirmed. Tick them (Confirmed) and press Approve to pay them.') : $done;
             case 'approve':
                 $r = PayList::approve($run, $ids, $data['reason'] ?? null);
                 if ($r['problem']) {
@@ -196,6 +200,10 @@ class PayListController extends Controller
                 $msg = $r['approved'] . ' approved and paid in ' . PaymentRuns::label($run) . ' (GH₵ ' . number_format($r['amount'], 2) . ').';
                 if ($r['changed']) {
                     $msg .= ' Changed since confirmed, so back to Saved: ' . implode(', ', $r['changed']) . '.';
+                }
+
+                if ($noNet = PayList::withoutNet($ids)) {
+                    $msg .= ' Not approved: ' . implode(', ', $noNet) . ' (' . PayList::NO_NET . ').';
                 }
 
                 return back()->with($r['approved'] ? 'success' : 'error', $msg);
@@ -220,7 +228,8 @@ class PayListController extends Controller
                     return back()->with('error', implode(' ', $r['problems']));
                 }
 
-                return back()->with('success', $r['saved'] . ' added back to the pay list.');
+                return back()->with($r['saved'] ? 'success' : 'error', $r['saved'] . ' added back to the pay list.'
+                    . ($r['skipped'] ? ' Skipped: ' . implode(', ', $r['skipped']) . '.' : ''));
         }
     }
 }

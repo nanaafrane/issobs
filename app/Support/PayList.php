@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\DB;
  *  A payment closed with guards still on its list: move() takes them to the month's open
  *  payment of their channel, as Saved, so they are confirmed again against the new funds.
  *  A guard a client paid part of (receipt) is listed and paid for the balance: Salary::toPay().
+ *  A salary whose net was never worked out (blank) cannot be saved, confirmed or approved: he
+ *  would be marked paid with 0.00. A net worked out as 0.00 is not blank.
  *  Beyond the funds: blocked; a payroll approver (payroll.approve_ho) can go on with a reason.
  */
 class PayList
@@ -40,6 +42,16 @@ class PayList
     {
         // Confirm a pay list, go on beyond the funds: payroll's head-office approver.
         return (bool) $user?->canDo('payroll.approve_ho');
+    }
+
+    /** Why a guard is skipped when his net pay is still blank. */
+    public const NO_NET = 'net pay not worked out yet: use Upload salaries, or press Update on his salary';
+
+    /** Names of these salaries whose net pay is still blank and that are not paid yet. */
+    public static function withoutNet(array $salaryIds): array
+    {
+        return Salary::with('employee')->whereIn('id', $salaryIds ?: [0])->where('payment_status', 'pending')->whereNull('net_salary')->get()
+            ->map(fn ($s) => $s->employee?->name ?? 'Salary ' . $s->id)->all();
     }
 
     /** [salary_id => saved | confirmed] for salaries on a list now. */
@@ -89,6 +101,11 @@ class PayList
         $todo = $salaries->filter(function ($s) use ($onList, &$out) {
             if ($s->payment_status !== 'pending' || in_array($s->id, $onList)) {
                 $out['skipped'][] = ($s->employee?->name ?? 'Salary ' . $s->id) . ($s->payment_status !== 'pending' ? ' (' . $s->payment_status . ')' : ' (already on the list)');
+
+                return false;
+            }
+            if ($s->net_salary === null) {
+                $out['skipped'][] = ($s->employee?->name ?? 'Salary ' . $s->id) . ' (' . self::NO_NET . ')';
 
                 return false;
             }
@@ -187,7 +204,7 @@ class PayList
         $n = 0;
         foreach (DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('salary_id', $ids ?: [0])->where('status', 'saved')->get() as $row) {
             $s = Salary::find($row->salary_id);
-            if (! $s || $s->payment_status !== 'pending') {
+            if (! $s || $s->payment_status !== 'pending' || $s->net_salary === null) {
                 continue;
             }
             DB::table('salary_pay_list')->where('id', $row->id)->update([
@@ -214,7 +231,7 @@ class PayList
         $ok = collect();
         foreach ($rows as $row) {
             $s = $salaries->get($row->salary_id);
-            if (! $s || $s->payment_status !== 'pending') {
+            if (! $s || $s->payment_status !== 'pending' || $s->net_salary === null) {
                 continue;
             }
             if (abs($s->toPay() - round((float) $row->net_at_confirm, 2)) > 0.004) {

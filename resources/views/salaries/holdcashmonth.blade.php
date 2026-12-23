@@ -65,7 +65,9 @@
 
                                 <div class="form-check form-check-inline">
                                     
-                                    <button class="btn btn-success" data-action="hold" onclick="document.getElementById('salary_action_type').value='hold'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('Move to Main') }}</button>                   
+                                    @if(Auth::user()->canDo('payroll.pay'))
+                                    <button class="btn btn-success" data-action="main" onclick="document.getElementById('salary_action_type').value='main'; return confirm('Kindly Confirm?')" type="submit"> <i class="icon-base bx bx-recycle"> </i> {{ __('Move to Main') }}</button>                   
+                                    @endif
                             
                                 </div>
                 

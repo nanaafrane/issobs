@@ -99,6 +99,9 @@ class SalaryReplacement
                 || DB::table('salary_payments')->where('salary_id', $inId)->whereNotNull('payment_run_id')->exists()) {
                 throw ValidationException::withMessages(['in_salary' => 'The guard to put in must be pending and unpaid for ' . $m->format('F Y') . '.']);
             }
+            if ($in->net_salary === null) {
+                throw ValidationException::withMessages(['in_salary' => ($in->employee?->name ?? 'The guard to put in') . ': ' . PayList::NO_NET . '.']);
+            }
             if (SalaryFunding::channelOf($in) !== SalaryFunding::channelOf($out)) {
                 throw ValidationException::withMessages(['in_salary' => 'Both guards must be paid the same way: '
                     . (SalaryFunding::CHANNELS[SalaryFunding::channelOf($out)]) . ' here.']);

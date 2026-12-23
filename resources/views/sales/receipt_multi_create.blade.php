@@ -712,7 +712,7 @@
 
         // ---- Pay salary: guards of the client for the month (App\Services\Receipts\ReceiptSalaries) ----
         const psUrl = {!! json_encode(route('receipt.salaries.guards')) !!};
-        const psClient = {{ (int) $client->id }};
+        const psClient = {{ (int) $client?->id }};   // 0 until a client is chosen
         const psReceipt = {{ $editing ? (int) $editing->id : 'null' }};
         // After a validation error: what was ticked and typed.
         let psOld = {!! json_encode(session()->hasOldInput() ? ['pick' => (array) old('pay_salary.pick', []), 'amount' => (array) old('pay_salary.amount', [])] : null) !!};

@@ -1829,6 +1829,10 @@ class SalaryController extends Controller
             }
         elseif ($action === 'main')
             {
+                // Releasing a hold changes what is paid, like holding: payroll.pay.
+                if (! $isFinanceManager) {
+                    return back()->with('error', 'You need "Pay out" (Payroll) to move salaries from hold to main.');
+                }
                         // return "you are moving from hold to main";
                     $salaries = Salary::findOrFail($salaryIds);
                     foreach ($salaries as $salary) 

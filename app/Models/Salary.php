@@ -111,6 +111,17 @@ class Salary extends Model
             }
         });
 
+        // Net worked out for the first time: a receipt line that waited for it is paid now.
+        static::updated(function (self $salary) {
+            if ($salary->net_salary !== null && $salary->wasChanged('net_salary') && $salary->getOriginal('net_salary') === null) {
+                try {
+                    app(\App\Services\Receipts\ReceiptSalaries::class)->linkSalary($salary);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Pay salary with receipt: salary ' . $salary->id . ' not linked: ' . $e->getMessage());
+                }
+            }
+        });
+
         // Net lowered to (or below) what others already paid: nothing is left for the pay list.
         static::updated(function (self $salary) {
             if ($salary->payment_status === 'pending' && $salary->wasChanged(['net_salary', 'payment_status'])) {

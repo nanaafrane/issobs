@@ -29,7 +29,8 @@ use Illuminate\Validation\ValidationException;
  *     already has the month's earnings and deductions on it). When the client paid only its own
  *     part (the guard also worked at another location), the cashier types that part.
  *   - salary not generated yet: "awaiting"; the cashier types what the client paid. When the
- *     month's salaries are generated the line is linked to the salary (linkAwaiting()).
+ *     month's salaries are generated and his net is worked out, the line is linked to the
+ *     salary (linkAwaiting(), linkSalary()). A generated salary with a blank net is the same.
  *   - salary already paid (approved), paid with another receipt, or rejected: shown, not pickable.
  *
  * Paid in part: the salary stays pending (or on hold) and only the balance is left to pay, by the
@@ -143,6 +144,9 @@ class ReceiptSalaries
         $onList = DB::table('salary_pay_list')->whereIn('salary_id', $salaries->pluck('id')->all() ?: [0])->whereIn('status', PayList::LIVE)->pluck('salary_id')->flip();
         $paidIn = $this->paidIn($salaries->where('payment_status', 'approved')->whereNull('paid_by_receipt_id')->pluck('id')->all());
 
+        // Net not worked out yet: as if not generated, the cashier types what the client paid and the line waits.
+        $salaries = $salaries->reject(fn ($s) => $s->net_salary === null && in_array($s->payment_status, ['pending', 'hold'], true));
+
         $rows = collect();
         $withSalary = [];
         foreach ($salaries as $s) {
@@ -203,7 +207,7 @@ class ReceiptSalaries
                 'net' => null,
                 'status' => null,
                 'state' => $other ? 'other_receipt' : ($line ? 'mine' : 'awaiting'),
-                'note' => $other ? 'Awaiting salary on receipt ' . receipt_no($other->receipt_id) : 'Salary not generated yet: type what the client paid.'
+                'note' => $other ? 'Awaiting salary on receipt ' . receipt_no($other->receipt_id) : 'Net salary not worked out yet: type what the client paid.'
                     . ($others->isNotEmpty() ? ' Another client paid him ' . number_format((float) $others->sum('amount'), 2) . ' on ' . $others->map(fn ($o) => receipt_no($o->receipt_id))->implode(', ') . '.' : ''),
                 'amount' => $line ? round((float) $line->amount, 2) : null,
                 'max' => null,
@@ -384,6 +388,9 @@ class ReceiptSalaries
      */
     private function link(int $lineId, Salary $salary): void
     {
+        if ($salary->net_salary === null) {
+            return;   // his net is not worked out yet: keep waiting, or a part payment would pass for all of it
+        }
         $line = DB::table('receipt_salary_payments')->find($lineId);
         if ($salary->payment_status === 'approved' || $salary->paid_by_receipt_id) {
             // Paid already (the line was waiting and the salary was paid another way): flagged.

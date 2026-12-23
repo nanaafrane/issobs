@@ -128,7 +128,7 @@ class SalaryBalance
     {
         PayList::drop([$salary->id]);   // it was saved there with another amount
         $salary->others = null;
-        if (self::left($salary) < 0.005) {
+        if ($salary->net_salary !== null && self::left($salary) < 0.005) {   // blank net: nobody knows yet what is left
             $salary->payment_status = 'approved';
             $salary->approval_date = now();
             $salary->user_id2 = Auth::id() ?? $salary->user_id2;
@@ -153,6 +153,9 @@ class SalaryBalance
     /** A pending salary whose net went down to what others already paid: nothing is left, it is paid. */
     public static function settleIfCovered(Salary $salary): void
     {
+        if ($salary->net_salary === null) {
+            return;
+        }
         $last = DB::table('salary_payments')->where('salary_id', $salary->id)->whereNull('payment_run_id')->orderByDesc('id')->first(['receipt_id']);
         if ($last && self::left($salary) < 0.005) {
             self::recorded($salary, $last->receipt_id ? (int) $last->receipt_id : null);
