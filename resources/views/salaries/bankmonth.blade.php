@@ -78,7 +78,10 @@
                             <button class="btn btn-outline-primary ms-1" data-action="budget" onclick="document.getElementById('action_type').value='budget';" type="submit" title="Choose guards before funding, to know how much to fund. No funds needed; nothing is reserved or paid."> <i class="icon-base bx bx-calculator"> </i> <span>Save to budget</span></button>
                                  @endif
                                  @include('salaries._unapprove', ['actionField' => 'action_type'])
-                                <a href="/exportBank/{{ $month }}/{{ $bank->id }}" class="btn btn-dark m-4" > <i class="icon-base bx bx-bxs-file-plus"> </i> {{ __(' Excel Bank Download') }}</a>                   
+                                @if(Auth::user()->canDo('payroll.print'))
+                                {{-- The guards the table lists now: the script adds its search and filters. --}}
+                                <a href="{{ route('salaries.bankMonthData', [$bank->id, \Carbon\Carbon::parse($month)->format('Y-m-d'), 'export' => 'bank']) }}" id="bankFile" class="btn btn-dark m-4" title="The Excel file for the bank, of the guards that match the search and filters"> <i class="icon-base bx bx-spreadsheet"> </i> Salary file for this bank</a>
+                                @endif
                             </div>
 
                             
@@ -148,6 +151,12 @@
         // Server-side: the server searches, sorts and sends one page at a time (SalaryMonthTable).
         // Ticks are kept across pages and searches (salaries._kept_ticks).
         var salaryDataUrl = @json(route('salaries.bankMonthData', [$bank->id, \Carbon\Carbon::parse($month)->format('Y-m-d')]));
+        // Every guard that matches the search and filters: 'csv' (this table) or 'bank' (the bank's salary file).
+        function downloadList(kind) {
+            var p = $.extend({}, salaryTable.ajax.params(), { export: kind, start: 0, length: -1 });
+            window.location.href = salaryDataUrl + '?' + $.param(p);
+        }
+        $('#bankFile').on('click', function (e) { e.preventDefault(); downloadList('bank'); });
         var salaryTable = new DataTable('#myTable', {
             serverSide: true,
             processing: true,
@@ -169,10 +178,7 @@
                     b.type = 'button'; b.className = 'btn btn-sm btn-outline-secondary ms-2';
                     b.innerHTML = '<i class="icon-base bx bx-download"></i> Excel (all matching)';
                     b.title = 'Every guard that matches the search and filters, as a CSV for Excel';
-                    b.addEventListener('click', function () {
-                        var p = $.extend({}, salaryTable.ajax.params(), { export: 'csv', start: 0, length: -1 });
-                        window.location.href = salaryDataUrl + '?' + $.param(p);
-                    });
+                    b.addEventListener('click', function () { downloadList('csv'); });
                     return b;
                 }]
             }

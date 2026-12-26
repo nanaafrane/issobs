@@ -35,15 +35,18 @@ class SalaryPaymentPeopleExport implements FromArray, WithTitle, WithEvents, Wit
             [$this->heading],
             [($this->scope !== '' ? $this->scope . ' · ' : '') . 'downloaded ' . now()->format('d M Y H:i')],
             [''],   // a blank row (an empty array would be dropped)
-            ['ID', 'Name', 'Type', 'Status', 'Client', 'Shift', 'Office', 'Bank / MoMo', $this->labels['base'], $this->labels['paid'], $this->labels['left']],
+            ['#', 'ID', 'Name', 'Role', 'Type', 'Status', 'Client', 'Category', 'Shift', 'Office', 'Bank / MoMo', $this->labels['base'], $this->labels['paid'], $this->labels['left']],
         ];
-        foreach ($this->people as $p) {
+        foreach ($this->people->values() as $i => $p) {
             $out[] = [
+                $i + 1,
                 $p->employee_id,
                 $p->name ?? 'Unknown',
+                $p->role,
                 self::ROWS[$p->row] ?? $p->row,
                 $p->row === 'hold' ? $p->status : null,
                 $p->client,
+                $p->category,
                 $p->shift,
                 $p->office,
                 $p->channel === 'bank' ? ($p->bank_name ?: 'Bank not set') : 'MoMo',
@@ -53,18 +56,18 @@ class SalaryPaymentPeopleExport implements FromArray, WithTitle, WithEvents, Wit
             ];
         }
         $count = fn ($k) => $this->people->filter(fn ($p) => abs((float) $p->{$k}) >= 0.005)->count();
-        $out[] = ['Total', $this->people->count() . ' staff', null, null, null, null, null, null,
+        $out[] = ['Total', $this->people->count() . ' staff', null, null, null, null, null, null, null, null, null,
             round($this->people->sum(fn ($p) => (float) $p->base), 2),
             round($this->people->sum(fn ($p) => (float) $p->paid_amt), 2),
             round($this->people->sum(fn ($p) => (float) $p->left), 2)];
-        $out[] = ['Staff', null, null, null, null, null, null, null, $this->people->count(), $count('paid_amt'), $count('left')];
+        $out[] = ['Staff', null, null, null, null, null, null, null, null, null, null, $this->people->count(), $count('paid_amt'), $count('left')];
 
         return $out;
     }
 
     public function columnFormats(): array
     {
-        return ['I' => '#,##0.00', 'J' => '#,##0.00', 'K' => '#,##0.00'];
+        return ['L' => '#,##0.00', 'M' => '#,##0.00', 'N' => '#,##0.00'];
     }
 
     public function registerEvents(): array
@@ -74,12 +77,12 @@ class SalaryPaymentPeopleExport implements FromArray, WithTitle, WithEvents, Wit
                 $sheet = $e->sheet->getDelegate();
                 $total = self::HEAD_ROW + $this->people->count() + 1;
                 $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
-                $sheet->getStyle('A' . self::HEAD_ROW . ':K' . self::HEAD_ROW)->getFont()->setBold(true);
-                $sheet->getStyle('A' . $total . ':K' . ($total + 1))->getFont()->setBold(true);
-                $sheet->getStyle('I' . ($total + 1) . ':K' . ($total + 1))->getNumberFormat()->setFormatCode('0');
+                $sheet->getStyle('A' . self::HEAD_ROW . ':N' . self::HEAD_ROW)->getFont()->setBold(true);
+                $sheet->getStyle('A' . $total . ':N' . ($total + 1))->getFont()->setBold(true);
+                $sheet->getStyle('L' . ($total + 1) . ':N' . ($total + 1))->getNumberFormat()->setFormatCode('0');
                 $sheet->freezePane('A' . (self::HEAD_ROW + 1));
-                $sheet->setAutoFilter('A' . self::HEAD_ROW . ':K' . max(self::HEAD_ROW, $total - 1));
-                foreach (['A' => 12, 'B' => 30, 'C' => 9, 'D' => 14, 'E' => 30, 'F' => 10, 'G' => 18, 'H' => 18, 'I' => 16, 'J' => 18, 'K' => 18] as $col => $w) {
+                $sheet->setAutoFilter('A' . self::HEAD_ROW . ':N' . max(self::HEAD_ROW, $total - 1));
+                foreach (['A' => 7, 'B' => 12, 'C' => 30, 'D' => 20, 'E' => 9, 'F' => 14, 'G' => 30, 'H' => 13, 'I' => 10, 'J' => 18, 'K' => 18, 'L' => 16, 'M' => 18, 'N' => 18] as $col => $w) {
                     $sheet->getColumnDimension($col)->setWidth($w);
                 }
             },

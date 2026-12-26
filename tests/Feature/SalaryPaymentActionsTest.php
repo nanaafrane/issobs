@@ -229,8 +229,8 @@ class SalaryPaymentActionsTest extends TestCase
         $names = function (array $q) {
             $file = $this->get(route('salary-payments.people.export', $q + ['month' => '2026-12']))->assertOk()->baseResponse->getFile()->getPathname();
 
-            return collect(array_slice(IOFactory::load($file)->getActiveSheet()->toArray(null, true, false), 4))->pluck(1)->filter()
-                ->reject(fn ($n) => str_ends_with($n, ' staff'))->values()->all();
+            return collect(array_slice(IOFactory::load($file)->getActiveSheet()->toArray(null, true, false), 4))
+                ->filter(fn ($r) => is_numeric($r[0]))->pluck(2)->values()->all();
         };
         $this->assertSame(['First'], $names(['priority' => 'flagged']));
         $this->assertSame(['Held'], $names(['state' => 'held']));

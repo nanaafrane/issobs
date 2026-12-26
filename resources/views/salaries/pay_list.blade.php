@@ -155,7 +155,7 @@
               <span class="pl-chip active d-none" id="plGroupChip" title="Show everyone again"></span>
               <input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" id="plSearch" placeholder="Search name or ID">
               @if(Auth::user()?->canDo('payroll.print') && $everyone->isNotEmpty())
-                  <a class="btn btn-sm btn-outline-success" id="plExcel" href="{{ route('pay-list.export', $run->id) }}" title="Download this list as Excel, as filtered"><i class="bx bx-spreadsheet"></i> Excel</a>
+                  @include('salaries._excel_button', ['id' => 'plExcel', 'href' => route('pay-list.export', $run->id)])
               @endif
           </div>
           <div class="px-3" data-kept-ticks></div>
@@ -163,7 +163,7 @@
               <table class="table table-sm table-hover mb-0 w-100" id="plTable">
                   <thead><tr>
                       <th style="width:2rem"><input type="checkbox" class="form-check-input" id="plAll" title="Tick all matching, on every page"></th>
-                      <th>Guard</th><th>Office</th><th>Client</th><th>Bank / MoMo</th><th>Shift</th><th class="pl-num">Net</th><th>Status</th><th>By</th>
+                      <th>#</th><th>Guard</th><th>Role</th><th>Office</th><th>Client</th><th>Category</th><th>Bank / MoMo</th><th>Shift</th><th class="pl-num">Net</th><th>Status</th><th>By</th>
                   </tr></thead>
                   {{-- Rows come from the server a page at a time (PayListController@data): ticks are kept across pages and searches. --}}
                   <tbody></tbody>
@@ -220,7 +220,7 @@
       pageLength: 50,
       lengthMenu: [[25, 50, 100, 250, -1], [25, 50, 100, 250, 'All']],
       searchDelay: 300,
-      columnDefs: [{ targets: [0, 2, 3, 4, 5, 7], orderable: false }, { targets: 0, searchable: false }, { targets: 6, className: 'pl-num' }],
+      columnDefs: [{ targets: [0, 1, 3, 4, 5, 6, 7, 8, 10], orderable: false }, { targets: [0, 1], searchable: false }, { targets: 9, className: 'pl-num' }],
       layout: { topStart: 'pageLength', topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
       language: { processing: 'Loading…', emptyTable: 'Nobody here. Tick guards on Salary payments (Choose guards to pay) and press Save to pay list.' },
       createdRow: function (tr) { if (tr.querySelector('.pl-flag-mark')) { tr.classList.add('pl-flag'); } }
@@ -258,12 +258,7 @@
 
       // Excel downloads what is on screen: the same filters and search.
       function excel() {
-          var a = document.getElementById('plExcel');
-          if (!a) { return; }
-          var qs = new URLSearchParams();
-          Object.keys(plFilter).forEach(function (k) { if (plFilter[k]) { qs.set(k, plFilter[k]); } });
-          if (plTable.search()) { qs.set('q', plTable.search()); }
-          a.href = a.href.split('?')[0] + (qs.toString() ? '?' + qs.toString() : '');
+          if (window.ExcelButtons) { ExcelButtons.set(Object.assign({ q: plTable.search() }, plFilter), plFilter.group); }
       }
       function reload() { excel(); plTable.ajax.reload(); }
       // Saved / Confirmed chips: show them, and tick all of them (every page): one click to select all.

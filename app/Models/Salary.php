@@ -184,6 +184,12 @@ class Salary extends Model
         return $this->belongsTo(Role::class);
     }   
 
+    /** His role as the salary was made, else (older salaries) as it is now. */
+    public function roleName(): string
+    {
+        return (string) ($this->role?->name ?: $this->employee?->role?->name);
+    }
+
     public function client()
     {
         return $this->belongsTo(Client::class);

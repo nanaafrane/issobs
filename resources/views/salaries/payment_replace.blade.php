@@ -64,10 +64,11 @@
           <div class="card mt-3">
               <div class="card-header py-2"><strong>Replaced in this payment</strong></div>
               <div class="table-responsive"><table class="table table-sm mb-0">
-                  <thead><tr><th>Taken out</th><th class="text-end">Amount</th><th>Put in</th><th class="text-end">Amount</th><th>Note</th><th>By</th></tr></thead>
+                  <thead><tr><th>#</th><th>Taken out</th><th class="text-end">Amount</th><th>Put in</th><th class="text-end">Amount</th><th>Note</th><th>By</th></tr></thead>
                   <tbody>
                   @foreach($done as $u)
                       <tr>
+                          <td class="text-muted">{{ $loop->iteration }}</td>
                           <td>{{ $u->employee_name }} <span class="text-muted small">{{ employee_no($u->employee_id) }}</span></td>
                           <td class="text-end">{{ $money($u->amount) }}</td>
                           <td>{{ $u->replaced_name }} <span class="text-muted small">{{ employee_no($u->replaced_employee_id) }}</span></td>

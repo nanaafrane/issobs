@@ -8,6 +8,9 @@
       .sb-card.sb-momo { border-top-color: #f59e0b; }
       .sb-line { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-top: 1px dashed #e5e7eb; }
       #sbGuards td { vertical-align: middle; }
+      #sbGuards th { white-space: nowrap; }
+      .sb-status { border-radius: 999px; padding: .05rem .5rem; font-size: .7rem; font-weight: 600; background: #fef3c7; color: #92400e; }
+      #sbGuards .sb-no { width: 2.5rem; color: #6b7280; font-variant-numeric: tabular-nums; }
       /* A bank or an office: click to list only its staff (as on the pay list) */
       tr.sb-g { cursor: pointer; }
       tr.sb-g:hover td, tr.sb-g:focus-visible td { background: #f5f7ff; }
@@ -42,7 +45,7 @@
           <form method="get" class="d-flex gap-2 align-items-end no-print">
               <div><label class="form-label small mb-0" for="sbMonth">Payroll month</label>
                   <input type="month" id="sbMonth" name="month" class="form-control form-control-sm" value="{{ $ym }}" onchange="this.form.submit()"></div>
-              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bx bx-printer"></i> Print</button>
+              @if($canExcel)@include('salaries._excel_button', ['href' => route('salary-budget.export', ['month' => $ym])])@endif
           </form>
       </div>
 
@@ -109,31 +112,46 @@
               <strong>Guards in the budget</strong>
               @if($salaries->isNotEmpty())
                   <button type="button" class="sb-chip d-none" id="sbChip" title="Show everyone again"></button>
-                  <input type="search" id="sbSearch" class="form-control form-control-sm ms-auto no-print" style="max-width:15rem" placeholder="Search name, ID, client, bank">
+                  <input type="search" id="sbSearch" class="form-control form-control-sm ms-auto no-print" style="max-width:15rem" placeholder="Search name, ID, role, client, bank">
+                  @if($canExcel)<span class="no-print">@include('salaries._excel_button', ['href' => route('salary-budget.export', ['month' => $ym])])</span>@endif
                   @if($canSave)<button class="btn btn-sm btn-outline-danger no-print" id="sbRemove" disabled>Take off the budget</button>@endif
               @endif
           </div>
           <div class="table-responsive">
               <table class="table table-sm mb-0" id="sbGuards">
                   <thead><tr>@if($canSave)<th class="no-print" style="width:2rem"><input type="checkbox" class="form-check-input" id="sbAll" title="Tick everyone shown"></th>@endif
-                      @foreach(['Guard', 'Client', 'Office', 'Paid by', 'To pay (GH₵)'] as $i => $h)<th data-col="{{ $i }}" @class(['sb-num' => $i === 4])><button type="button" class="sb-sort">{{ $h }}</button></th>@endforeach</tr></thead>
+                      <th class="sb-no">#</th>
+                      {{-- The same columns as the staff lists of Salary payments (Total salaries, Paid, Outstanding). --}}
+                      @foreach(['ID', 'Name', 'Role', 'Status', 'Client', 'Category', 'Shift', 'Worked', 'Office', 'Bank / MoMo', 'Total salaries', 'Paid', 'Outstanding'] as $h)
+                          <th @class(['sb-num' => $loop->iteration > 10]) @if($h !== 'Worked') data-col="{{ $loop->iteration }}" @endif>@if($h === 'Worked'){{ $h }}@else<button type="button" class="sb-sort">{{ $h }}</button>@endif</th>
+                      @endforeach</tr></thead>
                   <tbody>
-                  @php $banks = \App\Models\Bank::whereIn('id', $salaries->pluck('bank_id')->filter()->unique()->all() ?: [0])->pluck('name', 'id'); @endphp
                   @forelse($salaries as $s)
-                      <tr data-group="{{ \App\Support\SalaryBudget::groupKey($s) }}" data-net="{{ $s->toPay() }}">
+                      @php $x = $info[$s->id]; @endphp
+                      <tr data-group="{{ $x['group'] }}" data-base="{{ (float) $s->net_salary }}" data-paid="{{ $s->paidByOthers() }}" data-net="{{ $s->toPay() }}" data-search="{{ $x['search'] }}">
                           @if($canSave)<td class="no-print"><input type="checkbox" class="form-check-input sb-pick" name="ids[]" value="{{ $s->id }}"></td>@endif
-                          <td><strong>{{ $s->employee?->name }}</strong> <span class="small text-muted">{{ employee_no($s->employee_id) }}</span></td>
-                          <td>{{ $s->client?->business_name ?: $s->client?->name }}</td>
-                          <td>{{ $s->field?->name }}</td>
-                          <td>{{ \App\Support\SalaryFunding::channelOf($s) === 'bank' ? ($banks[$s->bank_id] ?? 'Bank not set') : 'MoMo' }}</td>
-                          <td class="sb-num fw-semibold">@if($s->net_salary === null)<span class="text-danger fw-normal">net pay not worked out</span>@else{{ $money($s->toPay()) }}{!! \App\Support\SalaryBalance::note($s) !!}@endif</td>
+                          <td class="sb-no">{{ $loop->iteration }}</td>
+                          <td class="text-nowrap" data-sort="{{ (int) $s->employee_id }}">{{ employee_no($s->employee_id) }}</td>
+                          <td data-sort="{{ $s->employee?->name }}"><a href="{{ url('salaries', $s->id) }}" target="_blank" rel="noopener" title="Open his salary">{{ $s->employee?->name ?? 'Unknown' }}</a>@if($canEdit) <a href="{{ url('salaries/' . $s->id . '/edit') }}" target="_blank" rel="noopener" class="text-muted no-print" title="Edit his salary" aria-label="Edit his salary"><i class="bx bx-edit-alt"></i></a>@endif
+                              @if($s->pay_priority)<div>{!! \App\Support\PayPriority::badge($s->pay_priority, $s->pay_priority_reason) !!}</div>@endif</td>
+                          <td>{{ $x['role'] ?: '–' }}</td>
+                          <td><span class="sb-status">In budget</span>@if($s->net_salary === null)<div class="small text-danger">net pay not worked out</div>@endif</td>
+                          <td data-sort="{{ $x['client'] }}">{{ $x['client'] ?: '–' }}<div class="text-nowrap" data-invoice="{{ $s->client_id }}"></div></td>
+                          <td class="text-nowrap">{{ $x['category'] ?: '–' }}</td>
+                          <td>{!! $x['badge'] !!}</td>
+                          <td data-worked="{{ $s->id }}"></td>
+                          <td>{{ $s->field?->name ?: 'No field office' }}</td>
+                          <td>{{ $x['paid_by'] }}</td>
+                          <td class="sb-num" data-sort="{{ (float) $s->net_salary }}">{{ $money($s->net_salary) }}</td>
+                          <td class="sb-num" data-sort="{{ $s->paidByOthers() }}">{{ $money($s->paidByOthers()) }}</td>
+                          <td class="sb-num fw-semibold" data-sort="{{ $s->toPay() }}">{{ $money($s->toPay()) }}{!! \App\Support\SalaryBalance::note($s) !!}</td>
                       </tr>
                   @empty
-                      <tr><td colspan="6" class="text-center text-muted py-4">No guard in the {{ $month->format('F Y') }} budget. Open <a href="{{ route('salaries.salariesMonth', ['month' => $ym]) }}">the month's salaries</a>, go to a bank, an office's MoMo staff or a client, tick guards and press <strong>Save to budget</strong>.</td></tr>
+                      <tr><td colspan="15" class="text-center text-muted py-4">No guard in the {{ $month->format('F Y') }} budget. Open <a href="{{ route('salaries.salariesMonth', ['month' => $ym]) }}">the month's salaries</a>, go to a bank, an office's MoMo staff or a client, tick guards and press <strong>Save to budget</strong>.</td></tr>
                   @endforelse
                   </tbody>
                   @if($salaries->isNotEmpty())
-                  <tfoot><tr class="fw-bold table-light">@if($canSave)<td class="no-print"></td>@endif<td colspan="4" id="sbCount">{{ $salaries->count() }} {{ $salaries->count() === 1 ? 'guard' : 'guards' }}</td><td class="sb-num" id="sbShown">{{ $money($total) }}</td></tr></tfoot>
+                  <tfoot><tr class="fw-bold table-light">@if($canSave)<td class="no-print"></td>@endif<td colspan="11" id="sbCount">{{ $salaries->count() }} {{ $salaries->count() === 1 ? 'guard' : 'guards' }}</td><td class="sb-num" id="sbBase"></td><td class="sb-num" id="sbPaid"></td><td class="sb-num" id="sbShown">{{ $money($total) }}</td></tr></tfoot>
                   @endif
               </table>
           </div>
@@ -142,13 +160,14 @@
   @endsection
 
   @section('scripts')
+  @include('salaries._shift_detail_modal')
   <script>
   (function () {
       var body = document.querySelector('#sbGuards tbody');
       var rows = Array.prototype.slice.call(body.querySelectorAll('tr[data-group]'));
       var search = document.getElementById('sbSearch'), all = document.getElementById('sbAll'), btn = document.getElementById('sbRemove'), chip = document.getElementById('sbChip');
       if (!rows.length) { return; }
-      var group = '', name = '';
+      var group = '', name = '', month = @json($ym);
       var visible = function () { return rows.filter(function (r) { return !r.hidden; }); };
       var box = function (r) { return r.querySelector('.sb-pick'); };
 
@@ -166,11 +185,19 @@
           }
       }
       function show() {
-          var q = search.value.trim().toLowerCase();
-          rows.forEach(function (r) { r.hidden = !((!group || r.dataset.group === group) && r.textContent.toLowerCase().indexOf(q) >= 0); });
-          var s = visible(), sum = s.reduce(function (t, r) { return t + Number(r.dataset.net); }, 0);
+          var q = search.value.trim().toLowerCase(), n = 0;
+          rows.forEach(function (r) {
+              r.hidden = !((!group || r.dataset.group === group) && r.dataset.search.indexOf(q) >= 0);
+              if (!r.hidden) { r.querySelector('.sb-no').textContent = ++n; }   // 1, 2, 3 of what is listed
+          });
+          if (window.ExcelButtons) { ExcelButtons.set({ month: month, group: group, q: search.value.trim() }, group); }
+          var s = visible(), amount = function (k) {
+              return s.reduce(function (t, r) { return t + Number(r.dataset[k]); }, 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          };
           document.getElementById('sbCount').textContent = s.length + (s.length === 1 ? ' guard' : ' guards');
-          document.getElementById('sbShown').textContent = sum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          document.getElementById('sbBase').textContent = amount('base');
+          document.getElementById('sbPaid').textContent = amount('paid');
+          document.getElementById('sbShown').textContent = amount('net');
           sync();
       }
 
@@ -196,15 +223,19 @@
       // Column headings sort the list: once A to Z, again Z to A.
       document.querySelectorAll('#sbGuards th[data-col]').forEach(function (th) {
           th.querySelector('button').addEventListener('click', function () {
-              var col = Number(th.dataset.col), down = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+              var col = Number(th.dataset.col), num = col === 1 || col > 10, down = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
               var skip = all ? 1 : 0;   // the tick column
-              var val = function (r) { return col === 4 ? Number(r.dataset.net) : r.cells[col + skip].textContent.trim(); };
+              var val = function (r) {
+                  var c = r.cells[col + skip], v = c.dataset.sort === undefined ? c.textContent.trim() : c.dataset.sort;
+                  return num ? Number(v) : v;
+              };
               document.querySelectorAll('#sbGuards th[data-col]').forEach(function (x) { x.removeAttribute('aria-sort'); });
               th.setAttribute('aria-sort', down === 1 ? 'ascending' : 'descending');
               rows.map(function (r, i) { return [val(r), i, r]; }).sort(function (a, b) {
-                  var d = col === 4 ? a[0] - b[0] : a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' });
+                  var d = num ? a[0] - b[0] : a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' });
                   return d * down || a[1] - b[1];
               }).forEach(function (x, i) { rows[i] = x[2]; body.appendChild(x[2]); });
+              show();   // numbered again in the new order
           });
       });
 
@@ -212,6 +243,23 @@
       search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
       if (all) { all.addEventListener('change', function () { visible().forEach(function (r) { box(r).checked = all.checked; }); sync(); }); }
       document.addEventListener('change', function (e) { if (e.target.matches('.sb-pick')) { sync(); } });
+
+      // Loaded after the page, as in the Salary payments lists: has the client paid its invoice, and what each guard worked.
+      function details(q) {
+          return fetch(@json(route('salary-payments.people.details')) + '?month=' + month + '&' + q, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+              .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); });
+      }
+      details('clients=1').then(function (d) {
+          body.querySelectorAll('[data-invoice]').forEach(function (c) { var i = (d.invoices || {})[c.dataset.invoice]; c.innerHTML = i ? i.html : ''; });
+      }).catch(function () {});
+      var cells = Array.prototype.slice.call(body.querySelectorAll('[data-worked]'));
+      (function next() {
+          var part = cells.splice(0, 100);   // the server answers for 100 guards at a time
+          if (!part.length) { return; }
+          details('ids=' + part.map(function (c) { return c.dataset.worked; }).join(',')).then(function (d) {
+              part.forEach(function (c) { c.innerHTML = d.worked[c.dataset.worked] || ''; });
+          }).catch(function () {}).then(next);
+      })();
       show();   // the browser may have kept a search or ticks from before
   })();
   </script>

@@ -239,14 +239,14 @@ class PaymentRuns
             ->selectRaw('salary_id, SUM(amount) as paid, MIN(net_at_payment) as first_net, GROUP_CONCAT(DISTINCT payment_run_id) as run_ids')->groupBy('salary_id');
 
         return DB::table('salaries')->joinSub($paid, 'p', 'p.salary_id', '=', 'salaries.id')
-            ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+            ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')->tap(fn ($j) => self::joinRole($j))
             ->leftJoin('fields', 'fields.id', '=', 'salaries.field_id')
             ->when($fieldIds !== null, fn ($q) => $q->whereIn('salaries.field_id', $fieldIds ?: [0]))
             ->where(fn ($q) => $q->where('salaries.payment_status', 'approved')->orWhereNotNull('p.run_ids'))
             ->whereRaw('ABS(COALESCE(salaries.net_salary,0) - p.paid) >= 0.01')
             ->orderByRaw('(COALESCE(salaries.net_salary,0) - p.paid) DESC')
             ->get(['salaries.id', 'salaries.employee_id', 'salaries.payment_status', 'salaries.net_salary', 'salaries.payment_type', 'employees.name as employee_name',
-                'fields.name as field_name', 'p.paid', 'p.first_net', 'p.run_ids'])
+                'fields.name as field_name', 'p.paid', 'p.first_net', 'p.run_ids', 'salaries.shift', 'salaries.client_id', DB::raw(self::ROLE_SQL)])
             ->map(function ($r) {
                 $r->difference = round((float) $r->net_salary - (float) $r->paid, 2);
 
@@ -587,7 +587,7 @@ class PaymentRuns
             $paid = DB::table('salary_payments')->whereNotNull('salary_id')->where('salary_month', $from)
                 ->selectRaw('salary_id, SUM(amount) as paid')->groupBy('salary_id');
             $q = DB::table('salaries')->leftJoinSub($paid, 'p', 'p.salary_id', '=', 'salaries.id')
-                ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+                ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')->tap(fn ($j) => self::joinRole($j))
                 ->leftJoin('clients', 'clients.id', '=', 'salaries.client_id')
                 ->leftJoin('banks', 'banks.id', '=', 'salaries.bank_id')
                 ->leftJoin('fields', 'fields.id', '=', 'salaries.field_id')
@@ -603,7 +603,7 @@ class PaymentRuns
             $out = $out->concat($q->get([
                 'salaries.id', 'salaries.employee_id', 'employees.name', 'salaries.net_salary as net', 'salaries.payment_status as status',
                 'salaries.payment_type', 'salaries.bank_id', 'banks.name as bank_name', 'salaries.shift', 'salaries.field_id', 'fields.name as office',
-                'clients.business_name', 'clients.name as client_contact', 'p.paid',
+                'clients.business_name', 'clients.name as client_contact', 'p.paid', 'salaries.client_id as salary_client', DB::raw(self::ROLE_SQL),
             ])->map(function ($r) use ($holdSql) {
                 $r->kind = 'salary';
                 $r->row = in_array($r->status, ['hold', 'rejected'], true) ? self::ROW_HOLD : self::ROW_MAIN;
@@ -617,7 +617,7 @@ class PaymentRuns
             $paid = DB::table('salary_payments')->whereNotNull('salary_top_up_id')->selectRaw('salary_top_up_id, SUM(amount) as paid')->groupBy('salary_top_up_id');
             $q = DB::table('salary_top_ups')->leftJoinSub($paid, 'p', 'p.salary_top_up_id', '=', 'salary_top_ups.id')
                 ->leftJoin('salaries', 'salaries.id', '=', 'salary_top_ups.salary_id')
-                ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+                ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')->tap(fn ($j) => self::joinRole($j))
                 ->leftJoin('clients', 'clients.id', '=', 'salaries.client_id')
                 ->leftJoin('banks', 'banks.id', '=', 'salaries.bank_id')
                 ->leftJoin('fields', 'fields.id', '=', 'salary_top_ups.field_id')
@@ -628,7 +628,7 @@ class PaymentRuns
             $out = $out->concat($q->get([
                 'salary_top_ups.id', 'salaries.employee_id', 'employees.name', 'salary_top_ups.top_up_amount as net', 'salary_top_ups.status',
                 'salaries.payment_type', 'salaries.bank_id', 'banks.name as bank_name', 'salaries.shift', 'salary_top_ups.field_id', 'fields.name as office',
-                'clients.business_name', 'clients.name as client_contact', 'p.paid',
+                'clients.business_name', 'clients.name as client_contact', 'p.paid', 'salaries.client_id as salary_client', DB::raw(self::ROLE_SQL),
             ])->map(function ($r) {
                 $r->kind = 'topup';
                 $r->row = self::ROW_TOPUP;
@@ -702,6 +702,16 @@ class PaymentRuns
 
             return $r;
         })->filter(fn ($r) => abs($r->brought_forward) >= 0.005 || abs($r->paid_in) >= 0.005)->values();
+    }
+
+    /** The guard's role as his salary was made, else (older salaries) as it is now: as Salary::roleName(). */
+    public const ROLE_SQL = 'COALESCE(salary_role.name, employee_role.name) as role';
+
+    /** The joins ROLE_SQL needs, on a query with salaries and employees. */
+    public static function joinRole($query): void
+    {
+        $query->leftJoin('roles as salary_role', 'salary_role.id', '=', 'salaries.role_id')
+            ->leftJoin('roles as employee_role', 'employee_role.id', '=', 'employees.role_id');
     }
 
     /**

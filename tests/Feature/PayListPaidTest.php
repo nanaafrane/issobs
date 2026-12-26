@@ -83,13 +83,13 @@ class PayListPaidTest extends TestCase
 
         $j = $this->table($run);
         $this->assertSame(3, $j['recordsTotal']);
-        $this->assertStringContainsString('Yaw Waits', $j['data'][0][1]);        // what is still to do comes first
+        $this->assertStringContainsString('Yaw Waits', $j['data'][0][2]);        // what is still to do comes first
         $this->assertSame([$c], array_column($j['ticks'], 'id'));                // a paid one is never ticked
         $this->assertStringNotContainsString('checkbox', $j['data'][1][0]);
         $this->assertSame(2, $this->table($run, ['status' => 'paid'])['recordsTotal']);
         $j = $this->table($run, ['status' => 'paid', 'group' => 'bank-' . $this->eco->id]);
         $this->assertSame(1, $j['recordsTotal']);
-        $this->assertStringContainsString('Kofi Paid', $j['data'][0][1]);
+        $this->assertStringContainsString('Kofi Paid', $j['data'][0][2]);
         $this->assertSame(1, $this->table($run, ['status' => 'saved'])['recordsTotal']);
 
         $this->get(route('pay-list.show', $run->id))->assertOk()->assertSee('Paid 2')->assertSee('Ecobank')->assertSee('1,800.00');
@@ -122,7 +122,7 @@ class PayListPaidTest extends TestCase
         $this->assertCount(3, $rows);
         $this->assertSame(3, PayList::paidCount($run));
         $this->assertEqualsWithDelta(SalaryFunding::paid($run), $rows->sum('net'), 0.001);
-        $this->assertStringContainsString('top-up', collect($this->table($run)['data'])->pluck(7)->implode(' '));
+        $this->assertStringContainsString('top-up', collect($this->table($run)['data'])->pluck(10)->implode(' '));
 
         DB::table('payment_runs')->where('id', $run->id)->update(['status' => 'closed']);
         $this->assertSame(3, $this->table($run)['recordsTotal']);
@@ -133,8 +133,8 @@ class PayListPaidTest extends TestCase
 
             return collect(IOFactory::load($file)->getActiveSheet()->toArray(null, true, false));
         };
-        $this->assertEquals(1920, $sheet([])->firstWhere(0, 'Total')[7]);
-        $this->assertEquals(900, $sheet(['group' => 'momo-' . $this->offices[1]->id])->firstWhere(0, 'Total')[7]);
+        $this->assertEquals(1920, $sheet([])->firstWhere(0, 'Total')[11]);
+        $this->assertEquals(900, $sheet(['group' => 'momo-' . $this->offices[1]->id])->firstWhere(0, 'Total')[11]);
         $this->assertSame('1 on the list', $sheet(['q' => 'esi'])->firstWhere(0, 'Total')[1]);
     }
 

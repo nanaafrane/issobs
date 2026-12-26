@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\SalaryPaymentPeopleExport;
 use App\Exports\SalaryPaymentReportExport;
 use App\Exports\SalaryPaymentsExport;
+use App\Support\BankSalaryFile;
 use App\Support\PaymentRuns;
 use App\Support\SalaryActions;
 use Illuminate\Http\Request;
@@ -60,6 +61,7 @@ class PaymentRunController extends Controller
 
         return view('salaries.payments', compact('report', 'month', 'months', 'canManage', 'byReceipt', 'byCreditor') + [
             'can' => SalaryActions::can(Auth::user()),
+            'categories' => \App\Support\CategoryPayroll::latestCategorySub($month)->pluck('name', 'client_id'),
         ]);
     }
 
@@ -275,7 +277,7 @@ class PaymentRunController extends Controller
             'people' => $people->map(fn ($p) => [
                 'id' => $p->id, 'employee_id' => $p->employee_id, 'name' => $p->name ?? 'Unknown', 'row' => $p->row, 'kind' => $p->kind,
                 'status' => $p->status, 'net' => $p->net, 'base' => round($p->base, 2), 'paid' => round($p->paid_amt, 2), 'left' => round($p->left, 2),
-                'client' => $p->client, 'shift' => $p->shift, 'office' => $p->office, 'field_id' => $p->field_id ? (int) $p->field_id : null,
+                'client' => $p->client, 'role' => $p->role, 'shift' => $p->shift, 'office' => $p->office, 'field_id' => $p->field_id ? (int) $p->field_id : null,
                 'channel' => $p->channel, 'bank_id' => $p->bank_id ? (int) $p->bank_id : null, 'bank' => $p->channel === 'bank' ? ($p->bank_name ?: 'Bank not set') : 'MoMo',
                 // What can be done to him here (App\Support\SalaryActions), and what decides who is paid first.
                 'state' => $p->state, 'list' => $p->list, 'list_run' => $p->list_run, 'budget' => $p->budget, 'to_pay' => $p->to_pay, 'no_net' => $p->no_net,
@@ -335,7 +337,7 @@ class PaymentRunController extends Controller
     public function exportPeople(Request $request)
     {
         $this->authorizeView();
-        ['month' => $month, 'people' => $people, 'runInfo' => $runInfo, 'labels' => $labels] = $this->peopleFor($request);
+        ['month' => $month, 'people' => $people, 'runInfo' => $runInfo, 'labels' => $labels, 'bank' => $bank, 'filter' => $filter, 'field' => $field] = $this->peopleFor($request);
 
         $rowNames = [PaymentRuns::ROW_MAIN => 'Main', PaymentRuns::ROW_HOLD => 'Hold', PaymentRuns::ROW_TOPUP => 'Top-ups'];
         $tab = array_key_exists((string) $request->input('tab'), $rowNames) ? $request->input('tab') : null;
@@ -392,6 +394,20 @@ class PaymentRunController extends Controller
             ...array_map(fn ($v) => str_replace(['inv-', '_'], ['client invoice: ', ' '], $v), array_values(array_filter($extra))),
             $search !== '' ? 'search "' . $request->input('search') . '"' : null,
         ]);
+
+        // file=bank: the salary file of the one bank listed, for these same guards.
+        if ($request->input('file') === 'bank') {
+            if (in_array($runInfo['key'] ?? null, [PaymentRuns::RECEIPT, PaymentRuns::CREDITOR], true)) {
+                return back()->with('error', 'These salaries were not paid through a bank, so there is no bank file for them.');
+            }
+            $bankId = $pickType === 'bank' ? BankSalaryFile::bankId($pickKey) : BankSalaryFile::bankId($bank);
+            $showing = $show ?? ['paid' => 'paid', 'outstanding' => 'left'][$filter] ?? null;
+            // Nothing chosen but the bank: its whole month, which needs no note.
+            $words = $showing || $runInfo || $tab || $search !== '' || $field !== null || array_filter($extra) || ($pickType && $pickType !== 'bank');
+
+            return BankSalaryFile::download($bankId, $month, $bankId ? BankSalaryFile::linesForPeople($list, $bankId, $showing, $runInfo['key'] ?? null) : [],
+                $words ? implode(' · ', array_unique([...($showing ? [$labels[$showing]] : []), ...array_diff($what, ['All'])])) : '');
+        }
 
         return Excel::download(new SalaryPaymentPeopleExport($list, $labels, $title, implode(' · ', $what)),
             strtoupper(\Illuminate\Support\Str::slug($title, '_')) . '.xlsx');

@@ -49,6 +49,21 @@ class SalaryShifts
     }
 
     /**
+     * Only the shift, without the attendance: for lists that do not show what was worked.
+     *
+     * @return array<int, array{shift: ?string, snapshot: bool, now: ?string}> by salary id
+     */
+    public static function shifts(iterable $salaries): array
+    {
+        $salaries = collect($salaries)->filter();
+        $now = self::current($salaries->mapWithKeys(fn ($s) => [(int) $s->employee_id => (int) $s->client_id])->all());
+
+        return $salaries->mapWithKeys(fn ($s) => [(int) $s->id => [
+            'shift' => $s->shift ?: ($now[(int) $s->employee_id] ?? null), 'snapshot' => (bool) $s->shift, 'now' => $now[(int) $s->employee_id] ?? null,
+        ]])->all();
+    }
+
+    /**
      * Shift and attendance for a page of salaries.
      *
      * @return array<int, array{shift: ?string, snapshot: bool, now: ?string, worked: array}> by salary id

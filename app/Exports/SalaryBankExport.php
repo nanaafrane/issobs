@@ -48,7 +48,12 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         /** client_id => ['status' => month invoice status, 'record' => last 6 months]. Loaded once. */
         private ?array $paymentsByClient = null;
 
-    public function __construct($month, $bank_id, array $headers)
+    /**
+     * @param array $headers bank name, month, and what the list is filtered to (optional)
+     * @param array<int, array{amount: ?float, note?: string}>|null $only only these salaries, and what the bank
+     *        pays each (null = what is to pay). See App\Support\BankSalaryFile. Null: the bank's whole month.
+     */
+    public function __construct($month, $bank_id, array $headers, private ?array $only = null)
     {
         $this->month = Carbon::parse($month);
         $this->bank_id = $bank_id;
@@ -61,8 +66,12 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
     {
         return Salary::query()
         // Eager-load what map() prints, instead of several lookups per row.
-        ->with(['employee:id,name', 'field:id,name', 'role:id,name', 'client:id,name,business_name', 'paymentInfo'])
-        ->where('bank_id', $this->bank_id )->where('payment_type', 'Bank')->whereBetween('salary_month', \App\Support\PayrollMonth::span($this->month))->whereIn('payment_status', ['pending', 'approved'])->select([
+        ->with(['employee:id,name,role_id', 'employee.role:id,name', 'field:id,name', 'role:id,name', 'client:id,name,business_name', 'paymentInfo'])
+        ->where('bank_id', $this->bank_id )
+        ->when($this->only !== null,
+            fn ($q) => $q->whereIn('id', array_keys($this->only) ?: [0]),   // the page chose them
+            fn ($q) => $q->where('payment_type', 'Bank')->whereBetween('salary_month', \App\Support\PayrollMonth::span($this->month))->whereIn('payment_status', ['pending', 'approved']))
+        ->select([
         'id',
         'pay_priority',
         'pay_priority_reason',
@@ -90,25 +99,27 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         $this->categoryByClient ??= \App\Support\CategoryPayroll::latestCategorySub($this->month)->pluck('name', 'client_id')->all();
 
         // The bank pays the net less what clients and creditors paid the guard.
-        $this->others ??= \App\Support\SalaryBalance::paidByOthers(Salary::where('bank_id', $this->bank_id)->where('payment_type', 'Bank')
+        $this->others ??= \App\Support\SalaryBalance::paidByOthers($this->only !== null ? array_keys($this->only) : Salary::where('bank_id', $this->bank_id)->where('payment_type', 'Bank')
             ->whereBetween('salary_month', \App\Support\PayrollMonth::span($this->month))->pluck('id'));
         $salary->others = $this->others[(int) $salary->id] ?? \App\Support\SalaryBalance::NOTHING;
+
+        $line = $this->only[(int) $salary->id] ?? [];
 
         return [
              ++$this->rowNumber,
             employee_prefix() . " ". $salary->employee_id,
-            $salary->payment_status,
+            $salary->payment_status . (($line['note'] ?? '') !== '' ? ', ' . $line['note'] : ''),
             $salary->updated_at->format('F l d, Y, H:i A'),
             $salary->employee?->name,
             $this->categoryByClient[$salary->client_id] ?? '',
             $salary->field?->name,
-            $salary->role?->name,
+            $salary->roleName(),
             $salary->client?->name . " " .$salary->client?->business_name,
             $salary->location,
             $salary->paymentInfo?->branch_code,
             $salary->branch,
             $salary->account_number,                            
-            $salary->toPay(),
+            $line['amount'] ?? $salary->toPay(),
             // Kept after NET so NET stays in column N (the total formula below uses it).
             $salary->pay_priority ? \App\Support\PayPriority::LABELS[(int) $salary->pay_priority] : '',
             // P, Q, R: has the client paid its invoice for this month, and when?
@@ -148,9 +159,9 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
     public function headings(): array
     {
         return [
-        [ company('legal_name') ],
+        [ company('legal_name') ?: ' ' ],   // never blank: with nothing in A1 the rows are written over these headings
         [ strtoupper($this->dynamicHeaders[0]) ],
-        [ strtoupper($this->dynamicHeaders[1])." SALARY" ],
+        [ strtoupper($this->dynamicHeaders[1])." SALARY" . (($this->dynamicHeaders[2] ?? '') !== '' ? ' · ' . $this->dynamicHeaders[2] : '') ],
         [  
         '#',     
         'EMPLOYEE ID',
@@ -182,7 +193,10 @@ class SalaryBankExport implements FromQuery, WithMapping , WithHeadings, WithDra
         $drawing = new Drawing();
         $drawing->setName('Logo');
         $drawing->setDescription('Company Logo');
-        $drawing->setPath('https://issobs.com/img/icons/brands/issobs.png');
+        $drawing->setPath('https://issobs.com/img/icons/brands/issobs.png', false);
+        if ($drawing->getPath() === '') {   // the logo could not be fetched: the file still downloads
+            return [];
+        }
         $drawing->setHeight(90);
         $drawing->setCoordinates('G1'); // Top-left corner
 

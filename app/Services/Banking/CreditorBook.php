@@ -228,12 +228,12 @@ class CreditorBook
             ->join('creditor_entries as ce', 'ce.id', '=', 'p.creditor_entry_id')
             ->join('creditors', 'creditors.id', '=', 'ce.creditor_id')
             ->join('salaries', 'salaries.id', '=', 'p.salary_id')
-            ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')
+            ->leftJoin('employees', 'employees.id', '=', 'salaries.employee_id')->tap(fn ($j) => PaymentRuns::joinRole($j))
             ->leftJoin('fields', 'fields.id', '=', 'salaries.field_id')
             ->where('p.salary_month', PaymentRuns::month($month)->toDateString())
             ->orderBy('creditors.name')->orderBy('employees.name')
             ->get(['p.amount', 'p.creditor_entry_id', 'ce.creditor_id', 'ce.entry_date', 'creditors.name as creditor', 'salaries.id as salary_id', 'salaries.employee_id',
-                'salaries.net_salary', 'salaries.payment_status', 'employees.name', 'fields.name as office']);
+                'salaries.net_salary', 'salaries.payment_status', 'employees.name', 'fields.name as office', 'salaries.shift', 'salaries.client_id', DB::raw(PaymentRuns::ROLE_SQL)]);
     }
 
     /** @param array{bank_id:int, amount:float|string, interest?:float|string|null, entry_date:string, method:string, reference?:?string, description?:?string} $input */

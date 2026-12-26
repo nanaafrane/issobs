@@ -117,7 +117,7 @@
       #spPeopleModal .sp-bd thead th { position: sticky; top: 0; z-index: 1; background: var(--bs-body-bg, #fff); }
       #spPeopleModal .sp-bd tr.sp-total td { position: sticky; bottom: 0; z-index: 1; background: var(--bs-light, #f8f9fa); box-shadow: inset 0 1px 0 #d1d5db; }
       /* The staff list's filters and Excel button: their own strip, above anything before them. */
-      #spPeopleModal .sp-toolbar { position: relative; z-index: 2; clear: both; background: var(--bs-body-bg, #fff);
+      #spPeopleModal .sp-toolbar { position: relative; z-index: 3; clear: both; background: var(--bs-body-bg, #fff);
           border-top: 1px solid #e5e7eb; padding-top: .75rem; margin-bottom: .5rem; }
       #spPeopleModal td.num, #spPeopleModal th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
@@ -627,12 +627,15 @@
               <div class="small text-muted px-3 pt-2">The client paid these guards their salary, or its part of it, and deducted it from what it paid on our invoice. They are counted in total salaries and paid in the "Paid with receipts" column; no money left a bank or wallet, so they are not in any payment's funding. To change one, open its receipt.</div>
               <div class="table-responsive" style="max-height: 24rem">
                   <table class="table table-sm sp-table mb-0">
-                      <thead><tr><th>Client</th><th>Guard</th><th>Office</th><th>Shift</th><th>Receipt</th><th>Status</th><th class="num">Net salary</th><th class="num">Paid by client</th></tr></thead>
+                      <thead><tr><th>#</th><th>Client</th><th>Category</th><th>Guard</th><th>Role</th><th>Office</th><th>Shift</th><th>Receipt</th><th>Status</th><th class="num">Net salary</th><th class="num">Paid by client</th></tr></thead>
                       <tbody>
                       @foreach($byReceipt as $l)
                           <tr>
+                              <td class="text-muted">{{ $loop->iteration }}</td>
                               <td>{{ $l->business_name ?: $l->client_contact }}</td>
+                              <td>{{ $categories[$l->client_id] ?? '—' }}</td>
                               <td>{{ $l->name }} <span class="text-muted small">{{ employee_no($l->employee_id) }}</span></td>
+                              <td>{{ $l->role ?? '—' }}</td>
                               <td>{{ $l->office ?? '—' }}</td>
                               <td>{{ $l->shift ?: '—' }}</td>
                               <td><a href="{{ route('receipt.show', $l->receipt_id) }}">{{ receipt_no($l->receipt_id) }}</a>
@@ -648,7 +651,7 @@
                           </tr>
                       @endforeach
                       </tbody>
-                      <tfoot><tr><th colspan="7">Total</th><th class="num">{{ $money($byReceipt->sum('amount')) }}</th></tr></tfoot>
+                      <tfoot><tr><th colspan="10">Total</th><th class="num">{{ $money($byReceipt->sum('amount')) }}</th></tr></tfoot>
                   </table>
               </div>
           </div>
@@ -666,13 +669,17 @@
               <div class="small text-muted px-3 pt-2">A creditor paid these guards from their own money and the company owes them for it. No money left a bank or wallet. To change one, reverse the entry on the creditor's statement.</div>
               <div class="table-responsive" style="max-height: 24rem">
                   <table class="table table-sm sp-table mb-0">
-                      <thead><tr><th>Creditor</th><th>Guard</th><th>Office</th><th>Entry</th><th>Status</th><th class="num">Net salary</th><th class="num">Paid by creditor</th></tr></thead>
+                      <thead><tr><th>#</th><th>Creditor</th><th>Guard</th><th>Role</th><th>Category</th><th>Office</th><th>Shift</th><th>Entry</th><th>Status</th><th class="num">Net salary</th><th class="num">Paid by creditor</th></tr></thead>
                       <tbody>
                       @foreach($byCreditor as $l)
                           <tr>
+                              <td class="text-muted">{{ $loop->iteration }}</td>
                               <td>{{ $l->creditor }}</td>
                               <td>{{ $l->name }} <span class="text-muted small">{{ employee_no($l->employee_id) }}</span></td>
+                              <td>{{ $l->role ?? '—' }}</td>
+                              <td>{{ $categories[$l->client_id] ?? '—' }}</td>
                               <td>{{ $l->office ?? '—' }}</td>
+                              <td>{{ $l->shift ?: '—' }}</td>
                               <td>@if(Auth::user()->canDo('creditors.view'))<a href="{{ route('creditors.entry', $l->creditor_entry_id) }}">#{{ $l->creditor_entry_id }}</a>@else #{{ $l->creditor_entry_id }}@endif <span class="small text-muted">{{ \Carbon\Carbon::parse($l->entry_date)->format('d M') }}</span></td>
                               <td><span class="badge {{ $l->payment_status === 'approved' ? 'bg-label-success' : 'bg-label-info' }}">{{ $l->payment_status === 'approved' ? 'paid' : 'paid in part' }}</span></td>
                               <td class="num">{{ $money($l->net_salary) }}</td>
@@ -680,7 +687,7 @@
                           </tr>
                       @endforeach
                       </tbody>
-                      <tfoot><tr><th colspan="6">Total</th><th class="num">{{ $money($byCreditor->sum('amount')) }}</th></tr></tfoot>
+                      <tfoot><tr><th colspan="10">Total</th><th class="num">{{ $money($byCreditor->sum('amount')) }}</th></tr></tfoot>
                   </table>
               </div>
           </div>
@@ -712,7 +719,7 @@
                               <table class="table table-sm sp-table mb-0">
                                   <thead><tr>
                                       <th class="{{ $canManage ? '' : 'd-none' }}"><input type="checkbox" id="spDiffAll" aria-label="Select all owed"></th>
-                                      <th>Employee</th><th>Office</th><th>Status</th><th class="num">Paid</th><th class="num">Net now</th><th class="num">Difference</th>
+                                      <th>#</th><th>Employee</th><th>Role</th><th>Category</th><th>Office</th><th>Shift</th><th>Status</th><th class="num">Paid</th><th class="num">Net now</th><th class="num">Difference</th>
                                   </tr></thead>
                                   <tbody>
                                       @foreach($r['changed'] as $c)
@@ -723,8 +730,12 @@
                                                       <input type="checkbox" class="sp-diff" name="salary[]" value="{{ $c->id }}">
                                                   @endif
                                               </td>
-                                              <td>{{ $c->employee_name ?? 'Unknown' }} <span class="text-muted small">#{{ $c->id }}</span></td>
+                                              <td class="text-muted">{{ $loop->iteration }}</td>
+                                              <td>{{ $c->employee_name ?? 'Unknown' }} <span class="text-muted small">{{ employee_no($c->employee_id) }}</span></td>
+                                              <td>{{ $c->role ?? '—' }}</td>
+                                              <td>{{ $categories[$c->client_id] ?? '—' }}</td>
                                               <td>{{ $c->field_name }}</td>
+                                              <td>{{ $c->shift ?: '—' }}</td>
                                               <td>{{ ucfirst($c->payment_status) }}</td>
                                               <td class="num">{{ $money($c->paid) }}</td>
                                               <td class="num">{{ $money($c->net_salary) }}</td>
@@ -781,7 +792,7 @@
       var detailsUrl = {!! json_encode(route('salary-payments.people.details')) !!};
       var salaryUrl = {!! json_encode(url('salaries/__ID__')) !!}, canEdit = {!! json_encode((bool) Auth::user()?->canDo('payroll.edit')) !!};
       var canPrint = {!! json_encode((bool) Auth::user()?->canDo('payroll.print')) !!};
-      var masterUrl = {!! json_encode(route('salaries.salariesMonthExport')) !!}, bankFileUrl = {!! json_encode(url('exportBank/' . $month->toDateString() . '/__BANK__')) !!};
+      var masterUrl = {!! json_encode(route('salaries.salariesMonthExport')) !!};
       var invoices = null, worked = {};   // loaded after the list (peopleDetails)
 
       function getJson(url, qs) {
@@ -933,10 +944,11 @@
           if (state.f.category) { qs.set('category', state.f.category); }
           return masterUrl + '?' + qs.toString();
       }
-      // The bank's own salary file: when the list is one bank (opened from its row, or clicked in "By bank").
+      // The bank's own salary file, of the guards listed now: when the list is one bank (opened from its row, or clicked in "By bank").
+      // Not for salaries that clients or creditors paid themselves: no bank pays those.
       function bankFile() {
           var sc = state.d.scope, id = state.pick && state.pick.type === 'bank' ? state.pick.key.slice(1) : sc.bank;
-          return id && /^[1-9]\d*$/.test(String(id)) ? bankFileUrl.replace('__BANK__', id) : null;
+          return id && /^[1-9]\d*$/.test(String(id)) && ['receipt', 'creditor'].indexOf(state.d.run ? state.d.run.key : '') < 0 ? excelUrl() + '&file=bank' : null;
       }
       function select(name, label, options, off) {
           return '<div><label class="form-label small mb-0" for="spF_' + name + '">' + label + '</label><select class="form-select form-select-sm" id="spF_' + name + '" data-f="' + name + '"' + (off ? ' disabled' : '') + '>'
@@ -1009,19 +1021,19 @@
           var from = (state.page - 1) * PER_PAGE, rows = list.slice(from, from + PER_PAGE);
           var sum = function (k) { return list.reduce(function (a, p) { return a + Number(p[k] || 0); }, 0); };
           var cnt = function (k) { return list.filter(function (p) { return Math.abs(p[k]) >= 0.005; }).length; };
-          var nCols = A.any ? 12 : 11;
+          var nCols = A.any ? 15 : 14;
           if (A.any) { h += '<div class="form-check small mb-1"><input class="form-check-input" type="checkbox" id="spTickAll"><label class="form-check-label" for="spTickAll">Tick all ' + list.filter(A.usable).length + ' in this list</label></div>'; }
           h += '<div class="table-responsive" style="max-height:28rem"><table class="table table-sm mb-0" id="spPeopleTable"><thead><tr>' + (A.any ? '<th></th>' : '')
-              + '<th>ID</th><th>Name</th><th>Status</th><th>Client</th><th>Shift</th><th>Worked</th><th>Office</th><th>Bank / MoMo</th>'
+              + '<th>#</th><th>ID</th><th>Name</th><th>Role</th><th>Status</th><th>Client</th><th>Category</th><th>Shift</th><th>Worked</th><th>Office</th><th>Bank / MoMo</th>'
               + '<th class="num">' + L.base + '</th><th class="num">' + L.paid + '</th><th class="num">' + L.left + '</th></tr></thead><tbody>';
-          rows.forEach(function (p) {
+          rows.forEach(function (p, i) {
               var inv = invOf(p), link = p.kind === 'salary' ? salaryUrl.replace('__ID__', p.id) : null;
               h += '<tr>' + (A.any ? '<td>' + (A.usable(p) ? '<input type="checkbox" class="form-check-input sp-tick" value="' + A.key(p) + '" aria-label="Tick ' + esc(p.name) + '">' : '') + '</td>' : '')
-                  + '<td>' + esc(p.employee_id) + '</td><td>' + (link ? '<a href="' + link + '" target="_blank" rel="noopener" title="Open his salary">' + esc(p.name) + '</a>' : esc(p.name))
+                  + '<td class="text-muted">' + (from + i + 1) + '</td><td>' + esc(p.employee_id) + '</td><td>' + (link ? '<a href="' + link + '" target="_blank" rel="noopener" title="Open his salary">' + esc(p.name) + '</a>' : esc(p.name))
                   + (link && canEdit ? ' <a href="' + link + '/edit" target="_blank" rel="noopener" class="text-muted" title="Edit his salary" aria-label="Edit his salary"><i class="bx bx-edit-alt"></i></a>' : '')
                   + (p.priority_html && p.state !== 'paid' ? '<div>' + p.priority_html + '</div>' : '') + '</td>'
-                  + '<td>' + A.chip(p) + (p.no_net ? '<div class="small text-danger">net pay not worked out</div>' : '') + (p.note ? '<div class="small text-muted text-wrap" style="max-width:14rem">' + esc(p.note) + '</div>' : '') + '</td>'
-                  + '<td>' + esc(p.client || '–') + (inv && inv.html ? '<div class="text-nowrap">' + inv.html + '</div>' : '') + '</td><td>' + esc(p.shift || '–') + '</td>'
+                  + '<td>' + esc(p.role || '–') + '</td><td>' + A.chip(p) + (p.no_net ? '<div class="small text-danger">net pay not worked out</div>' : '') + (p.note ? '<div class="small text-muted text-wrap" style="max-width:14rem">' + esc(p.note) + '</div>' : '') + '</td>'
+                  + '<td>' + esc(p.client || '–') + (inv && inv.html ? '<div class="text-nowrap">' + inv.html + '</div>' : '') + '</td><td class="text-nowrap">' + esc(p.category || '–') + '</td><td>' + esc(p.shift || '–') + '</td>'
                   + '<td data-worked="' + (p.kind === 'salary' ? p.id : '') + '">' + (p.kind === 'salary' ? (worked[p.id] || '') : '–') + '</td><td>' + esc(p.office) + '</td><td>' + esc(p.bank) + '</td>'
                   + '<td class="num">' + fmt(p.base) + '</td><td class="num">' + fmt(p.paid) + '</td><td class="num ' + (p.left > 0.004 ? 'pos-owed' : '') + '">' + fmt(p.left) + '</td></tr>';
           });

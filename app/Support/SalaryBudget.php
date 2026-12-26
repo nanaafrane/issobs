@@ -125,10 +125,43 @@ class SalaryBudget
     /** The guards of a month's budget: Salary models (with toPay() loaded), by name. */
     public static function salaries($month, ?string $channel = null): Collection
     {
-        $salaries = Salary::with(['employee', 'field', 'client'])->whereIn('id', self::live($month, $channel)->pluck('salaries.id')->all() ?: [0])->get();
+        $salaries = Salary::with(['employee.role', 'role', 'field', 'client'])->whereIn('id', self::live($month, $channel)->pluck('salaries.id')->all() ?: [0])->get();
         SalaryBalance::load($salaries);
 
         return $salaries->sortBy(fn ($s) => $s->employee?->name, SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
+    /**
+     * What the guards table and its Excel show of each salary, and the text its search looks in
+     * (the page and the download use the same one).
+     *
+     * @return array<int, array{role: string, client: string, category: string, paid_by: string, shift: string, badge: string, group: string, search: string}>
+     */
+    public static function info(Collection $salaries): array
+    {
+        $banks = Bank::whereIn('id', $salaries->pluck('bank_id')->filter()->unique()->values()->all() ?: [0])->pluck('name', 'id');
+        $shifts = SalaryShifts::shifts($salaries);
+        $month = $salaries->first()?->salary_month;   // a budget is one month's
+        $categories = $month ? CategoryPayroll::latestCategorySub(PaymentRuns::month($month))->pluck('name', 'client_id') : collect();
+
+        return $salaries->mapWithKeys(function ($s) use ($banks, $shifts, $categories) {
+            $shift = strtolower((string) $shifts[$s->id]['shift']);
+            $x = [
+                'role' => $s->roleName(),
+                'client' => (string) ($s->client?->business_name ?: $s->client?->name),
+                'category' => (string) ($categories[$s->client_id] ?? ''),
+                'paid_by' => SalaryFunding::channelOf($s) === 'bank' ? (string) ($banks[$s->bank_id] ?? 'Bank not set') : 'MoMo',
+                'shift' => SalaryShifts::LOOK[$shift][0] ?? '',
+            ];
+            $search = implode(' ', array_filter([$s->employee?->name, employee_no($s->employee_id), $x['role'], $x['client'], $x['category'], $s->field?->name, $x['shift'], $x['paid_by'],
+                number_format($s->toPay(), 2)]));
+
+            return [$s->id => $x + [
+                'badge' => SalaryShifts::badge($shift ?: null, $shifts[$s->id]['snapshot'], $shifts[$s->id]['now']),
+                'group' => self::groupKey($s),
+                'search' => mb_strtolower($search),
+            ]];
+        })->all();
     }
 
     /** The group of groups() a salary is in: bank-{bank id} or momo-{field office id}. */

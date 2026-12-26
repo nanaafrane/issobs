@@ -243,6 +243,7 @@ Route::get('money/salary-funding', [\App\Http\Controllers\SalaryFundingControlle
 Route::post('money/salary-funding', [\App\Http\Controllers\SalaryFundingController::class, 'store'])->name('salary-funding.store')->middleware('once');
 // Salary budget: guards chosen before funding, to know how much Bank and MoMo money to fund.
 Route::get('salary-budget', [\App\Http\Controllers\SalaryBudgetController::class, 'index'])->name('salary-budget.index');
+Route::get('salary-budget/export', [\App\Http\Controllers\SalaryBudgetController::class, 'export'])->name('salary-budget.export');
 Route::post('salary-budget', [\App\Http\Controllers\SalaryBudgetController::class, 'act'])->name('salary-budget.act');
 // Pay list of a salary payment: saved -> confirmed -> approved (Finance Manager / Director).
 Route::get('salary-payments/{run}/pay-list', [\App\Http\Controllers\PayListController::class, 'show'])->whereNumber('run')->name('pay-list.show');

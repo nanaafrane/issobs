@@ -304,8 +304,11 @@ class SalaryActions
             $reasons += DB::table('salary_top_ups')->whereIn('id', $chunk->values()->all())->pluck('reason', 'id')->all();
         }
         $categories = CategoryPayroll::latestCategorySub($month)->pluck('name', 'client_id');
+        // Older salaries kept no shift: the roster's shift now, as on the Bank and MoMo pages.
+        $roster = SalaryShifts::current($people->where('kind', 'salary')->reject(fn ($p) => $p->shift)
+            ->mapWithKeys(fn ($p) => [(int) $p->employee_id => (int) $facts->get($p->id)?->client_id])->all());
 
-        return $people->map(function ($p) use ($facts, $lists, $budget, $others, $reasons, $categories) {
+        return $people->map(function ($p) use ($roster, $facts, $lists, $budget, $others, $reasons, $categories) {
             $isTopUp = $p->kind === 'topup';
             $f = $isTopUp ? null : $facts->get($p->id);
             $list = $isTopUp ? null : ($lists[(int) $p->id] ?? null);
@@ -323,8 +326,9 @@ class SalaryActions
             $p->no_net = $pending && $f?->net_salary === null;
             $p->priority = (int) $f?->pay_priority;
             $p->priority_reason = $f?->pay_priority_reason;
+            $p->shift = $p->shift ?: ($isTopUp ? null : ($roster[(int) $p->employee_id] ?? null));
             $p->client_id = $f?->client_id ? (int) $f->client_id : null;
-            $p->category = $p->client_id ? ($categories[$p->client_id] ?? null) : null;
+            $p->category = $p->salary_client ? ($categories[$p->salary_client] ?? null) : null;   // a top-up: his salary's client
             $p->note = $isTopUp ? ($reasons[$p->id] ?? null) : ($p->state === 'held' ? $f?->hold_reason : null);
 
             return $p;

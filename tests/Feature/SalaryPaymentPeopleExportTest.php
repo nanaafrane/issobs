@@ -55,7 +55,7 @@ class SalaryPaymentPeopleExportTest extends TestCase
 
     private function names(array $rows): array
     {
-        return collect(array_slice($rows, 4))->pluck(1)->filter()->reject(fn ($n) => str_ends_with($n, ' staff'))->sort()->values()->all();
+        return collect(array_slice($rows, 4))->filter(fn ($r) => is_numeric($r[0]))->pluck(2)->sort()->values()->all();
     }
 
     public function test_each_card_downloads_its_list_with_the_filters_on_screen(): void
@@ -72,11 +72,11 @@ class SalaryPaymentPeopleExportTest extends TestCase
         $json = $this->actingAs($this->fm)->getJson(route('salary-payments.people', ['month' => '2026-11']))->assertOk()->json();
         $rows = $this->sheet(['title' => 'Total salaries · November 2026']);
         $this->assertSame('Total salaries · November 2026', $rows[0][0]);
-        $this->assertSame(['ID', 'Name', 'Type', 'Status', 'Client', 'Shift', 'Office', 'Bank / MoMo', 'Total salaries', 'Paid', 'Outstanding'], $rows[3]);
+        $this->assertSame(['#', 'ID', 'Name', 'Role', 'Type', 'Status', 'Client', 'Category', 'Shift', 'Office', 'Bank / MoMo', 'Total salaries', 'Paid', 'Outstanding'], $rows[3]);
         $this->assertSame(['Ama Paid', 'Kofi Owed', 'Yaw Held'], $this->names($rows));
         $total = collect($rows)->firstWhere(0, 'Total');
-        $this->assertEqualsWithDelta($json['totals']['base'], $total[8], 0.01);
-        $this->assertEqualsWithDelta($json['totals']['left'], $total[10], 0.01);
+        $this->assertEqualsWithDelta($json['totals']['base'], $total[11], 0.01);
+        $this->assertEqualsWithDelta($json['totals']['left'], $total[13], 0.01);
 
         // Outstanding card, then the Main tab, then a search.
         $this->assertSame(['Kofi Owed', 'Yaw Held'], $this->names($this->sheet(['filter' => 'outstanding', 'show' => 'left'])));

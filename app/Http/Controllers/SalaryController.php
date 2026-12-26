@@ -993,7 +993,8 @@ class SalaryController extends Controller
 
     /**
      * The guards table of the Bank month page, a page at a time (DataTables server-side).
-     * ?export=csv gives every row that matches the search and filters, as a CSV for Excel.
+     * ?export=csv gives every row that matches the search and filters, as a CSV for Excel;
+     * ?export=bank the bank's own salary file, of the same rows.
      */
     public function bankMonthData(Request $request, $bank_id, $month)
     {
@@ -1024,6 +1025,14 @@ class SalaryController extends Controller
     {
         $categories = Category::whereBetween('category_month', PayrollMonth::span($month))->get();
         [$rows, $cells] = \App\Support\SalaryMonthTable::build($salaries, $bank, $categories, $this->clientPayments($salaries, $month));
+
+        if ($bank && $request->query('export') === 'bank') {
+            $list = \App\Support\ServerTable::filter($request, $rows);
+
+            return \App\Support\BankSalaryFile::download((int) $request->route('bank_id'), $month,
+                $list->mapWithKeys(fn ($r) => [$r['id'] => ['amount' => null]])->all(),
+                $list->count() < $rows->count() ? $list->count() . ' of ' . $rows->count() . ' staff' : '');
+        }
 
         if ($request->query('export') === 'csv') {
             $list = \App\Support\ServerTable::sort($request, \App\Support\ServerTable::filter($request, $rows));

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BankSalaryFile;
 use App\Support\PayList;
 use App\Support\PaymentRuns;
 use App\Support\SalaryBudget;
@@ -22,10 +23,16 @@ class SalaryBudgetController extends Controller
         $this->middleware('auth');
     }
 
-    public function index(Request $request)
+    private function month(Request $request): \Carbon\Carbon
     {
         $m = $request->input('month');
-        $month = PaymentRuns::month(is_string($m) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) ? $m . '-01' : (DB::table('salaries')->max('salary_month') ?: now()->toDateString()));
+
+        return PaymentRuns::month(is_string($m) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) ? $m . '-01' : (DB::table('salaries')->max('salary_month') ?: now()->toDateString()));
+    }
+
+    public function index(Request $request)
+    {
+        $month = $this->month($request);
         $salaries = SalaryBudget::salaries($month);
         $plans = [];
         foreach (array_keys(SalaryFunding::CHANNELS) as $c) {
@@ -35,13 +42,43 @@ class SalaryBudgetController extends Controller
         return view('salaries.budget', [
             'month' => $month,
             'salaries' => $salaries,
+            'info' => SalaryBudget::info($salaries),
             'groups' => SalaryBudget::groups($salaries),
             'plans' => $plans,
             'wallets' => SalaryFunding::wallets()->map(fn ($w) => (object) ['name' => $w->name, 'free' => SalaryFunding::free($w)]),
+            'canExcel' => $salaries->isNotEmpty() && (bool) Auth::user()?->canDo('payroll.print'),
+            'canEdit' => (bool) Auth::user()?->canDo('payroll.edit'),
             'canSave' => PayList::canSave(Auth::user()),
             'canDecide' => PayList::canDecide(Auth::user()),
             'canFund' => (bool) Auth::user()?->canDo('banking.create'),
         ]);
+    }
+
+    /**
+     * The guards of the budget as Excel, as filtered on the page: group (a bank or an office clicked)
+     * and q (the search). file=bank: the salary file of the bank that is clicked, for the same guards.
+     */
+    public function export(Request $request)
+    {
+        $month = $this->month($request);
+        $salaries = SalaryBudget::salaries($month);
+        $info = SalaryBudget::info($salaries);
+        $text = fn ($k) => is_string($request->input($k)) ? trim($request->input($k)) : '';
+        [$group, $q] = [$text('group'), $text('q')];
+        $salaries = $salaries->filter(fn ($s) => ($group === '' || $info[$s->id]['group'] === $group)
+            && ($q === '' || str_contains($info[$s->id]['search'], mb_strtolower($q))))->values();
+
+        $first = $salaries->first();
+        $name = $group === '' || ! $first ? '' : (str_starts_with($group, 'bank-') ? $info[$first->id]['paid_by'] : 'MoMo · ' . ($first->field?->name ?: 'No office'));
+        $search = $q === '' ? '' : 'search "' . $q . '"';
+        if ($request->input('file') === 'bank') {
+            return BankSalaryFile::download(str_starts_with($group, 'bank-') ? BankSalaryFile::bankId($group) : null, $month,
+                $salaries->mapWithKeys(fn ($s) => [$s->id => ['amount' => null]])->all(), implode(' · ', array_filter(['Salary budget', $search])));
+        }
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\SalaryBudgetExport($salaries, $info, 'Salary budget · ' . $month->format('F Y'), implode(' · ', array_filter([$name, $search])) ?: 'Everyone'),
+            strtoupper($month->format('F_Y')) . '_SALARY_BUDGET.xlsx');
     }
 
     /** Take guards off the budget, or move a channel's guards to the pay list once it is funded. */

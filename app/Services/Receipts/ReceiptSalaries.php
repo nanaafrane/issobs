@@ -569,7 +569,7 @@ class ReceiptSalaries
 
         return DB::table('receipt_salary_payments as l')
             ->leftJoin('employees', 'employees.id', '=', 'l.employee_id')
-            ->leftJoin('salaries', 'salaries.id', '=', 'l.salary_id')
+            ->leftJoin('salaries', 'salaries.id', '=', 'l.salary_id')->tap(fn ($j) => PaymentRuns::joinRole($j))
             ->leftJoin('clients', 'clients.id', '=', 'l.client_id')
             ->leftJoin('fields', 'fields.id', '=', 'salaries.field_id')
             ->leftJoin('receipts', 'receipts.id', '=', 'l.receipt_id')
@@ -577,6 +577,6 @@ class ReceiptSalaries
             ->when($fieldIds !== null, fn ($q) => $q->where(fn ($w) => $w->whereIn('salaries.field_id', $fieldIds ?: [0])->orWhereNull('l.salary_id')))
             ->orderBy('clients.business_name')->orderBy('employees.name')
             ->get(['l.*', 'employees.name', 'salaries.net_salary', 'salaries.payment_status', DB::raw(self::PAID_SQL), 'salaries.payment_type', 'fields.name as office',
-                'clients.business_name', 'clients.name as client_contact', 'receipts.receipt_month', 'receipts.created_at as receipt_created']);
+                'clients.business_name', 'clients.name as client_contact', 'receipts.receipt_month', 'receipts.created_at as receipt_created', DB::raw(PaymentRuns::ROLE_SQL)]);
     }
 }

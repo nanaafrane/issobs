@@ -170,7 +170,7 @@ class PayList
     public static function rows(object $run): Collection
     {
         $list = DB::table('salary_pay_list')->where('payment_run_id', $run->id)->whereIn('status', self::LIVE)->get()->keyBy('salary_id');
-        $salaries = Salary::with(['employee', 'field', 'client'])->whereIn('id', $list->keys()->all() ?: [0])->get()->keyBy('id');
+        $salaries = Salary::with(['employee.role', 'role', 'field', 'client'])->whereIn('id', $list->keys()->all() ?: [0])->get()->keyBy('id');
         SalaryBalance::load($salaries);
         $users = DB::table('users')->whereIn('id', $list->pluck('saved_by')->merge($list->pluck('confirmed_by'))->filter()->unique()->all() ?: [0])->pluck('name', 'id');
 
@@ -204,7 +204,7 @@ class PayList
         $ids = $pays->map(fn ($p) => $p->salary_id ?? $p->top_up_of)->filter()->unique();
         $salaries = collect();
         foreach ($ids->chunk(1000) as $chunk) {
-            $salaries = $salaries->union(Salary::with(['employee', 'field', 'client'])->whereIn('id', $chunk->values()->all())->get()->keyBy('id'));
+            $salaries = $salaries->union(Salary::with(['employee.role', 'role', 'field', 'client'])->whereIn('id', $chunk->values()->all())->get()->keyBy('id'));
         }
         $users = DB::table('users')->whereIn('id', $pays->pluck('user_id')->filter()->unique()->values()->all() ?: [0])->pluck('name', 'id');
 
