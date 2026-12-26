@@ -34,13 +34,15 @@ class PayListController extends Controller
     {
         $run = $this->run($run);
         $rows = PayList::rows($run);
+        $paidRows = PayList::paidRows($run);
         $funded = SalaryFunding::isFunded($run);
 
         return view('salaries.pay_list', [
             'run' => $run,
             'label' => PaymentRuns::label($run),
             'rows' => $rows,
-            'groups' => $this->groups($rows),
+            'paidRows' => $paidRows,
+            'groups' => $this->groups($rows->concat($paidRows)),
             'removed' => PayList::removedToday($run),
             'funded' => $funded ? SalaryFunding::funded($run) : 0.0,
             'paid' => SalaryFunding::paid($run),
@@ -54,19 +56,73 @@ class PayListController extends Controller
 
     /**
      * The pay list table, a page at a time (DataTables server-side): ticks are kept on the page
-     * across pages and searches. Filters: status (saved / confirmed), office, client, and group
+     * across pages and searches. Filters: status (saved / confirmed / paid), office, client, and group
      * (bank-{id} for one bank's staff, momo-{field id} for one office's MoMo staff).
      */
     public function data(Request $request, int $run)
     {
         $run = $this->run($run);
-        $rows = PayList::rows($run);
+        $list = $this->listed($request, $run);
+        $money = fn ($v) => number_format((float) $v, 2);
+
+        return \App\Support\ServerTable::respond($request, $list, function ($row) use ($money) {
+            $r = $row['row'];
+            $s = $r->salary;
+            $si = $row['shift'];
+
+            return [
+                $r->status === 'paid' ? '<i class="bx bx-check-circle text-success" title="Paid"></i>' : '<input type="checkbox" class="form-check-input pl-pick" value="' . $r->id . '" data-net="' . $r->net . '" data-status="' . e($r->status) . '" data-channel="' . $row['group']['channel'] . '">'
+                    . ($r->changed !== null ? '<span class="d-none pl-flag-mark"></span>' : ''),
+                '<strong>' . e($s?->employee?->name) . '</strong> <span class="text-muted small">' . e(employee_no($s?->employee_id)) . '</span>'
+                    . ($r->changed !== null ? '<div class="small text-warning-emphasis"><i class="bx bx-error"></i> Changed ' . $money($r->changed) . ' → ' . $money($r->net) . ': confirm again</div>' : '')
+                    . ($r->not_pending ? '<div class="small text-danger">Now ' . e($r->not_pending) . ($r->status === 'paid' ? ', though paid here' : ': will be skipped') . '</div>' : ''),
+                e($s?->field?->name),
+                e($s?->client?->business_name ?: $s?->client?->name),
+                '<span class="pl-ch pl-ch-' . $row['group']['channel'] . '">' . e($row['group']['label']) . '</span>',
+                \App\Support\SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null),
+                '<span class="fw-semibold">' . $money($r->net) . '</span>' . ($r->status === 'paid' ? '' : \App\Support\SalaryBalance::note($s)),
+                '<span class="pl-st ' . e($r->status) . '">' . e(ucfirst($r->status)) . '</span>'
+                    . (($r->top_up ?? false) ? '<div class="small text-muted">top-up</div>' : (($r->difference ?? false) ? '<div class="small text-muted">with a difference</div>' : '')),
+                '<span class="small text-muted">' . e($r->by) . '<br>' . ($r->at ? e(\Carbon\Carbon::parse($r->at)->format('d M H:i')) : '') . '</span>',
+            ];
+        });
+    }
+
+    /** The list as Excel, as filtered on the page: who was paid (and who waits), with totals. */
+    public function export(Request $request, int $run)
+    {
+        $run = $this->run($run);
+        $request->merge(['search' => ['value' => (string) $request->input('q', '')], 'columns' => []]);
+        $rows = \App\Support\ServerTable::filter($request, $this->listed($request, $run));
+        $label = PaymentRuns::label($run);
+        $names = ['paid' => 'Paid', 'confirmed' => 'Confirmed', 'saved' => 'Saved'];
+        $sum = fn ($list) => round($list->sum(fn ($x) => $x['row']->net), 2);
+        $line = fn ($text, $list) => [$text, $list->count() . ' on the list', '', '', '', '', '', $sum($list), '', ''];
+        $by = collect($names)->map(fn ($n, $k) => $rows->filter(fn ($x) => $x['row']->status === $k))->filter->isNotEmpty();
+        $filters = array_filter(array_map(fn ($k) => trim((string) $request->input($k, '')), ['status', 'office', 'client']));
+        if ($rows->isNotEmpty() && $request->filled('group')) {
+            $filters[] = $rows->first()['group']['label'];
+        }
+        $sheet = new \App\Exports\Sheets\TableSheet('Pay list', ['Pay list, ' . $label, ($filters ? implode(', ', $filters) : 'Everyone') . ' · downloaded ' . now()->format('d M Y H:i')],
+            ['Staff ID', 'Name', 'Office', 'Client', 'Bank / MoMo', 'For', 'Status', 'Amount', 'By', 'When'],
+            $rows->map(fn ($x) => [employee_no($x['row']->salary?->employee_id), $x['row']->salary?->employee?->name, $x['row']->salary?->field?->name, $x['text'][3], $x['text'][4],
+                ($x['row']->top_up ?? false) ? 'Top-up' : 'Salary', $names[$x['row']->status], $x['row']->net, $x['row']->by, $x['row']->at ? \Carbon\Carbon::parse($x['row']->at)->format('d M Y H:i') : ''])->all(),
+            $line('Total', $rows), [8 => \App\Exports\Sheets\TableSheet::MONEY], [1 => 12, 2 => 30, 3 => 16, 4 => 28, 5 => 22, 6 => 10, 7 => 12, 8 => 16, 9 => 22, 10 => 18],
+            $by->count() > 1 ? $by->map(fn ($list, $k) => $line($names[$k], $list))->values()->all() : []);
+
+        return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\SingleSheetExport($sheet), \Illuminate\Support\Str::slug('pay list ' . $label) . '.xlsx');
+    }
+
+    /** The rows of the table for these filters: saved, confirmed, then who was paid. */
+    private function listed(Request $request, object $run): \Illuminate\Support\Collection
+    {
+        $status = trim((string) $request->input('status', ''));
+        $rows = ($status === 'paid' ? collect() : PayList::rows($run))->concat(in_array($status, ['', 'paid'], true) ? PayList::paidRows($run) : []);
         $banks = $this->bankNames($rows);
         $shiftInfo = \App\Support\SalaryShifts::forSalaries($rows->pluck('salary')->filter());
-        $money = fn ($v) => number_format((float) $v, 2);
         $f = fn ($k) => trim((string) $request->input($k, ''));
 
-        $list = $rows->filter(function ($r) use ($f, $banks) {
+        return $rows->filter(function ($r) use ($f, $banks) {
             $s = $r->salary;
             $client = $s?->client?->business_name ?: $s?->client?->name;
 
@@ -76,11 +132,11 @@ class PayListController extends Controller
                 && ($f('group') === '' || $this->groupOf($r, $banks)['key'] === $f('group'));
         })->values()->map(function ($r) use ($banks, $shiftInfo) {
             $s = $r->salary;
-            $si = $shiftInfo[$r->id] ?? [];
+            $si = $shiftInfo[$s?->id] ?? [];
             $g = $this->groupOf($r, $banks);
 
             return [
-                'id' => (int) $r->id,
+                'id' => $r->status === 'paid' ? $r->id : (int) $r->id,
                 'text' => [
                     1 => trim(($s?->employee?->name ?? '') . ' ' . employee_no($s?->employee_id) . ' ' . $s?->employee_id . ' ' . $s?->id),
                     2 => (string) $s?->field?->name,
@@ -88,33 +144,12 @@ class PayListController extends Controller
                     4 => $g['label'],
                     5 => \App\Support\ServerTable::text(\App\Support\SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null)),
                     6 => number_format($r->net, 2),
-                    7 => $r->status,
+                    7 => $r->status . (($r->top_up ?? false) ? ' top-up' : ''),
                     8 => trim($r->by . ' ' . ($r->at ? \Carbon\Carbon::parse($r->at)->format('d M H:i') : '')),
                 ],
                 'order' => [1 => (string) $s?->employee?->name, 6 => $r->net, 8 => $r->at ? strtotime($r->at) : 0],
-                'meta' => ['net' => $r->net, 'status' => $r->status, 'channel' => $g['channel']],
+                'meta' => ['net' => $r->net, 'status' => $r->status, 'channel' => $g['channel'], 'tick' => $r->status !== 'paid'],
                 'row' => $r, 'shift' => $si, 'group' => $g,
-            ];
-        });
-
-        return \App\Support\ServerTable::respond($request, $list, function ($row) use ($money) {
-            $r = $row['row'];
-            $s = $r->salary;
-            $si = $row['shift'];
-
-            return [
-                '<input type="checkbox" class="form-check-input pl-pick" value="' . $r->id . '" data-net="' . $r->net . '" data-status="' . e($r->status) . '" data-channel="' . $row['group']['channel'] . '">'
-                    . ($r->changed !== null ? '<span class="d-none pl-flag-mark"></span>' : ''),
-                '<strong>' . e($s?->employee?->name) . '</strong> <span class="text-muted small">' . e(employee_no($s?->employee_id)) . '</span>'
-                    . ($r->changed !== null ? '<div class="small text-warning-emphasis"><i class="bx bx-error"></i> Changed ' . $money($r->changed) . ' → ' . $money($r->net) . ': confirm again</div>' : '')
-                    . ($r->not_pending ? '<div class="small text-danger">Now ' . e($r->not_pending) . ': will be skipped</div>' : ''),
-                e($s?->field?->name),
-                e($s?->client?->business_name ?: $s?->client?->name),
-                '<span class="pl-ch pl-ch-' . $row['group']['channel'] . '">' . e($row['group']['label']) . '</span>',
-                \App\Support\SalaryShifts::badge($si['shift'] ?? null, $si['snapshot'] ?? true, $si['now'] ?? null),
-                '<span class="fw-semibold">' . $money($r->net) . '</span>' . \App\Support\SalaryBalance::note($s),
-                '<span class="pl-st ' . e($r->status) . '">' . e(ucfirst($r->status)) . '</span>',
-                '<span class="small text-muted">' . e($r->by) . '<br>' . ($r->at ? e(\Carbon\Carbon::parse($r->at)->format('d M H:i')) : '') . '</span>',
             ];
         });
     }
@@ -142,8 +177,8 @@ class PayListController extends Controller
     }
 
     /**
-     * Saved and confirmed, grouped like the payment cards: Bank staff by bank, MoMo staff by
-     * field office. [channel => [key => [name, staff, amount, saved_n, saved, confirmed_n, confirmed]]]
+     * Saved, confirmed and paid, grouped like the payment cards: Bank staff by bank, MoMo staff by
+     * field office. [channel => [key => [name, staff, amount, saved_n, saved, confirmed_n, confirmed, paid_n, paid]]]
      */
     private function groups($rows): array
     {
@@ -152,7 +187,7 @@ class PayListController extends Controller
         foreach ($rows as $r) {
             $g = $this->groupOf($r, $banks);
             $x = $out[$g['channel']][$g['key']] ?? ['key' => $g['key'], 'name' => $g['name'], 'staff' => 0, 'amount' => 0.0,
-                'saved_n' => 0, 'saved' => 0.0, 'confirmed_n' => 0, 'confirmed' => 0.0];
+                'saved_n' => 0, 'saved' => 0.0, 'confirmed_n' => 0, 'confirmed' => 0.0, 'paid_n' => 0, 'paid' => 0.0];
             $x['staff']++;
             $x['amount'] += $r->net;
             $x[$r->status . '_n']++;

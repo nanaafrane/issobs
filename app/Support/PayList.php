@@ -189,6 +189,47 @@ class PayList
         })->sortBy(fn ($r) => [$r->status === 'saved' ? 0 : 1, $r->salary?->field?->name, $r->salary?->employee?->name])->values();
     }
 
+    /**
+     * Who this payment has paid: guards stay on its list as Paid once they are approved. From the
+     * payments themselves, so the list always adds up to "paid" on the payment (top-ups and pay
+     * differences too, whatever page they were approved on). An unapproved guard leaves it: his
+     * money went back. Same shape as rows(); nothing here can be ticked.
+     */
+    public static function paidRows(object $run): Collection
+    {
+        $pays = DB::table('salary_payments')->leftJoin('salary_top_ups', 'salary_top_ups.id', '=', 'salary_payments.salary_top_up_id')
+            ->where('salary_payments.payment_run_id', $run->id)->orderBy('salary_payments.id')
+            ->get(['salary_payments.salary_id', 'salary_payments.salary_top_up_id', 'salary_payments.amount', 'salary_payments.user_id', 'salary_payments.created_at',
+                'salary_payments.kind', 'salary_top_ups.salary_id as top_up_of']);
+        $ids = $pays->map(fn ($p) => $p->salary_id ?? $p->top_up_of)->filter()->unique();
+        $salaries = collect();
+        foreach ($ids->chunk(1000) as $chunk) {
+            $salaries = $salaries->union(Salary::with(['employee', 'field', 'client'])->whereIn('id', $chunk->values()->all())->get()->keyBy('id'));
+        }
+        $users = DB::table('users')->whereIn('id', $pays->pluck('user_id')->filter()->unique()->values()->all() ?: [0])->pluck('name', 'id');
+
+        // A salary and its later differences are one line; a top-up is its own.
+        return $pays->groupBy(fn ($p) => $p->salary_top_up_id ? 'topup-' . $p->salary_top_up_id : 'paid-' . $p->salary_id)->map(function ($mine, $key) use ($salaries, $users) {
+            $p = $mine->last();
+            $s = $salaries->get($p->salary_id ?? $p->top_up_of);
+            $topUp = $p->salary_top_up_id !== null;
+
+            return (object) [
+                'id' => $key, 'status' => 'paid', 'salary' => $s, 'net' => round((float) $mine->sum('amount'), 2),
+                'changed' => null, 'top_up' => $topUp, 'difference' => ! $topUp && $mine->contains('kind', 'difference'),
+                'not_pending' => $s && ! $topUp && $s->payment_status !== 'approved' ? $s->payment_status : null,
+                'by' => $users[$p->user_id] ?? '', 'at' => $p->created_at,
+            ];
+        })->sortBy(fn ($r) => [$r->salary?->field?->name, $r->salary?->employee?->name])->values();
+    }
+
+    /** How many lines paidRows() has. */
+    public static function paidCount(object $run): int
+    {
+        return (int) DB::table('salary_payments')->where('payment_run_id', $run->id)
+            ->selectRaw('COUNT(DISTINCT salary_id) + COUNT(DISTINCT salary_top_up_id) as n')->value('n');
+    }
+
     /** Removed today from this payment's list (for "Add back"). */
     public static function removedToday(object $run): Collection
     {

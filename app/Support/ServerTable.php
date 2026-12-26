@@ -53,7 +53,8 @@ class ServerTable
             'recordsTotal' => $total,
             'recordsFiltered' => $sorted->count(),
             'data' => $data,
-            'ticks' => $sorted->map(fn ($r) => ['id' => $r['id']] + ($r['meta'] ?? []))->values(),
+            // A row that only informs (meta tick = false) is never ticked by "tick all".
+            'ticks' => $sorted->reject(fn ($r) => ($r['meta']['tick'] ?? true) === false)->map(fn ($r) => ['id' => $r['id']] + ($r['meta'] ?? []))->values(),
         ] + $extra);
     }
 

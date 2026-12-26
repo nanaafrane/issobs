@@ -185,6 +185,8 @@
             </div>
         </div>
 
+        @include('salaries._report_items')
+
         {{-- Category economics --}}
         <div class="card rep-card mb-4">
             <div class="card-header">Client categories: payroll cost against billing</div>

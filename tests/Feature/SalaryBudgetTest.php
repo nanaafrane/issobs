@@ -150,6 +150,23 @@ class SalaryBudgetTest extends TestCase
         $this->assertSame(0, SalaryBudget::total('2026-12-01', 'bank')['n']);
     }
 
+    /** Each bank / office row lists its own guards: the row and its guards carry the same key, and add up. */
+    public function test_banks_and_offices_are_linked_to_their_guards(): void
+    {
+        $this->test_guards_are_budgeted_before_any_funding_and_nothing_is_paid_or_reserved();
+        $salaries = \App\Support\SalaryBudget::salaries('2026-12-01');
+        $groups = collect(\App\Support\SalaryBudget::groups($salaries))->flatten(1);
+        $html = $this->get(route('salary-budget.index', ['month' => '2026-12']))->assertOk()->getContent();
+        $this->assertNotEmpty($groups);
+        foreach ($groups as $g) {
+            $mine = $salaries->filter(fn ($s) => \App\Support\SalaryBudget::groupKey($s) === $g->key);
+            $this->assertSame([$g->staff, $g->amount], [$mine->count(), round($mine->sum(fn ($s) => $s->toPay()), 2)]);
+            $this->assertStringContainsString('class="sb-g" data-group="' . $g->key . '"', $html);
+            $this->assertSame($g->staff, substr_count($html, '<tr data-group="' . $g->key . '"'));
+        }
+        $this->assertSame($salaries->count(), $groups->sum('staff'));
+    }
+
     public function test_who_can_see_and_change_the_budget(): void
     {
         $a = $this->salary('Kofi Bank', $this->gcb, 1500);

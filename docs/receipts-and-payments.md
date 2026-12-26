@@ -825,3 +825,47 @@ bank charges, other income and unidentified payments never appear on it.
 4. **Deal with what is left.** On the statement only: enter the charge, or make the receipt from the line, or park it as
    *unidentified receipt* until the client is known. In the books only: cheque not cleared, transfer that never arrived.
 5. **Show it back on the invoice list**: a *Confirmed by bank* mark and filter, so "paid" can mean seen on the statement.
+
+## Working salaries from the Salary payments lists (December 2026)
+
+Every list on *Payroll › Salary payments* (a card, a staff count, **Choose guards to pay**) can now do what the
+Master, Banks, MoMo, hold and top-up tables of *Transactions* did. `App\Support\SalaryActions`,
+`resources/views/salaries/_people_actions.blade.php`, `POST salary-payments/people/act`.
+
+Tick guards; the bar under the list shows only the buttons that fit them:
+
+| The guard is | Buttons | Under More |
+|---|---|---|
+| To pay | Save to pay list · Save to budget · Hold | Delete salary |
+| On the pay list | Open the pay list · Take off the list · Hold | Delete salary |
+| On hold | Move to main | Delete salary |
+| Paid | Unapprove (with a note) · Add top-up | |
+| Top-up saved / paid | Pay top-up · Reverse top-up | Delete top-up |
+
+* Permissions are those of the old pages: `payroll.pay` for hold, main, delete and top-ups; `PayList::canSave` for the
+  pay list and budget; `SalaryUnapproval::allowed` for unapprove. Confirming and approving stay on the pay list page.
+* Unlike the old Master page: a paid guard cannot be put on hold; holding takes a guard off the pay list; one held after
+  he was paid goes back to *paid* (not pending, where he could be paid twice); a top-up gets its amount and reason at once.
+* Filters (status, pay priority, client category, client's invoice) apply to ticks and to Excel. The Excel arrow also has the
+  bank's salary file and the Master sheet.
+* Still only on *Transactions*: clients by category (reassign, invoices, profit / loss).
+* `tests/Feature/SalaryPaymentActionsTest.php`
+
+### Paid staff stay on the pay list
+
+Approved staff stay on their pay list as **Paid**: a Paid button, a Paid column by bank and MoMo office, and Excel of what is
+on screen (`pay-list/export`). `PayList::paidRows()` reads them from `salary_payments`, not from `salary_pay_list`, so the
+list always adds up to "paid" on the payment, with top-ups and differences, for closed and older payments too. They cannot be
+ticked. Unapproving one takes him off, as his money went back. `PayList::rows()` and the funds are as before: only who waits.
+
+### Deductions and earnings, by staff
+
+*Payroll › Salaries Report*: one tile per item (tax, pension, overtime, IOU, boots, absent, start date, other, reprimand, loan
+and the payslip's other deductions); a click lists its offices and staff, with search and Excel, for the month, quarter,
+half-year or year of the report. `App\Support\SalaryItems`. In place of the lower tabs of *Transactions* and the ten pages
+behind them, which are still there. `tests/Feature/PayListPaidTest.php`
+
+### Salary budget: click a bank or an office
+
+*Salary budget*: a click on a bank or a MoMo field office lists only its guards below, with their number and total; again, or
+the chip, shows everyone. The column headings sort the list. Ticks are kept meanwhile and the button says how many are not shown.

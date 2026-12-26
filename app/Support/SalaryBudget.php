@@ -131,11 +131,17 @@ class SalaryBudget
         return $salaries->sortBy(fn ($s) => $s->employee?->name, SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
+    /** The group of groups() a salary is in: bank-{bank id} or momo-{field office id}. */
+    public static function groupKey(Salary $s): string
+    {
+        return SalaryFunding::channelOf($s) === 'bank' ? 'bank-' . (int) $s->bank_id : 'momo-' . (int) $s->field_id;
+    }
+
     /**
      * The budget grouped as it is paid: Bank staff by bank (with what the bank holds free),
      * MoMo staff by field office.
      *
-     * @return array<string, Collection<int, object{name: string, staff: int, amount: float, free: ?float, short: float, own: bool}>>
+     * @return array<string, Collection<int, object{key: string, name: string, staff: int, amount: float, free: ?float, short: float, own: bool}>>
      */
     public static function groups(Collection $salaries): array
     {
@@ -149,11 +155,11 @@ class SalaryBudget
                 $account = $sources->get($id);
                 $free = $account ? SalaryFunding::free($account) : null;
 
-                return (object) ['name' => $names[$id] ?? 'Bank not set', 'staff' => $g->count(), 'amount' => $sum($g), 'free' => $free,
+                return (object) ['key' => 'bank-' . (int) $id, 'name' => $names[$id] ?? 'Bank not set', 'staff' => $g->count(), 'amount' => $sum($g), 'free' => $free,
                     'short' => $free === null ? 0.0 : max(0.0, round($sum($g) - $free, 2)), 'own' => $account !== null];
             })->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'momo' => $salaries->reject(fn ($s) => SalaryFunding::channelOf($s) === 'bank')->groupBy(fn ($s) => (int) $s->field_id)
-                ->map(fn ($g) => (object) ['name' => $g->first()->field?->name ?: 'No office', 'staff' => $g->count(), 'amount' => $sum($g), 'free' => null, 'short' => 0.0, 'own' => true])
+                ->map(fn ($g, $id) => (object) ['key' => 'momo-' . (int) $id, 'name' => $g->first()->field?->name ?: 'No office', 'staff' => $g->count(), 'amount' => $sum($g), 'free' => null, 'short' => 0.0, 'own' => true])
                 ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
         ];
     }

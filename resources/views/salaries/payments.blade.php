@@ -265,13 +265,16 @@
       <div class="card sp-card mb-3">
           <div class="card-header d-flex justify-content-between align-items-center">
               <span>Payments</span>
+              <div class="d-flex flex-wrap gap-1">
+              @if($can['save'])
+                  <button type="button" class="btn btn-sm btn-success sp-open" data-title="Guards to pay · {{ $month->format('F Y') }}" data-q="filter=outstanding" data-state="pay"><i class="bx bx-list-plus"></i> Choose guards to pay</button>
+              @endif
               @if(Auth::user()?->canDo('banking.create'))
-                  <div class="d-flex gap-1">
                       @foreach(\App\Support\SalaryFunding::CHANNELS as $ck => $cl)
                           <a href="{{ route('salary-funding.create', ['month' => $month->format('Y-m'), 'channel' => $ck]) }}" class="btn btn-sm btn-primary"><i class="bx bx-wallet"></i> Fund {{ $cl }} salaries</a>
                       @endforeach
-                  </div>
               @endif
+              </div>
           </div>
           <div class="card-body">
               <div class="small text-muted mb-3">Money is released into a payment when salaries are funded: reserved in the salary bank(s), and for MoMo in the wallet (already there, or moved in from a bank). It leaves the account as salaries are approved on the pay list; what is not used is released back at close. Open payments first; click a payment to see its card.</div>
@@ -425,7 +428,7 @@
                               @endif
                               <div class="pc-actions">
                               @php $plN = \App\Support\PayList::listed($run); @endphp
-                              <a href="{{ route('pay-list.show', $run->id) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-list-ul"></i> Pay list · {{ $plN['saved']['n'] }} saved · {{ $plN['confirmed']['n'] }} confirmed</a>
+                              <a href="{{ route('pay-list.show', $run->id) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-list-ul"></i> Pay list · {{ $plN['saved']['n'] }} saved · {{ $plN['confirmed']['n'] }} confirmed · {{ \App\Support\PayList::paidCount($run) }} paid</a>
                               @if($canManage)
                                       <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#spEdit{{ $run->id }}"><i class="bx bx-edit"></i> Edit</button>
                                       @if($run->status !== 'open' && $cd['reserve'] && \App\Support\SalaryReplacement::allowed(Auth::user()))
@@ -752,12 +755,15 @@
               <div class="modal-header"><h5 class="modal-title" id="spPeopleTitle">Staff</h5>
                   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
               <div class="modal-body" id="spPeopleBody">Loading…</div>
+              <div id="spActBar" aria-live="polite"></div>
           </div>
       </div>
   </div>
   @endsection
 
   @section('scripts')
+  @include('salaries._shift_detail_modal')
+  @include('salaries._people_actions')
   <script>
   (function () {
       var month = {!! json_encode($ym) !!};
@@ -770,23 +776,83 @@
       var pModal = document.getElementById('spPeopleModal');
       var pBody = document.getElementById('spPeopleBody');
       var rowNames = {main: 'Main', hold: 'Hold', topup: 'Top-ups'};
-      var state = null;
+      var state = null, asked = 0;
+      var A = window.SpActions, PER_PAGE = 50;
+      var detailsUrl = {!! json_encode(route('salary-payments.people.details')) !!};
+      var salaryUrl = {!! json_encode(url('salaries/__ID__')) !!}, canEdit = {!! json_encode((bool) Auth::user()?->canDo('payroll.edit')) !!};
+      var canPrint = {!! json_encode((bool) Auth::user()?->canDo('payroll.print')) !!};
+      var masterUrl = {!! json_encode(route('salaries.salariesMonthExport')) !!}, bankFileUrl = {!! json_encode(url('exportBank/' . $month->toDateString() . '/__BANK__')) !!};
+      var invoices = null, worked = {};   // loaded after the list (peopleDetails)
 
-      function openPeople(title, q) {
+      function getJson(url, qs) {
+          qs.set('month', month);
+          return fetch(url + '?' + qs.toString(), {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+              .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); });
+      }
+      function rowTabs(d) { return ['main', 'hold', 'topup'].filter(function (k) { return d.totals.rows[k].staff > 0; }); }
+
+      function openPeople(title, q, only) {
           document.getElementById('spPeopleTitle').textContent = title;
           pBody.textContent = 'Loading…';
+          A.open();
           if (window.bootstrap && bootstrap.Modal) { bootstrap.Modal.getOrCreateInstance(pModal).show(); }
-          var qs = new URLSearchParams(q || '');
-          qs.set('month', month);
-          fetch(peopleUrl + '?' + qs.toString(), {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
-              .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+          var mine = ++asked;
+          getJson(peopleUrl, new URLSearchParams(q || ''))
               .then(function (d) {
-                  var tabs = ['main', 'hold', 'topup'].filter(function (k) { return d.totals.rows[k].staff > 0; });
-                  state = {d: d, q: q || '', title: title, tab: tabs.length > 1 ? 'all' : (tabs[0] || 'all'), tabs: tabs, pick: null, search: '',
+                  if (mine !== asked) { return; }   // another list was opened meanwhile
+                  var tabs = rowTabs(d);
+                  state = {d: d, q: q || '', title: title, tab: tabs.length > 1 ? 'all' : (tabs[0] || 'all'), tabs: tabs, pick: null, search: '', page: 1,
+                      f: {state: only || '', priority: '', category: '', invoice: ''}, more: false, groups: !only,
                       show: d.scope.filter === 'paid' ? 'paid' : (d.scope.filter === 'outstanding' ? 'left' : 'all')};
+                  A.loaded(d);
                   renderPeople();
+                  if (!invoices) { loadInvoices(); }
               })
-              .catch(function () { pBody.textContent = 'Could not load the list.'; });
+              .catch(function () { if (mine === asked) { pBody.textContent = 'Could not load the list.'; } });
+      }
+      // The same list again after an action: the filters, page and scroll stay as they are.
+      function reloadPeople() {
+          var mine = ++asked;
+          getJson(peopleUrl, new URLSearchParams(state.q)).then(function (d) {
+              if (mine !== asked) { return; }
+              var only = state.tabs.length < 2;   // there was one tab, not one chosen: the guards just held show too
+              state.d = d; state.tabs = rowTabs(d);
+              if (only || (state.tab !== 'all' && state.tabs.indexOf(state.tab) < 0)) { state.tab = state.tabs.length > 1 ? 'all' : (state.tabs[0] || 'all'); }
+              A.loaded(d);
+              renderPeople();
+          }).catch(function () {});
+      }
+      function loadInvoices() {
+          getJson(detailsUrl, new URLSearchParams('clients=1')).then(function (d) { invoices = d.invoices || {}; if (state) { renderPeople(); } }).catch(function () {});
+      }
+      // What the guards on screen worked: asked for one page at a time.
+      function loadWorked(rows) {
+          var ids = rows.filter(function (p) { return p.kind === 'salary' && worked[p.id] === undefined; }).map(function (p) { return p.id; });
+          if (!ids.length) { return; }
+          ids.forEach(function (id) { worked[id] = null; });
+          getJson(detailsUrl, new URLSearchParams({ids: ids.join(',')})).then(function (d) {
+              ids.forEach(function (id) {
+                  worked[id] = d.worked[id] || '';
+                  var c = pBody.querySelector('[data-worked="' + id + '"]');
+                  if (c) { c.innerHTML = worked[id]; }
+              });
+          }).catch(function () { ids.forEach(function (id) { delete worked[id]; }); });
+      }
+      function invOf(p) { return p.kind === 'topup' ? null : (p.client_id ? ((invoices || {})[p.client_id] || {key: 'inv-none', html: ''}) : {key: 'inv-noclient', html: ''}); }
+      // The "Filters" row (SalaryActions::filter does the same for Excel).
+      function extra(p) {
+          var f = state.f, s = f.state;
+          if (s && !(s === 'budget' ? p.budget : (s === 'saved' || s === 'confirmed' ? p.list === s : (s === 'paid' ? p.state === 'paid' || p.state === 'topup_paid' : p.state === s)))) { return false; }
+          if (f.priority && !(f.priority === 'flagged' ? p.priority > 0 : p.priority === (f.priority === 'urgent' ? 2 : 1))) { return false; }
+          if (f.category && !(f.category === 'none' ? !p.category : p.category === f.category)) { return false; }
+          if (f.invoice && (invOf(p) || {key: 'inv-noclient'}).key !== f.invoice) { return false; }
+          return true;
+      }
+      // Pay-first and pay-early guards who are not paid yet come first, as on the Bank and MoMo pages.
+      function listed() {
+          var rank = function (p) { return p.state === 'paid' || p.kind === 'topup' ? 0 : p.priority; };
+          return state.d.people.filter(function (p) { return keep(p); }).map(function (p, i) { return [p, i]; })
+              .sort(function (a, b) { return rank(b[0]) - rank(a[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
       }
 
       // ---- One way to show every list: base / paid / outstanding, each with staff and amount.
@@ -804,6 +870,7 @@
           if (state.pick && !picked(p, state.pick)) { return false; }
           if (ignore !== 'show' && state.show === 'paid' && Math.abs(p.paid) < 0.005) { return false; }
           if (ignore !== 'show' && state.show === 'left' && Math.abs(p.left) < 0.005) { return false; }
+          if (!extra(p)) { return false; }
           if (state.search) {
               var s = state.search.toLowerCase();
               if ((p.name + ' ' + (p.employee_id || '') + ' ' + (p.client || '')).toLowerCase().indexOf(s) < 0) { return false; }
@@ -852,7 +919,28 @@
           if (state.show !== 'all') { qs.set('show', state.show); }
           if (state.pick) { qs.set('pick_type', state.pick.type); qs.set('pick_key', state.pick.key); }
           if (state.search) { qs.set('search', state.search); }
+          Object.keys(state.f).forEach(function (k) { if (state.f[k]) { qs.set(k, state.f[k]); } });
           return peopleExportUrl + '?' + qs.toString();
+      }
+      // The Master sheet (every pay and deduction column), of this list's channel, office and filters.
+      function masterExcelUrl() {
+          var qs = new URLSearchParams({month: month}), sc = state.d.scope, pk = state.pick || {};
+          var ch = sc.channel || (pk.type === 'momoOffice' || pk.key === 'momo' ? 'momo' : (pk.type === 'bank' || pk.type === 'bankOffice' ? 'bank' : ''));
+          var office = pk.type && pk.type !== 'bank' ? pk.key.slice(1) : sc.field;
+          if (ch) { qs.set('payment_type', ch === 'momo' ? 'cash' : 'bank'); }
+          if (office && office !== 'none' && office !== '0') { qs.set('field_id', office); }
+          if (state.f.priority) { qs.set('priority', state.f.priority); }
+          if (state.f.category) { qs.set('category', state.f.category); }
+          return masterUrl + '?' + qs.toString();
+      }
+      // The bank's own salary file: when the list is one bank (opened from its row, or clicked in "By bank").
+      function bankFile() {
+          var sc = state.d.scope, id = state.pick && state.pick.type === 'bank' ? state.pick.key.slice(1) : sc.bank;
+          return id && /^[1-9]\d*$/.test(String(id)) ? bankFileUrl.replace('__BANK__', id) : null;
+      }
+      function select(name, label, options, off) {
+          return '<div><label class="form-label small mb-0" for="spF_' + name + '">' + label + '</label><select class="form-select form-select-sm" id="spF_' + name + '" data-f="' + name + '"' + (off ? ' disabled' : '') + '>'
+              + options.map(function (o) { return '<option value="' + o[0] + '"' + (state.f[name] === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
       }
 
       function renderPeople() {
@@ -881,12 +969,12 @@
           // The overall view first: every member of staff in the list by field office (Bank and MoMo together).
           // Skipped where it would repeat a table below: a MoMo-only list, or one bank's own offices.
           var oneBank = sc.bank !== null && sc.bank !== undefined, momoOnly = !d.by_bank.length;
-          h += '<div class="sp-bds">';
+          h += '<details class="sp-bds"' + (state.groups ? ' open' : '') + '><summary class="small fw-semibold mb-2">By bank and field office</summary>';
           if (d.by_office.length && !momoOnly && !oneBank) {
               h += breakdown('all', 'By field office', 'everyone, Bank and MoMo; click one to list only its staff', d.by_office, 'office', null);
           }
           if (parts.length) { h += '<div class="row g-3">' + parts.map(function (x) { return '<div class="col-xl-' + (parts.length > 1 ? 6 : 12) + '">' + x + '</div>'; }).join('') + '</div>'; }
-          h += '</div>';
+          h += '</details>';
 
           // Filters: main / hold / top-ups, paid / outstanding, search.
           h += '<div class="sp-toolbar d-flex flex-wrap gap-2 align-items-center"><ul class="nav nav-pills nav-sm">';
@@ -894,43 +982,86 @@
               var n = d.people.filter(function (p) { return (k === 'all' || p.row === k) && keep(p, 'tab'); }).length;
               h += '<li class="nav-item"><a href="#" class="nav-link py-1 px-2' + (state.tab === k ? ' active' : '') + '" data-tab="' + k + '">' + (k === 'all' ? 'All' : rowNames[k]) + ' <span class="badge bg-label-secondary">' + n + '</span></a></li>';
           });
+          var nf = Object.keys(state.f).filter(function (k) { return state.f[k]; }).length;
           h += '</ul><div class="btn-group btn-group-sm" role="group">'
               + [['all', 'All'], ['paid', L.paid], ['left', L.left]].map(function (o) {
                   return '<button type="button" class="btn ' + (state.show === o[0] ? 'btn-primary' : 'btn-outline-primary') + '" data-show="' + o[0] + '">' + o[1] + '</button>';
               }).join('') + '</div>'
-              + '<a class="btn btn-sm btn-outline-success" id="spPeopleExcel" href="' + esc(excelUrl()) + '" title="Download this list as Excel, as filtered"><i class="bx bx-spreadsheet"></i> Excel</a>'
++ '<button type="button" class="btn btn-sm ' + (nf ? 'btn-primary' : 'btn-outline-secondary') + '" id="spMore" aria-expanded="' + state.more + '"><i class="bx bx-filter-alt"></i> Filters' + (nf ? ' (' + nf + ')' : '') + '</button>'
+              + '<div class="btn-group btn-group-sm"><a class="btn btn-outline-success" id="spPeopleExcel" href="' + esc(excelUrl()) + '" title="Download this list as Excel, as filtered"><i class="bx bx-spreadsheet"></i> Excel</a>'
+              + (canPrint ? '<button type="button" class="btn btn-outline-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More downloads"></button><ul class="dropdown-menu">'
+                  + (bankFile() ? '<li><a class="dropdown-item" href="' + esc(bankFile()) + '">Salary file for this bank</a></li>' : '')
+                  + '<li><a class="dropdown-item" id="spMasterExcel" href="' + esc(masterExcelUrl()) + '">Master sheet, all pay columns</a></li></ul>' : '') + '</div>'
               + '<input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
+          if (state.more) {
+              h += '<div class="d-flex flex-wrap gap-2 align-items-end mb-2" id="spFilters">'
+                  + select('state', 'Status', [['', 'All'], ['pay', 'To pay'], ['budget', 'In the budget'], ['saved', 'Pay list, saved'], ['confirmed', 'Pay list, confirmed'], ['held', 'On hold'], ['paid', 'Paid']])
+                  + select('priority', 'Pay priority', [['', 'All'], ['flagged', 'Pay first and early'], ['urgent', 'Pay first'], ['priority', 'Pay early']])
+                  + select('category', 'Client category', [['', 'All'], ['Category A', 'A'], ['Category B', 'B'], ['Category C', 'C'], ['Category D', 'D'], ['none', 'No category']])
+                  + select('invoice', 'Client\'s invoice', [['', invoices ? 'All' : 'Loading…'], ['inv-paid', 'Paid'], ['inv-paid_late', 'Paid late'], ['inv-part', 'Part paid'], ['inv-unpaid', 'Unpaid'], ['inv-overdue', 'Overdue'], ['inv-none', 'No invoice'], ['inv-noclient', 'No client']], !invoices)
+                  + (nf ? '<a href="#" class="small mb-1" id="spNoFilters">Clear filters</a>' : '') + '</div>';
+          }
 
-          // The staff: the same columns in every list.
-          var list = d.people.filter(function (p) { return keep(p); });
+          // The staff: the same columns in every list, a page at a time. Ticks stay across pages, searches and filters.
+          var list = listed();
+          var pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+          state.page = Math.min(Math.max(1, state.page), pages);
+          var from = (state.page - 1) * PER_PAGE, rows = list.slice(from, from + PER_PAGE);
           var sum = function (k) { return list.reduce(function (a, p) { return a + Number(p[k] || 0); }, 0); };
           var cnt = function (k) { return list.filter(function (p) { return Math.abs(p[k]) >= 0.005; }).length; };
-          h += '<div class="table-responsive" style="max-height:28rem"><table class="table table-sm table-striped mb-0" id="spPeopleTable"><thead><tr>'
-              + '<th>ID</th><th>Name</th><th>Client</th><th>Shift</th><th>Office</th><th>Bank / MoMo</th>'
+          var nCols = A.any ? 12 : 11;
+          if (A.any) { h += '<div class="form-check small mb-1"><input class="form-check-input" type="checkbox" id="spTickAll"><label class="form-check-label" for="spTickAll">Tick all ' + list.filter(A.usable).length + ' in this list</label></div>'; }
+          h += '<div class="table-responsive" style="max-height:28rem"><table class="table table-sm mb-0" id="spPeopleTable"><thead><tr>' + (A.any ? '<th></th>' : '')
+              + '<th>ID</th><th>Name</th><th>Status</th><th>Client</th><th>Shift</th><th>Worked</th><th>Office</th><th>Bank / MoMo</th>'
               + '<th class="num">' + L.base + '</th><th class="num">' + L.paid + '</th><th class="num">' + L.left + '</th></tr></thead><tbody>';
-          list.forEach(function (p) {
-              h += '<tr><td>' + esc(p.employee_id) + '</td><td>' + esc(p.name)
-                  + (p.row === 'hold' ? ' <span class="badge bg-label-warning">' + esc(p.status) + '</span>' : '') + (p.row === 'topup' ? ' <span class="badge bg-label-info">top-up</span>' : '')
-                  + '</td><td>' + esc(p.client || '–') + '</td><td>' + esc(p.shift || '–') + '</td><td>' + esc(p.office) + '</td><td>' + esc(p.bank) + '</td>'
+          rows.forEach(function (p) {
+              var inv = invOf(p), link = p.kind === 'salary' ? salaryUrl.replace('__ID__', p.id) : null;
+              h += '<tr>' + (A.any ? '<td>' + (A.usable(p) ? '<input type="checkbox" class="form-check-input sp-tick" value="' + A.key(p) + '" aria-label="Tick ' + esc(p.name) + '">' : '') + '</td>' : '')
+                  + '<td>' + esc(p.employee_id) + '</td><td>' + (link ? '<a href="' + link + '" target="_blank" rel="noopener" title="Open his salary">' + esc(p.name) + '</a>' : esc(p.name))
+                  + (link && canEdit ? ' <a href="' + link + '/edit" target="_blank" rel="noopener" class="text-muted" title="Edit his salary" aria-label="Edit his salary"><i class="bx bx-edit-alt"></i></a>' : '')
+                  + (p.priority_html && p.state !== 'paid' ? '<div>' + p.priority_html + '</div>' : '') + '</td>'
+                  + '<td>' + A.chip(p) + (p.no_net ? '<div class="small text-danger">net pay not worked out</div>' : '') + (p.note ? '<div class="small text-muted text-wrap" style="max-width:14rem">' + esc(p.note) + '</div>' : '') + '</td>'
+                  + '<td>' + esc(p.client || '–') + (inv && inv.html ? '<div class="text-nowrap">' + inv.html + '</div>' : '') + '</td><td>' + esc(p.shift || '–') + '</td>'
+                  + '<td data-worked="' + (p.kind === 'salary' ? p.id : '') + '">' + (p.kind === 'salary' ? (worked[p.id] || '') : '–') + '</td><td>' + esc(p.office) + '</td><td>' + esc(p.bank) + '</td>'
                   + '<td class="num">' + fmt(p.base) + '</td><td class="num">' + fmt(p.paid) + '</td><td class="num ' + (p.left > 0.004 ? 'pos-owed' : '') + '">' + fmt(p.left) + '</td></tr>';
           });
-          if (!list.length) { h += '<tr><td colspan="9" class="text-muted">Nobody here.</td></tr>'; }
-          h += '</tbody><tfoot><tr class="fw-bold"><td colspan="6">' + list.length + ' staff</td><td class="num">' + fmt(sum('base')) + '</td>'
+          if (!list.length) { h += '<tr><td colspan="' + nCols + '" class="text-muted">Nobody here.' + (nf ? ' Clear the filters to see everyone.' : '') + '</td></tr>'; }
+          h += '</tbody><tfoot><tr class="fw-bold"><td colspan="' + (nCols - 3) + '">' + list.length + ' staff</td><td class="num">' + fmt(sum('base')) + '</td>'
               + '<td class="num">' + staffAmt(cnt('paid'), sum('paid')) + '</td><td class="num">' + staffAmt(cnt('left'), sum('left')) + '</td></tr></tfoot></table></div>';
+          if (pages > 1) {
+              h += '<div class="d-flex justify-content-end align-items-center gap-2 small mt-2" id="spPager"><span>' + (from + 1) + '–' + (from + rows.length) + ' of ' + list.length + '</span>'
+                  + '<button type="button" class="btn btn-sm btn-outline-secondary" data-page="' + (state.page - 1) + '"' + (state.page === 1 ? ' disabled' : '') + '>Previous</button>'
+                  + '<button type="button" class="btn btn-sm btn-outline-secondary" data-page="' + (state.page + 1) + '"' + (state.page === pages ? ' disabled' : '') + '>Next</button></div>';
+          }
           pBody.innerHTML = h;
+          loadWorked(rows);
+          A.painted();
 
-          pBody.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state.tab = a.dataset.tab; renderPeople(); }); });
-          pBody.querySelectorAll('[data-show]').forEach(function (a) { a.addEventListener('click', function () { state.show = a.dataset.show; renderPeople(); }); });
+          var go = function (change) { change(); state.page = 1; renderPeople(); };
+          pBody.querySelector('details.sp-bds').addEventListener('toggle', function (e) { state.groups = e.target.open; });
+          pBody.querySelectorAll('[data-page]').forEach(function (b) { b.addEventListener('click', function () { state.page = Number(b.dataset.page); renderPeople(); }); });
+          pBody.querySelectorAll('[data-f]').forEach(function (x) { x.addEventListener('change', function () { go(function () { state.f[x.dataset.f] = x.value; }); }); });
+          document.getElementById('spMore').addEventListener('click', function () { state.more = !state.more; renderPeople(); });
+          var no = document.getElementById('spNoFilters');
+          if (no) { no.addEventListener('click', function (e) { e.preventDefault(); go(function () { Object.keys(state.f).forEach(function (k) { state.f[k] = ''; }); }); }); }
+
+          pBody.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); go(function () { state.tab = a.dataset.tab; }); }); });
+          pBody.querySelectorAll('[data-show]').forEach(function (a) { a.addEventListener('click', function () { go(function () { state.show = a.dataset.show; }); }); });
           pBody.querySelectorAll('tr.sp-pick').forEach(function (tr) {
               tr.addEventListener('click', function () {
                   var same = state.pick && state.pick.type === tr.dataset.type && state.pick.key === tr.dataset.key;
-                  state.pick = same ? null : {type: tr.dataset.type, key: tr.dataset.key}; renderPeople();
+                  state.pick = same ? null : {type: tr.dataset.type, key: tr.dataset.key}; state.page = 1; renderPeople();
               });
           });
-          pBody.querySelectorAll('.sp-clear').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); state.pick = null; renderPeople(); }); });
+          pBody.querySelectorAll('.sp-clear').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); go(function () { state.pick = null; }); }); });
           var se = document.getElementById('spPeopleSearch');
-          se.addEventListener('input', function () { state.search = se.value; var pos = se.selectionStart; renderPeople(); var n = document.getElementById('spPeopleSearch'); n.focus(); n.setSelectionRange(pos, pos); });
+          se.addEventListener('input', function () { state.search = se.value; state.page = 1; var pos = se.selectionStart; renderPeople(); var n = document.getElementById('spPeopleSearch'); n.focus(); n.setSelectionRange(pos, pos); });
       }
+
+      A.setup({body: pBody, reload: reloadPeople, list: listed, shown: function (p) { return keep(p); },
+          listUrl: {!! json_encode(url('salary-payments/__RUN__/pay-list')) !!}, canDecide: {!! json_encode(\App\Support\PayList::canDecide(Auth::user())) !!}});
+      // The cards and the report behind the list show the new figures once it is closed.
+      pModal.addEventListener('hidden.bs.modal', function () { if (A.changed()) { location.reload(); } });
 
       // ---- Payments: one open at a time; #payment-N opens that one; the address follows the open payment.
       (function () {
@@ -963,7 +1094,7 @@
       });
 
       document.querySelectorAll('.sp-open').forEach(function (a) {
-          a.addEventListener('click', function (e) { e.preventDefault(); openPeople(a.dataset.title, a.dataset.q); });
+          a.addEventListener('click', function (e) { e.preventDefault(); openPeople(a.dataset.title, a.dataset.q, a.dataset.state); });
       });
 
       var start = document.getElementById('spStart');

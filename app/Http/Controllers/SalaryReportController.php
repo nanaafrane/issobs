@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\Sheets\TableSheet;
+use App\Exports\SingleSheetExport;
 use App\Models\Field;
 use App\Support\PayrollMonth;
+use App\Support\SalaryItems;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Salaries report: payroll cost, trend, composition and category economics.
@@ -54,12 +59,9 @@ class SalaryReportController extends Controller
     public function index(Request $request)
     {
         // Same roles that see the payroll summary cards on the salaries transaction page.
-        abort_unless(Auth::user()?->canDo('payroll.view') || Auth::user()?->canDo('payroll.reports')
-            || \App\Support\Access\ReportScope::seesAllOffices(Auth::user()), 403);
+        $this->authorizeReport();
 
-        $period = array_key_exists($request->input('period'), self::PERIODS) ? $request->input('period') : 'monthly';
-        $anchor = PayrollMonth::parse($request->input('month') ?: $this->latestPayrollMonth());
-        [$from, $to] = $this->window($period, $anchor);
+        [$period, $anchor, $from, $to] = $this->period($request);
         [$prevFrom, $prevTo] = $this->window($period, $from->copy()->subMonth());
 
         $kpi = $this->kpis($from, $to);
@@ -73,11 +75,88 @@ class SalaryReportController extends Controller
         $topUps = DB::table('salary_top_ups')->whereBetween('salary_month', [$from->toDateString(), $to->toDateString()])
             ->selectRaw('status, COUNT(*) as cnt, COALESCE(SUM(top_up_amount),0) as amount')->groupBy('status')->get();
         $quality = $this->dataQuality($from, $to);
+        $items = SalaryItems::summary($from, $to);
 
         return view('salaries.report', compact(
             'period', 'anchor', 'from', 'to', 'prevFrom', 'prevTo', 'kpi', 'prev', 'trend', 'movement',
-            'byField', 'deductions', 'categories', 'topClients', 'topUps', 'quality'
+            'byField', 'deductions', 'categories', 'topClients', 'topUps', 'quality', 'items'
         ));
+    }
+
+    private function authorizeReport(): void
+    {
+        abort_unless(Auth::user()?->canDo('payroll.view') || Auth::user()?->canDo('payroll.reports')
+            || \App\Support\Access\ReportScope::seesAllOffices(Auth::user()), 403);
+    }
+
+    /** @return array{0: string, 1: Carbon, 2: Carbon, 3: Carbon} period, month asked for, first and last month */
+    private function period(Request $request): array
+    {
+        $period = array_key_exists($request->input('period'), self::PERIODS) ? $request->input('period') : 'monthly';
+        $anchor = PayrollMonth::parse($request->input('month') ?: $this->latestPayrollMonth());
+
+        return [$period, $anchor, ...$this->window($period, $anchor)];
+    }
+
+    /** What an item's list was asked for: [item, from, to, office (null = all, 0 = none), search]. */
+    private function itemRequest(Request $request): array
+    {
+        $this->authorizeReport();
+        $data = $request->validate([
+            'item' => ['required', Rule::in(array_keys(SalaryItems::ITEMS))],
+            'office' => ['nullable', 'integer', 'min:0'],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+        [, , $from, $to] = $this->period($request);
+
+        return [$data['item'], $from, $to, isset($data['office']) ? (int) $data['office'] : null, (string) ($data['search'] ?? '')];
+    }
+
+    /** The pop-up of one deduction or earning: its offices, and a page of the staff who had it. */
+    public function itemDetails(Request $request)
+    {
+        [$item, $from, $to, $office, $search] = $this->itemRequest($request);
+        $columns = SalaryItems::columns($item);
+        $q = SalaryItems::staff($item, $from, $to, $office, $search);
+        $sum = DB::query()->fromSub($q, 'x')->selectRaw('COUNT(*) as n, COUNT(DISTINCT employee_id) as staff, COALESCE(SUM(net_salary), 0) as net, '
+            . collect($columns)->keys()->map(fn ($c) => "COALESCE(SUM({$c}), 0) as {$c}")->implode(', '))->first();
+        $per = 50;
+        $pages = max(1, (int) ceil($sum->n / $per));
+        $page = min($pages, max(1, (int) $request->input('page', 1)));
+
+        return response()->json([
+            'item' => $item, 'label' => SalaryItems::ITEMS[$item], 'columns' => array_values($columns),
+            'offices' => SalaryItems::offices($item, $from, $to)->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'staff' => $o->staff, 'net' => $o->net, 'amounts' => array_values($o->amounts)]),
+            'total' => ['rows' => (int) $sum->n, 'staff' => (int) $sum->staff, 'net' => (float) $sum->net, 'amounts' => collect($columns)->keys()->map(fn ($c) => (float) $sum->{$c})],
+            'page' => $page, 'pages' => $pages, 'from' => $sum->n ? ($page - 1) * $per + 1 : 0,
+            'months' => ! $from->eq($to),
+            'staff' => SalaryItems::ordered($q)->forPage($page, $per)->get()->map(fn ($r) => [
+                'no' => employee_no($r->employee_id), 'name' => $r->name ?? 'Unknown', 'role' => $r->role, 'office' => $r->office ?? 'No office',
+                'client' => $r->client, 'location' => $r->location, 'month' => Carbon::parse($r->salary_month)->format('M Y'), 'paid' => $r->payment_status === 'approved',
+                'amounts' => collect($columns)->keys()->map(fn ($c) => (float) $r->{$c}), 'net' => (float) $r->net_salary,
+            ]),
+        ]);
+    }
+
+    /** The same list as Excel: every matching row, not only the page on screen. */
+    public function itemExport(Request $request)
+    {
+        [$item, $from, $to, $office, $search] = $this->itemRequest($request);
+        $columns = SalaryItems::columns($item);
+        $rows = SalaryItems::ordered(SalaryItems::staff($item, $from, $to, $office, $search))->get();
+        $label = SalaryItems::ITEMS[$item];
+        $when = $from->eq($to) ? $from->format('F Y') : $from->format('M Y') . ' - ' . $to->format('M Y');
+        $scope = array_filter([$office === null ? 'All offices' : ($office ? Field::whereKey($office)->value('name') : 'No office'), $search !== '' ? 'search "' . $search . '"' : null]);
+        $head = ['Month', 'Staff ID', 'Name', 'Role', 'Office', 'Client', 'Location', 'Status', ...array_values($columns), 'Net salary'];
+        $first = 9;                                       // the first amount column
+        $formats = array_fill($first, count($columns) + 1, TableSheet::MONEY);
+        $sheet = new TableSheet($label, [$label . ', ' . $when, implode(', ', $scope) . ' · downloaded ' . now()->format('d M Y H:i')], $head,
+            $rows->map(fn ($r) => [Carbon::parse($r->salary_month)->format('M Y'), employee_no($r->employee_id), $r->name ?? 'Unknown', $r->role, $r->office ?? 'No office', $r->client, $r->location,
+                $r->payment_status === 'approved' ? 'Paid' : 'Pending', ...collect($columns)->keys()->map(fn ($c) => (float) $r->{$c})->all(), (float) $r->net_salary])->all(),
+            ['Total', '', $rows->unique('employee_id')->count() . ' staff', '', '', '', '', '', ...collect($columns)->keys()->map(fn ($c) => round($rows->sum(fn ($r) => (float) $r->{$c}), 2))->all(), round($rows->sum(fn ($r) => (float) $r->net_salary), 2)],
+            $formats, [1 => 11, 2 => 12, 3 => 30, 4 => 16, 5 => 16, 6 => 28, 7 => 20, 8 => 10] + array_fill($first, count($columns) + 1, 17));
+
+        return Excel::download(new SingleSheetExport($sheet), \Illuminate\Support\Str::slug($label . ' ' . $when) . '.xlsx');
     }
 
     /** Default the report to the most recent month that has payroll, not an empty "today". */

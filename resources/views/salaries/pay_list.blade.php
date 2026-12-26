@@ -10,6 +10,7 @@
       .pl-st { font-size: .72rem; font-weight: 600; border-radius: 999px; padding: .1rem .55rem; white-space: nowrap; }
       .pl-st.saved { background: #e0e7ff; color: #3730a3; }
       .pl-st.confirmed { background: #dcfce7; color: #166534; }
+      .pl-st.paid { background: #166534; color: #fff; }
       #plTable td { vertical-align: middle; font-size: .875rem; }
       #plTable tr.pl-flag td { background: #fff7ed; }
       .pl-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -39,16 +40,16 @@
       $money = fn ($v) => number_format((float) $v, 2);
       $saved = $rows->where('status', 'saved');
       $confirmed = $rows->where('status', 'confirmed');
-      $offices = $rows->map(fn ($r) => $r->salary?->field?->name)->filter()->unique()->sort()->values();
-      $clients = $rows->map(fn ($r) => $r->salary?->client?->business_name ?: $r->salary?->client?->name)->filter()->unique()->sort()->values();
-      $shiftInfo = \App\Support\SalaryShifts::forSalaries($rows->pluck('salary')->filter());
+      $everyone = $rows->concat($paidRows);
+      $offices = $everyone->map(fn ($r) => $r->salary?->field?->name)->filter()->unique()->sort()->values();
+      $clients = $everyone->map(fn ($r) => $r->salary?->client?->business_name ?: $r->salary?->client?->name)->filter()->unique()->sort()->values();
       $open = $run->status === 'open';
   @endphp
   <div class="container-xxl flex-grow-1 container-p-y">
       <x-back-link :href="route('salary-payments.index', ['month' => \App\Support\PaymentRuns::month($run->salary_month)->format('Y-m')])" label="Salary payments" />
       <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mt-1 mb-3">
           <h4 class="mb-0">Pay list · {{ $label }} @if(! $open)<span class="badge bg-secondary">Closed</span>@endif</h4>
-          <span class="small text-muted">Save on the Bank / MoMo pages → Confirm → Approve (Finance Manager or Director).</span>
+          <span class="small text-muted">Save on Salary payments → Confirm → Approve (Finance Manager or Director). Approved staff stay on the list as Paid.</span>
       </div>
 
       @include('flash-messages')
@@ -75,7 +76,7 @@
 
       <div class="row g-2 mb-3">
           <div class="col-6 col-md-2"><div class="pl-metric"><div class="k">Funded</div><div class="v">{{ $isFunded ? $money($funded) : '—' }}</div></div></div>
-          <div class="col-6 col-md-2"><div class="pl-metric"><div class="k">Approved (paid)</div><div class="v">{{ $money($paid) }}</div></div></div>
+          <div class="col-6 col-md-2"><div class="pl-metric"><div class="k">Paid · {{ $paidRows->count() }}</div><div class="v">{{ $money($paid) }}</div></div></div>
           <div class="col-6 col-md-2"><div class="pl-metric"><div class="k">Confirmed · {{ $confirmed->count() }}</div><div class="v" style="color:#166534">{{ $money($confirmed->sum('net')) }}</div></div></div>
           <div class="col-6 col-md-2"><div class="pl-metric"><div class="k">Saved · {{ $saved->count() }}</div><div class="v" style="color:#3730a3">{{ $money($saved->sum('net')) }}</div></div></div>
           <div class="col-12 col-md-4"><div class="pl-metric"><div class="k">Left after the whole list</div>
@@ -91,8 +92,8 @@
           </div></div>
       </div>
 
-      {{-- Saved and confirmed, by where they are paid: each bank (Bank staff) and MoMo by field office. Click one to list only its staff. --}}
-      @if($rows->isNotEmpty())
+      {{-- Saved, confirmed and paid, by where they are paid: each bank (Bank staff) and MoMo by field office. Click one to list only its staff. --}}
+      @if($everyone->isNotEmpty())
       @php
           $bdSections = ['bank' => ['Bank · by bank', 'Bank staff only'], 'momo' => ['MoMo · by field office', 'MoMo staff only']];
           $bdParts = array_filter($bdSections, fn ($k) => ! empty($groups[$k]), ARRAY_FILTER_USE_KEY);
@@ -100,7 +101,7 @@
       @endphp
       <div class="card mb-3">
           <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <strong>Saved and confirmed, by bank and MoMo</strong>
+              <strong>Saved, confirmed and paid, by bank and MoMo</strong>
               <span class="small text-muted">Click a bank or an office to list only its staff below; click it again for everyone.</span>
           </div>
           <div class="card-body pb-1">
@@ -113,6 +114,7 @@
                           <thead><tr><th>{{ $ch === 'bank' ? 'Bank' : 'Field office' }}</th><th class="num">Staff</th>
                               <th class="num">Saved<div class="pl-sub">staff · amount</div></th>
                               <th class="num">Confirmed<div class="pl-sub">staff · amount</div></th>
+                              <th class="num">Paid<div class="pl-sub">staff · amount</div></th>
                               <th class="num">Total</th></tr></thead>
                           <tbody>
                           @foreach($list as $g)
@@ -120,6 +122,7 @@
                                   <td>{{ $g['name'] }}</td><td class="num">{{ $g['staff'] }}</td>
                                   <td class="num" style="color:#3730a3">{!! $sa($g['saved_n'], $g['saved']) !!}</td>
                                   <td class="num" style="color:#166534">{!! $sa($g['confirmed_n'], $g['confirmed']) !!}</td>
+                                  <td class="num">{!! $sa($g['paid_n'], $g['paid']) !!}</td>
                                   <td class="num fw-semibold">{{ $money($g['amount']) }}</td>
                               </tr>
                           @endforeach
@@ -127,6 +130,7 @@
                               <tr class="table-light fw-semibold"><td>All {{ $ch === 'bank' ? 'banks' : 'MoMo' }}</td><td class="num">{{ collect($list)->sum('staff') }}</td>
                                   <td class="num">{!! $sa(collect($list)->sum('saved_n'), collect($list)->sum('saved')) !!}</td>
                                   <td class="num">{!! $sa(collect($list)->sum('confirmed_n'), collect($list)->sum('confirmed')) !!}</td>
+                                  <td class="num">{!! $sa(collect($list)->sum('paid_n'), collect($list)->sum('paid')) !!}</td>
                                   <td class="num">{{ $money(collect($list)->sum('amount')) }}</td></tr>
                           @endif
                           </tbody>
@@ -142,13 +146,17 @@
           @csrf
           <input type="hidden" name="act" id="plAct">
           <div class="card-header d-flex flex-wrap align-items-center gap-2 py-2">
-              <button type="button" class="pl-chip active" data-f="all">All {{ $rows->count() }}</button>
+              <button type="button" class="pl-chip active" data-f="all">All {{ $everyone->count() }}</button>
               <button type="button" class="pl-chip" data-f="saved" title="Show and tick every Saved guard">Saved {{ $saved->count() }}</button>
               <button type="button" class="pl-chip" data-f="confirmed" title="Show and tick every Confirmed guard">Confirmed {{ $confirmed->count() }}</button>
+              <button type="button" class="pl-chip" data-f="paid" title="Everyone this payment has paid">Paid {{ $paidRows->count() }}</button>
               <select class="form-select form-select-sm ms-md-3" style="max-width:11rem" id="plOffice"><option value="">All offices</option>@foreach($offices as $o)<option>{{ $o }}</option>@endforeach</select>
               <select class="form-select form-select-sm" style="max-width:14rem" id="plClient"><option value="">All clients</option>@foreach($clients as $c)<option>{{ $c }}</option>@endforeach</select>
               <span class="pl-chip active d-none" id="plGroupChip" title="Show everyone again"></span>
               <input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" id="plSearch" placeholder="Search name or ID">
+              @if(Auth::user()?->canDo('payroll.print') && $everyone->isNotEmpty())
+                  <a class="btn btn-sm btn-outline-success" id="plExcel" href="{{ route('pay-list.export', $run->id) }}" title="Download this list as Excel, as filtered"><i class="bx bx-spreadsheet"></i> Excel</a>
+              @endif
           </div>
           <div class="px-3" data-kept-ticks></div>
           <div class="table-responsive">
@@ -208,13 +216,13 @@
       serverSide: true,
       processing: true,
       ajax: { url: @json(route('pay-list.data', $run->id)), type: 'GET', data: function (d) { return $.extend(d, plFilter); } },
-      order: [],                       // as the list comes: Saved first, then office, then name
+      order: [],                       // as the list comes: Saved, Confirmed, then Paid; each by office, then name
       pageLength: 50,
       lengthMenu: [[25, 50, 100, 250, -1], [25, 50, 100, 250, 'All']],
       searchDelay: 300,
       columnDefs: [{ targets: [0, 2, 3, 4, 5, 7], orderable: false }, { targets: 0, searchable: false }, { targets: 6, className: 'pl-num' }],
       layout: { topStart: 'pageLength', topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
-      language: { processing: 'Loading…', emptyTable: 'Nothing on the pay list. Tick guards on the Bank / MoMo / Client salary pages and press Save to pay list.' },
+      language: { processing: 'Loading…', emptyTable: 'Nobody here. Tick guards on Salary payments (Choose guards to pay) and press Save to pay list.' },
       createdRow: function (tr) { if (tr.querySelector('.pl-flag-mark')) { tr.classList.add('pl-flag'); } }
   });
   </script>
@@ -248,7 +256,16 @@
           if (reason) { reason.style.display = over ? '' : 'none'; }
       }
 
-      function reload() { plTable.ajax.reload(); }
+      // Excel downloads what is on screen: the same filters and search.
+      function excel() {
+          var a = document.getElementById('plExcel');
+          if (!a) { return; }
+          var qs = new URLSearchParams();
+          Object.keys(plFilter).forEach(function (k) { if (plFilter[k]) { qs.set(k, plFilter[k]); } });
+          if (plTable.search()) { qs.set('q', plTable.search()); }
+          a.href = a.href.split('?')[0] + (qs.toString() ? '?' + qs.toString() : '');
+      }
+      function reload() { excel(); plTable.ajax.reload(); }
       // Saved / Confirmed chips: show them, and tick all of them (every page): one click to select all.
       plTable.on('xhr.dt', function () {
           if (plTickAfterLoad) { plTickAfterLoad = false; setTimeout(function () { T.set(T.all()); }, 0); }
@@ -279,13 +296,13 @@
           chip.addEventListener('click', function () {
               plFilter.status = chip.dataset.f === 'all' ? '' : chip.dataset.f;
               form.querySelectorAll('.pl-chip[data-f]').forEach(function (c) { c.classList.toggle('active', c === chip); });
-              plTickAfterLoad = chip.dataset.f !== 'all';
+              plTickAfterLoad = chip.dataset.f === 'saved' || chip.dataset.f === 'confirmed';   // paid ones are only to read
               reload();
           });
       });
       document.getElementById('plOffice').addEventListener('change', function () { plFilter.office = this.value; reload(); });
       document.getElementById('plClient').addEventListener('change', function () { plFilter.client = this.value; reload(); });
-      document.getElementById('plSearch').addEventListener('input', function () { plTable.search(this.value).draw(); });
+      document.getElementById('plSearch').addEventListener('input', function () { plTable.search(this.value).draw(); excel(); });
 
       // A bank or an office in the summary above: list only its staff.
       var groupChip = document.getElementById('plGroupChip');

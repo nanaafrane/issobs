@@ -112,6 +112,8 @@ return [
         // Funding the salary account: Invoice, Finance Manager and Director today.
         \App\Http\Controllers\SalaryFundingController::class . '@store' => ['create', 'pay'],
         \App\Http\Controllers\PaymentRunController::class . '@start' => 'pay',
+        // Ticked guards in a Salary payments list: each action checks its own permission (SalaryActions::can).
+        \App\Http\Controllers\PaymentRunController::class . '@act' => ['create', 'edit', 'delete', 'pay'],
         \App\Http\Controllers\PaymentRunController::class . '@update' => 'pay',
         \App\Http\Controllers\PaymentRunController::class . '@close' => 'pay',
         // Replacing a guard paid by mistake in a closed payment: Finance Manager only (SalaryReplacement).
@@ -204,6 +206,7 @@ return [
 
         // Pay lists: opened and decided (confirm / approve) by "Approve pay lists" too.
         \App\Http\Controllers\PayListController::class . '@show' => ['view', 'approve_ho'],
+        \App\Http\Controllers\PayListController::class . '@data' => ['view', 'approve_ho'],   // the table on that page
 
         // Called by payment providers' servers, with no signed-in user: no module check.
         \App\Http\Controllers\BillingController::class . '@hubtelCallback' => null,

@@ -8,6 +8,15 @@
       .sb-card.sb-momo { border-top-color: #f59e0b; }
       .sb-line { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-top: 1px dashed #e5e7eb; }
       #sbGuards td { vertical-align: middle; }
+      /* A bank or an office: click to list only its staff (as on the pay list) */
+      tr.sb-g { cursor: pointer; }
+      tr.sb-g:hover td, tr.sb-g:focus-visible td { background: #f5f7ff; }
+      tr.sb-g.active td { background: #e0e7ff; }
+      .sb-chip { border: 1px solid #111827; border-radius: 999px; padding: .2rem .75rem; background: #111827; color: #fff; font-size: .85rem; }
+      .sb-sort { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
+      .sb-sort::after { content: '↕'; opacity: .35; margin-left: .3rem; }
+      th[aria-sort="ascending"] .sb-sort::after { content: '↑'; opacity: 1; }
+      th[aria-sort="descending"] .sb-sort::after { content: '↓'; opacity: 1; }
       @media print { #layout-menu, .layout-navbar, .no-print, footer { display: none !important; } .layout-page { padding: 0 !important; } }
   </style>
   @endsection
@@ -59,12 +68,13 @@
                   <div class="sb-line"><strong>Still to fund</strong><strong class="{{ $p['to_fund'] > 0 ? 'text-danger' : 'text-success' }}">{{ $money($p['to_fund']) }}</strong></div>
 
                   @if($groups[$ck]->isNotEmpty())
-                  <div class="table-responsive"><table class="table table-sm mt-2 mb-2">
+                  <div class="small text-muted mt-2 no-print">Click {{ $ck === 'bank' ? 'a bank' : 'an office' }} to list only its staff below; click it again for everyone.</div>
+                  <div class="table-responsive"><table class="table table-sm mt-1 mb-2">
                       <thead><tr><th>{{ $ck === 'bank' ? 'Bank' : 'Field office' }}</th><th class="sb-num">Staff</th><th class="sb-num">Budget</th>
                           @if($ck === 'bank')<th class="sb-num">Free in account</th>@endif</tr></thead>
                       <tbody>
                       @foreach($groups[$ck] as $g)
-                          <tr><td>{{ $g->name }}@if(! $g->own)<div class="small text-warning">not one of our accounts: choose the bank that pays them when funding</div>@endif</td>
+                          <tr class="sb-g" data-group="{{ $g->key }}" data-name="{{ $ck === 'bank' ? $g->name : 'MoMo · ' . $g->name }}" tabindex="0" role="button" aria-pressed="false"><td>{{ $g->name }}@if(! $g->own)<div class="small text-warning">not one of our accounts: choose the bank that pays them when funding</div>@endif</td>
                               <td class="sb-num">{{ $g->staff }}</td><td class="sb-num fw-semibold">{{ $money($g->amount) }}</td>
                               @if($ck === 'bank')<td class="sb-num">{{ $g->free === null ? '–' : $money($g->free) }}@if($g->short > 0)<div class="small text-danger">short by {{ $money($g->short) }}</div>@endif</td>@endif</tr>
                       @endforeach
@@ -98,6 +108,7 @@
           <div class="card-header py-2 d-flex flex-wrap align-items-center gap-2">
               <strong>Guards in the budget</strong>
               @if($salaries->isNotEmpty())
+                  <button type="button" class="sb-chip d-none" id="sbChip" title="Show everyone again"></button>
                   <input type="search" id="sbSearch" class="form-control form-control-sm ms-auto no-print" style="max-width:15rem" placeholder="Search name, ID, client, bank">
                   @if($canSave)<button class="btn btn-sm btn-outline-danger no-print" id="sbRemove" disabled>Take off the budget</button>@endif
               @endif
@@ -105,11 +116,11 @@
           <div class="table-responsive">
               <table class="table table-sm mb-0" id="sbGuards">
                   <thead><tr>@if($canSave)<th class="no-print" style="width:2rem"><input type="checkbox" class="form-check-input" id="sbAll" title="Tick everyone shown"></th>@endif
-                      <th>Guard</th><th>Client</th><th>Office</th><th>Paid by</th><th class="sb-num">To pay (GH₵)</th></tr></thead>
+                      @foreach(['Guard', 'Client', 'Office', 'Paid by', 'To pay (GH₵)'] as $i => $h)<th data-col="{{ $i }}" @class(['sb-num' => $i === 4])><button type="button" class="sb-sort">{{ $h }}</button></th>@endforeach</tr></thead>
                   <tbody>
                   @php $banks = \App\Models\Bank::whereIn('id', $salaries->pluck('bank_id')->filter()->unique()->all() ?: [0])->pluck('name', 'id'); @endphp
                   @forelse($salaries as $s)
-                      <tr>
+                      <tr data-group="{{ \App\Support\SalaryBudget::groupKey($s) }}" data-net="{{ $s->toPay() }}">
                           @if($canSave)<td class="no-print"><input type="checkbox" class="form-check-input sb-pick" name="ids[]" value="{{ $s->id }}"></td>@endif
                           <td><strong>{{ $s->employee?->name }}</strong> <span class="small text-muted">{{ employee_no($s->employee_id) }}</span></td>
                           <td>{{ $s->client?->business_name ?: $s->client?->name }}</td>
@@ -121,6 +132,9 @@
                       <tr><td colspan="6" class="text-center text-muted py-4">No guard in the {{ $month->format('F Y') }} budget. Open <a href="{{ route('salaries.salariesMonth', ['month' => $ym]) }}">the month's salaries</a>, go to a bank, an office's MoMo staff or a client, tick guards and press <strong>Save to budget</strong>.</td></tr>
                   @endforelse
                   </tbody>
+                  @if($salaries->isNotEmpty())
+                  <tfoot><tr class="fw-bold table-light">@if($canSave)<td class="no-print"></td>@endif<td colspan="4" id="sbCount">{{ $salaries->count() }} {{ $salaries->count() === 1 ? 'guard' : 'guards' }}</td><td class="sb-num" id="sbShown">{{ $money($total) }}</td></tr></tfoot>
+                  @endif
               </table>
           </div>
       </form>
@@ -130,22 +144,75 @@
   @section('scripts')
   <script>
   (function () {
-      var rows = Array.prototype.slice.call(document.querySelectorAll('#sbGuards tbody tr'));
-      var search = document.getElementById('sbSearch'), all = document.getElementById('sbAll'), btn = document.getElementById('sbRemove');
-      var shown = function () { return rows.filter(function (r) { return r.style.display !== 'none' && r.querySelector('.sb-pick'); }); };
+      var body = document.querySelector('#sbGuards tbody');
+      var rows = Array.prototype.slice.call(body.querySelectorAll('tr[data-group]'));
+      var search = document.getElementById('sbSearch'), all = document.getElementById('sbAll'), btn = document.getElementById('sbRemove'), chip = document.getElementById('sbChip');
+      if (!rows.length) { return; }
+      var group = '', name = '';
+      var visible = function () { return rows.filter(function (r) { return !r.hidden; }); };
+      var box = function (r) { return r.querySelector('.sb-pick'); };
+
       function sync() {
-          var n = document.querySelectorAll('.sb-pick:checked').length, s = shown();
-          if (btn) { btn.disabled = !n; btn.textContent = n ? 'Take ' + n + ' off the budget' : 'Take off the budget'; }
-          if (all) { all.checked = s.length > 0 && s.every(function (r) { return r.querySelector('.sb-pick').checked; }); }
+          var picked = rows.filter(function (r) { return box(r) && box(r).checked; });
+          var away = picked.filter(function (r) { return r.hidden; }).length, s = visible();
+          if (btn) {
+              btn.disabled = !picked.length;
+              // Ticks are kept while another bank or office is shown: say so before they are taken off.
+              btn.textContent = picked.length ? 'Take ' + picked.length + ' off the budget' + (away ? ' (' + away + ' not shown)' : '') : 'Take off the budget';
+          }
+          if (all) {
+              var on = s.filter(function (r) { return box(r).checked; }).length;
+              all.checked = s.length > 0 && on === s.length; all.indeterminate = on > 0 && on < s.length;
+          }
       }
-      if (search) { search.addEventListener('input', function () {
+      function show() {
           var q = search.value.trim().toLowerCase();
-          rows.forEach(function (r) { r.style.display = r.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });
+          rows.forEach(function (r) { r.hidden = !((!group || r.dataset.group === group) && r.textContent.toLowerCase().indexOf(q) >= 0); });
+          var s = visible(), sum = s.reduce(function (t, r) { return t + Number(r.dataset.net); }, 0);
+          document.getElementById('sbCount').textContent = s.length + (s.length === 1 ? ' guard' : ' guards');
+          document.getElementById('sbShown').textContent = sum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           sync();
+      }
+
+      // A bank or an office in the cards above: list only its staff.
+      function setGroup(key, label) {
+          group = key; name = label;
+          document.querySelectorAll('tr.sb-g').forEach(function (tr) {
+              var on = tr.dataset.group === group;
+              tr.classList.toggle('active', on); tr.setAttribute('aria-pressed', on);
+          });
+          chip.classList.toggle('d-none', !group);
+          chip.textContent = group ? name + ' ×' : '';
+          show();
+          if (group) { document.getElementById('sbForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      }
+      document.querySelectorAll('tr.sb-g').forEach(function (tr) {
+          var pick = function () { setGroup(group === tr.dataset.group ? '' : tr.dataset.group, tr.dataset.name); };
+          tr.addEventListener('click', pick);
+          tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
       });
-      search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } }); }
-      if (all) { all.addEventListener('change', function () { shown().forEach(function (r) { r.querySelector('.sb-pick').checked = all.checked; }); sync(); }); }
+      chip.addEventListener('click', function () { setGroup('', ''); });
+
+      // Column headings sort the list: once A to Z, again Z to A.
+      document.querySelectorAll('#sbGuards th[data-col]').forEach(function (th) {
+          th.querySelector('button').addEventListener('click', function () {
+              var col = Number(th.dataset.col), down = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+              var skip = all ? 1 : 0;   // the tick column
+              var val = function (r) { return col === 4 ? Number(r.dataset.net) : r.cells[col + skip].textContent.trim(); };
+              document.querySelectorAll('#sbGuards th[data-col]').forEach(function (x) { x.removeAttribute('aria-sort'); });
+              th.setAttribute('aria-sort', down === 1 ? 'ascending' : 'descending');
+              rows.map(function (r, i) { return [val(r), i, r]; }).sort(function (a, b) {
+                  var d = col === 4 ? a[0] - b[0] : a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' });
+                  return d * down || a[1] - b[1];
+              }).forEach(function (x, i) { rows[i] = x[2]; body.appendChild(x[2]); });
+          });
+      });
+
+      search.addEventListener('input', show);
+      search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
+      if (all) { all.addEventListener('change', function () { visible().forEach(function (r) { box(r).checked = all.checked; }); sync(); }); }
       document.addEventListener('change', function (e) { if (e.target.matches('.sb-pick')) { sync(); } });
+      show();   // the browser may have kept a search or ticks from before
   })();
   </script>
   @endsection

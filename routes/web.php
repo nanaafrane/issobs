@@ -246,6 +246,7 @@ Route::get('salary-budget', [\App\Http\Controllers\SalaryBudgetController::class
 Route::post('salary-budget', [\App\Http\Controllers\SalaryBudgetController::class, 'act'])->name('salary-budget.act');
 // Pay list of a salary payment: saved -> confirmed -> approved (Finance Manager / Director).
 Route::get('salary-payments/{run}/pay-list', [\App\Http\Controllers\PayListController::class, 'show'])->whereNumber('run')->name('pay-list.show');
+Route::get('salary-payments/{run}/pay-list/export', [\App\Http\Controllers\PayListController::class, 'export'])->whereNumber('run')->name('pay-list.export');
 Route::get('salary-payments/{run}/pay-list/data', [\App\Http\Controllers\PayListController::class, 'data'])->whereNumber('run')->name('pay-list.data');
 Route::post('salary-payments/{run}/pay-list', [\App\Http\Controllers\PayListController::class, 'act'])->whereNumber('run')->name('pay-list.act');
 Route::get('money/payments', [\App\Http\Controllers\AccountMovementController::class, 'payments'])->name('money.payments');
@@ -395,9 +396,13 @@ Route::post('employeesGuardReAassign', [EmployeeController::class, 'GuardReAassi
 
 Route::get('salaries/employees-data', [SalaryController::class, 'employeesData'])->name('salaries.employeesData');
 Route::get('salaries-report', [SalaryReportController::class, 'index'])->name('salaries.report');
+Route::get('salaries-report/item', [SalaryReportController::class, 'itemDetails'])->name('salaries.report.item');
+Route::get('salaries-report/item/export', [SalaryReportController::class, 'itemExport'])->name('salaries.report.item.export');
 Route::get('salary-payments', [PaymentRunController::class, 'index'])->name('salary-payments.index');
 Route::get('salary-payments/cell', [PaymentRunController::class, 'cell'])->name('salary-payments.cell');
 Route::get('salary-payments/people', [PaymentRunController::class, 'people'])->name('salary-payments.people');
+Route::get('salary-payments/people/details', [PaymentRunController::class, 'peopleDetails'])->name('salary-payments.people.details');
+Route::post('salary-payments/people/act', [PaymentRunController::class, 'act'])->name('salary-payments.people.act');
 Route::get('salary-payments/export', [PaymentRunController::class, 'export'])->name('salary-payments.export');
 Route::get('salary-payments/people/export', [PaymentRunController::class, 'exportPeople'])->name('salary-payments.people.export');
 Route::post('salary-payments/runs', [PaymentRunController::class, 'start'])->name('salary-payments.start');

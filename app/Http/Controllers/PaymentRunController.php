@@ -6,6 +6,7 @@ use App\Exports\SalaryPaymentPeopleExport;
 use App\Exports\SalaryPaymentReportExport;
 use App\Exports\SalaryPaymentsExport;
 use App\Support\PaymentRuns;
+use App\Support\SalaryActions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +58,9 @@ class PaymentRunController extends Controller
             ->whereNotNull('salary_month')->where('salary_month', '>', '2000-01-01')->orderByDesc('ym')->limit(36)->pluck('ym');
         $canManage = Auth::user()->canDo('payroll.pay');
 
-        return view('salaries.payments', compact('report', 'month', 'months', 'canManage', 'byReceipt', 'byCreditor'));
+        return view('salaries.payments', compact('report', 'month', 'months', 'canManage', 'byReceipt', 'byCreditor') + [
+            'can' => SalaryActions::can(Auth::user()),
+        ]);
     }
 
     public function start(Request $request)
@@ -230,7 +233,7 @@ class PaymentRunController extends Controller
         $bank = $b === 'none' ? 'none' : (is_numeric($b) ? (int) $b : null);
 
         $payment = $runKey !== null;
-        $people = PaymentRuns::measure(PaymentRuns::people($month, $field, $row, $filter, null, $runKey, $channel, $bank), $payment);
+        $people = SalaryActions::decorate(PaymentRuns::measure(PaymentRuns::people($month, $field, $row, $filter, null, $runKey, $channel, $bank), $payment), $month);
 
         $runInfo = null;
         if ($payment) {
@@ -267,14 +270,62 @@ class PaymentRunController extends Controller
             'by_office_bank' => PaymentRuns::byOffice($people->where('channel', 'bank')),
             'by_office_momo' => PaymentRuns::byOffice($people->where('channel', 'momo')),
             'by_channel_all' => $all,
+            'funds' => SalaryActions::funds($month),
             'scope' => ['channel' => $channel, 'bank' => $bank, 'field' => $field, 'row' => $row, 'filter' => $filter],
             'people' => $people->map(fn ($p) => [
                 'id' => $p->id, 'employee_id' => $p->employee_id, 'name' => $p->name ?? 'Unknown', 'row' => $p->row, 'kind' => $p->kind,
                 'status' => $p->status, 'net' => $p->net, 'base' => round($p->base, 2), 'paid' => round($p->paid_amt, 2), 'left' => round($p->left, 2),
                 'client' => $p->client, 'shift' => $p->shift, 'office' => $p->office, 'field_id' => $p->field_id ? (int) $p->field_id : null,
                 'channel' => $p->channel, 'bank_id' => $p->bank_id ? (int) $p->bank_id : null, 'bank' => $p->channel === 'bank' ? ($p->bank_name ?: 'Bank not set') : 'MoMo',
+                // What can be done to him here (App\Support\SalaryActions), and what decides who is paid first.
+                'state' => $p->state, 'list' => $p->list, 'list_run' => $p->list_run, 'budget' => $p->budget, 'to_pay' => $p->to_pay, 'no_net' => $p->no_net,
+                'priority' => $p->priority, 'priority_html' => \App\Support\PayPriority::badge($p->priority, $p->priority_reason),
+                'client_id' => $p->client_id, 'category' => $p->category, 'note' => $p->note,
             ])->values(),
         ]);
+    }
+
+    /**
+     * Loaded after a list, so the list itself opens at once: has each client paid its invoice
+     * (clients=1), and what the guards on the page on screen worked (ids=1,2,3).
+     */
+    public function peopleDetails(Request $request)
+    {
+        $this->authorizeView();
+        $month = $this->monthFrom($request);
+        $span = \App\Support\PayrollMonth::span($month);
+        $worked = [];
+        $ids = array_slice(\App\Support\ServerTable::ids($request->input('ids')), 0, 100);
+        if ($ids) {
+            $salaries = \App\Models\Salary::with('employee:id,name')->whereIn('id', $ids)->whereBetween('salary_month', $span)->get();
+            foreach (\App\Support\SalaryShifts::forSalaries($salaries) as $id => $i) {
+                $worked[$id] = \App\Support\SalaryShifts::worked($i['worked'], $i['shift']);
+            }
+        }
+
+        return response()->json([
+            'invoices' => $request->boolean('clients')
+                ? (object) SalaryActions::invoices(DB::table('salaries')->whereBetween('salary_month', $span)->whereNotNull('client_id')->distinct()->pluck('client_id')->all(), $month)
+                : null,
+            'worked' => (object) $worked,
+        ]);
+    }
+
+    /** One action on the guards ticked in a list (App\Support\SalaryActions). Answers {level, message}. */
+    public function act(Request $request)
+    {
+        $data = $request->validate([
+            'act' => ['required', \Illuminate\Validation\Rule::in(array_keys(SalaryActions::ACTS))],
+            'reason' => ['nullable', 'string', 'max:255'],
+            'amounts' => ['nullable', 'array'],
+        ]);
+        abort_unless(SalaryActions::can(Auth::user())[$data['act']] ?? false, 403, 'You are not allowed to do this. Ask a Finance Manager.');
+        $ids = \App\Support\ServerTable::ids($request->input('ids'));
+        if (! $ids) {
+            return response()->json(['level' => 'error', 'message' => 'Tick at least one guard.'], 422);
+        }
+
+        return response()->json(SalaryActions::run($data['act'], $ids, $data));
     }
 
     /**
@@ -292,6 +343,9 @@ class PaymentRunController extends Controller
         $pickType = in_array($request->input('pick_type'), ['bank', 'office', 'bankOffice', 'momoOffice'], true) ? $request->input('pick_type') : null;
         $pickKey = $pickType ? (string) $request->input('pick_key') : null;
         $search = mb_strtolower(trim((string) $request->input('search')));
+        // The "Filters" row (state, pay priority, client category, client's invoice).
+        $extra = array_map(fn ($k) => is_string($request->input($k)) ? $request->input($k) : '', ['state' => 'state', 'priority' => 'priority', 'category' => 'category', 'invoice' => 'invoice']);
+        $people = SalaryActions::filter($people, $extra, $extra['invoice'] !== '' ? SalaryActions::invoices($people->pluck('client_id')->all(), $month) : []);
 
         // The same tests as keep() / picked() on the page.
         $list = $people->filter(function ($p) use ($tab, $show, $pickType, $pickKey, $search) {
@@ -335,6 +389,7 @@ class PaymentRunController extends Controller
             $show ? $labels[$show] : null,
             $pickType === 'bank' && $first ? ($first->channel === 'bank' ? ($first->bank_name ?: 'Bank not set') : 'MoMo') : null,
             $pickType && $pickType !== 'bank' && $first ? $first->office . ($pickType === 'momoOffice' ? ' (MoMo)' : ($pickType === 'bankOffice' ? ' (Bank)' : '')) : null,
+            ...array_map(fn ($v) => str_replace(['inv-', '_'], ['client invoice: ', ' '], $v), array_values(array_filter($extra))),
             $search !== '' ? 'search "' . $request->input('search') . '"' : null,
         ]);
 
